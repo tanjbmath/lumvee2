@@ -55,11 +55,13 @@ async function start() {
   const ui = initInterface(game);
   const stick = bindInput(game, ui);
   let previousFrame = performance.now();
+  let lastDraw = previousFrame;
 
   function frame(now) {
     const dt = Math.min(0.135, Math.max(0, (now - previousFrame) / 1000));
     previousFrame = now;
-    if (!ui.panel.open && !document.hidden) {
+    const active = !ui.panel.open && !document.hidden;
+    if (active) {
       const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + stick.x;
       const z = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp')) + stick.z;
       const length = Math.max(1, Math.hypot(x, z));
@@ -67,8 +69,11 @@ async function start() {
       const updates = Math.ceil(dt / 0.028);
       for (let i = 0; i < updates; i++) game.update(dt / updates, vector);
     }
-    world.render(dt);
-    ui.update(dt, world);
+    if (active || (!document.hidden && now - lastDraw > 200)) {
+      world.render(active ? dt : 0);
+      ui.update(active ? dt : 0.06, world);
+      lastDraw = now;
+    }
     requestAnimationFrame(frame);
   }
   world.render(0);

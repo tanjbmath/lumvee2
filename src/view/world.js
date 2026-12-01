@@ -103,6 +103,11 @@ export async function createWorld(container, game, scenery) {
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   castLight.scale.setScalar(1.75);
   scene.add(castLight);
+  const coveredPlayer = new THREE.Mesh(new THREE.RingGeometry(0.41, 0.54, 30).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#ffe2a3', depthTest: false, depthWrite: false, transparent: true, opacity: 0.92 }));
+  coveredPlayer.renderOrder = 4;
+  scene.add(coveredPlayer);
+  const tallObjects = scenery.filter(item => item.radius && item.size > 3.7);
 
   const viewPoint = new THREE.Vector3(game.player.x, 0, game.player.z - 3.2);
   const target = new THREE.Vector3();
@@ -118,6 +123,9 @@ export async function createWorld(container, game, scenery) {
     for (const model of Object.values(playerModels)) model.group.visible = model === player;
     player.group.position.set(x, ground, z);
     player.group.rotation.y = facing;
+    coveredPlayer.position.set(x, ground + 0.08, z);
+    coveredPlayer.visible = tallObjects.some(item => item.z - z > 0.65 && item.z - z < item.size * 0.73
+      && Math.abs(item.x - x) < item.size * 0.28);
     if (tool) tool.visible = game.stage >= 2;
     if (starterKnife) starterKnife.visible = game.stage < 2;
     animate(player, roll > 0 ? 'roll' : swing > 0.03 ? 'attack' : hurt > 0.32 ? 'hurt' : moving ? 'run' : 'idle', dt, game.classStats.attackTime);
@@ -221,18 +229,26 @@ function addScenery(scene, scenery, assets) {
 }
 
 function addBridge(scene, bridge, assets) {
-  const asset = assets.bridge;
-  const bridgeMesh = assetObject(asset, 1);
-  bridgeMesh.rotation.y = asset.size.x > asset.size.z ? Math.PI / 2 : 0;
+  const original = assetObject(assets.bridge, 1);
+  original.scale.setScalar(1);
+  // The source spans a hexagonal tile on a 30-degree diagonal.
+  original.rotation.y = -Math.PI / 6;
+  original.updateMatrixWorld(true);
+  const size = new THREE.Box3().setFromObject(original, true).getSize(new THREE.Vector3());
   const span = (river.halfWidth(bridge.x) + 1.7) * 2;
   const across = bridge.halfWidth * 2;
-  bridgeMesh.scale.set(asset.size.x > asset.size.z ? span / asset.size.x : across / asset.size.x, 0.82,
-    asset.size.x > asset.size.z ? across / asset.size.z : span / asset.size.z);
+  const bridgeMesh = new THREE.Group();
+  bridgeMesh.add(original);
+  bridgeMesh.scale.set(across / size.x, 0.82, span / size.z);
   bridgeMesh.position.set(bridge.x, -0.20, bridge.z);
-  const barricade = assetObject(assets.barricade, across + 0.45);
-  const southBank = bridge.z + river.halfWidth(bridge.x) + 0.65;
-  barricade.position.set(bridge.x, groundHeight(bridge.x, southBank), southBank);
-  if (assets.barricade.size.z > assets.barricade.size.x) barricade.rotation.y = Math.PI / 2;
+  const barricade = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const barrier = assetObject(assets.barricade, across + 0.45);
+    const bank = bridge.z + side * (river.halfWidth(bridge.x) + 0.65);
+    barrier.position.set(bridge.x, groundHeight(bridge.x, bank), bank);
+    barrier.rotation.y = (assets.barricade.size.z > assets.barricade.size.x ? Math.PI / 2 : 0) + (side < 0 ? Math.PI : 0);
+    barricade.add(barrier);
+  }
   scene.add(bridgeMesh, barricade);
   return { ...bridge, barricade };
 }
