@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { bounds, bridges, caches, distance, encounters, groundHeight, isWalkable, resourceNodes, river, sites, snowCover, spawn } from '../src/forest/map.js';
 import { decodeProgress, freshProgress, inventory } from '../src/forest/progression.js';
 import { scenery } from '../src/forest/scenery.js';
-import { Expedition } from '../src/game/play.js';
+import { Expedition, harvestDuration } from '../src/game/play.js';
 
 const obstacles = scenery().filter(item => item.radius);
 const still = { x: 0, z: 0 };
@@ -11,6 +11,9 @@ const still = { x: 0, z: 0 };
 function visit(game, site, zOffset = 0) {
   Object.assign(game.player, { x: site.x, z: site.z + zOffset });
   game.interact();
+  if (site.kind) {
+    for (let i = 0; i < 40; i++) game.update(0.03, still);
+  }
 }
 
 function duel(game, enemy) {
@@ -158,4 +161,51 @@ test('an active dodge avoids a telegraphed strike and has a recovery window', ()
     game.dodge();
     assert.ok(game.player.roll > 0);
   }
+});
+
+test('chopping and mining grant materials only after an uninterrupted action and remove collision', () => {
+  const progress = freshProgress();
+  progress.stage = 1;
+  const game = new Expedition(progress, obstacles, {save() {}, tell() {}});
+  for (const node of [resourceNodes[0], resourceNodes[3]]) {
+    Object.assign(game.player, {x: node.x, z: node.z + 1.8});
+    assert.equal(game.nearby().id, node.id);
+    assert.equal(isWalkable(node.x,node.z,game.stage,game.obstacles),false);
+    const before = inventory(progress)[node.kind];
+    game.interact();
+    assert.equal(game.harvest.node.id,node.id);
+    game.interact();
+    game.attack();
+    assert.equal(game.player.swing,0);
+    game.update(harvestDuration / 2, still);
+    assert.equal(inventory(progress)[node.kind],before);
+    game.update(0.03,{x:0,z:1});
+    assert.equal(game.harvest,null);
+    assert.equal(inventory(progress)[node.kind],before);
+    Object.assign(game.player,{x:node.x,z:node.z+1.8});
+    game.interact();
+    for(let i=0;i<40;i++)game.update(0.03,still);
+    assert.equal(inventory(progress)[node.kind],before+2);
+    assert.equal(game.isResourceAvailable(node),false);
+    assert.equal(isWalkable(node.x,node.z,game.stage,game.obstacles),true);
+    game.interact();
+    assert.equal(game.harvest,null);
+  }
+});
+
+test('resource regeneration waits until the player clears the footprint', () => {
+  const progress = freshProgress();
+  progress.stage = 2;
+  const node = resourceNodes[0];
+  progress.gathered.push(node.id);
+  progress.territory.cooldowns[node.id] = Date.now() + 30000;
+  const game = new Expedition(progress,obstacles,{save(){},tell(){}});
+  Object.assign(game.player,{x:node.x,z:node.z});
+  game.refreshResourceNodes(progress.territory.cooldowns[node.id]+1);
+  assert.equal(game.isResourceAvailable(node),false);
+  assert.equal(isWalkable(node.x,node.z,game.stage,game.obstacles),true);
+  Object.assign(game.player,{x:node.x,z:node.z+2});
+  game.refreshResourceNodes(progress.territory.cooldowns[node.id]+1);
+  assert.equal(game.isResourceAvailable(node),true);
+  assert.equal(isWalkable(node.x,node.z,game.stage,game.obstacles),false);
 });

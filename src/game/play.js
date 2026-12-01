@@ -1,8 +1,10 @@
-import { bridges, caches, districts, distance, encounters, isWalkable, resourceNodes, sites, spawn } from '../forest/map.js';
+import { bridges, caches, districts, distance, encounters, isWalkable, resourceNodes, resourceTypes, sites, spawn } from '../forest/map.js';
 import { canCraft, chipGoal, collectedChips, inventory, supplies, yieldPerNode } from '../forest/progression.js';
 import { creditGuildPractice, currentClass, freshGuildKnowledge, guildCost, isClass } from './classes.js';
 
 import { buildings, plots, territorySite, inHomestead, freshTerritory, canBuild, placedObjects, resourceAvailable, gatherResource, normalizePose, withinTerritory, overlapsPlacement, footprintRadius, territoryBounds } from './territory.js';
+
+export const harvestDuration = 1.05;
 
 export const enemyTypes = {
   sentry: { name: 'Moss Sentry', health: 70, speed: 2.7, aggro: 7, reach: 2.1, windup: 0.7, recovery: 1.05, damage: 17 },
@@ -23,6 +25,10 @@ export class Expedition {
     this.tell = tell;
     this.player = { ...(progress.stage >= 4 && progress.stage < 6 ? northCamp : spawn), health: this.maxHealth,
       facing: Math.PI, moving: false, swing: 0, roll: 0, rollCooldown: 0, hurt: 0, spell: null };
+    this.harvest = null;
+    this.recentHarvest = null;
+    this.activeResources = new Set();
+    this.refreshResourceNodes();
     this.enemies = encounters.map(home => ({ ...home, home, stats: enemyTypes[home.type],
       health: progress.defeated.includes(home.id) ? 0 : enemyTypes[home.type].health,
       facing: 0, phase: 'idle', timer: 0, hitFlash: 0 }));
@@ -79,10 +85,34 @@ export class Expedition {
 
   refreshTerritoryObstacles() {
     const placed = placedObjects(this.progress.territory);
-    this.obstacles = [...this.staticObstacles, ...placed];
+    this.territoryObstacles = placed;
+    this.refreshObstacles();
     this.buildingSites = placed.filter(item => item.action).map(item => ({
       ...item, type: 'building', range: item.radius + 1.6, labelHeight: item.size + 0.25,
     }));
+  }
+
+  refreshObstacles() {
+    this.obstacles = [...this.staticObstacles, ...this.territoryObstacles,
+      ...resourceNodes.filter(node => this.activeResources?.has(node.id)).map(node => ({
+        x: node.x, z: node.z, radius: resourceTypes[node.kind].radius,
+      }))];
+  }
+
+  refreshResourceNodes(now = Date.now()) {
+    let changed = false;
+    for (const node of resourceNodes) {
+      const present = this.activeResources.has(node.id);
+      const available = resourceAvailable(this.progress, node, now);
+      // Do not regrow an obstacle around the player if they stand on its former footprint.
+      const clear = distance(this.player, node) >= resourceTypes[node.kind].radius + 0.6;
+      const next = available && (present || clear);
+      if (present === next) continue;
+      if (next) this.activeResources.add(node.id);
+      else this.activeResources.delete(node.id);
+      changed = true;
+    }
+    if (changed) this.refreshObstacles();
   }
 
   get atHomestead() { return this.stage >= 2 && distance(this.player, territorySite) <= territorySite.range; }
@@ -91,7 +121,7 @@ export class Expedition {
     return this.stage >= 2 && this.buildingSites.some(site => site.kind === kind && distance(this.player, site) <= site.range);
   }
 
-  isResourceAvailable(node) { return resourceAvailable(this.progress, node); }
+  isResourceAvailable(node) { return this.activeResources.has(node.id); }
 
   canPurchase(kind) {
     if (!Object.hasOwn(buildings, kind)) return false;
@@ -173,6 +203,7 @@ export class Expedition {
   }
 
   nearby() {
+    if (this.harvest) return null;
     const bridgeApproach = { ...sites.bridge, z: -3.5, action: 'Repair crossing', range: 3.0, type: 'bridge' };
     const options = [
       { ...sites.rowan, action: 'Talk to Rowan', range: 2.75, type: 'rowan' },
@@ -183,17 +214,19 @@ export class Expedition {
       { ...sites.beacon, action: this.stage === 6 ? 'Inspect beacon' : 'Kindle beacon', range: 3.6, type: 'beacon' },
       ...(this.stage >= 2 ? [{ ...territorySite, action: 'Manage construction', type: 'territory' }, ...this.buildingSites] : []),
       ...resourceNodes.filter(node => this.isResourceAvailable(node)).map(node => ({ ...node,
-        action: node.kind === 'wood' ? 'Gather wood' : 'Gather flint', range: 2.6, type: 'resource' })),
+        action: resourceTypes[node.kind].action, radius: resourceTypes[node.kind].radius, range: resourceTypes[node.kind].radius + 1.65, type: 'resource' })),
       ...caches.filter(cache => !this.progress.found.includes(cache.id)).map(cache => ({ ...cache,
         action: 'Open trail cache', range: 2.65, type: 'cache' })),
     ];
     // Score functional buildings by distance to their accessible footprint, not their inaccessible center.
-    const proximity = site => Math.max(0, distance(site, this.player) - (site.type === 'building' ? site.radius : 0));
+    const proximity = site => Math.max(0, distance(site, this.player) - (['building', 'resource'].includes(site.type) ? site.radius : 0));
     return options.filter(site => (site.type !== 'bridge' || this.stage < 3) && distance(site, this.player) <= site.range)
       .reduce((best, site) => !best || proximity(site) < proximity(best) ? site : best, null);
   }
 
   interact() {
+    if (this.harvest) return;
+    this.refreshResourceNodes();
     const site = this.nearby();
     if (!site) return;
     switch (site.type) {
@@ -207,7 +240,7 @@ export class Expedition {
         if (this.stage === 0) {
           this.progress.stage = 1;
           this.save(this.progress);
-          this.tell('Rowan', 'The crossing needs a brace. Bring wood from the west grove and flint from the east ridge.');
+          this.tell('Rowan', 'The crossing needs a brace. Chop trees in the west grove for lumber and mine rocks at the east ridge for flint.');
         } else {
           this.player.health = this.maxHealth;
           this.tell('Rowan', this.stage === 6 ? 'I saw the beacon from camp. Welcome home, trailkeeper.' : 'Take a breath by the fire. Keep to the paths until you reach the crossing.');
@@ -232,9 +265,7 @@ export class Expedition {
         this.tell('Crossing repaired', 'The trail into Mossward is open.');
         break;
       case 'resource':
-        if (!gatherResource(this.progress, site, yieldPerNode)) break;
-        this.save(this.progress);
-        this.tell('Gathered', `+${yieldPerNode} ${site.kind === 'wood' ? 'fallen wood' : 'flint'}`);
+        this.startHarvest(site);
         break;
       case 'cache':
         this.progress.found.push(site.id);
@@ -261,6 +292,35 @@ export class Expedition {
     }
   }
 
+  startHarvest(site) {
+    const node = resourceNodes.find(item => item.id === site.id);
+    if (!node || this.harvest || this.player.swing > 0 || this.player.roll > 0 || this.player.hurt > 0
+      || !this.isResourceAvailable(node) || distance(this.player, node) > resourceTypes[node.kind].radius + 1.65) return false;
+    this.harvest = { node, remaining: harvestDuration };
+    this.player.facing = direction(this.player, node);
+    this.player.moving = false;
+    this.player.spell = null;
+    return true;
+  }
+
+  updateHarvest(dt, moving) {
+    const work = this.harvest;
+    if (!work) return;
+    if (moving || this.player.hurt > 0 || !this.isResourceAvailable(work.node)
+      || distance(this.player, work.node) > resourceTypes[work.node.kind].radius + 1.65) {
+      this.harvest = null;
+      return;
+    }
+    work.remaining -= dt;
+    if (work.remaining > 0) return;
+    this.harvest = null;
+    if (!gatherResource(this.progress, work.node, yieldPerNode)) return;
+    this.recentHarvest = { node: work.node, remaining: 0.65 };
+    this.refreshResourceNodes();
+    this.save(this.progress);
+    this.tell(work.node.kind === 'wood' ? 'Tree chopped' : 'Stone mined', '+' + yieldPerNode + ' ' + resourceTypes[work.node.kind].material);
+  }
+
   useSalve() {
     if (inventory(this.progress).salve < 1 || this.player.health >= this.maxHealth) return;
     this.progress.salvesUsed++;
@@ -271,7 +331,7 @@ export class Expedition {
 
   attack() {
     const player = this.player;
-    if (player.swing > 0 || player.roll > 0) return;
+    if (this.harvest || player.swing > 0 || player.roll > 0) return;
     const stats = this.classStats;
     player.swing = stats.attackTime;
     const target = this.enemies.filter(enemy => enemy.health > 0 && distance(player, enemy) <= stats.reach
@@ -308,7 +368,7 @@ export class Expedition {
   }
 
   dodge() {
-    if (this.player.rollCooldown > 0) return;
+    if (this.harvest || this.player.rollCooldown > 0) return;
     this.player.roll = 0.28;
     this.player.rollCooldown = this.classStats.dodgeTime;
     this.player.rollDirection = this.player.facing;
@@ -335,8 +395,11 @@ export class Expedition {
     const player = this.player;
     for (const timer of ['swing', 'roll', 'rollCooldown', 'hurt']) player[timer] = Math.max(0, player[timer] - dt);
     if (player.spell && (player.spell.time -= dt) <= 0) player.spell = null;
+    this.refreshResourceNodes();
+    if (this.recentHarvest && (this.recentHarvest.remaining -= dt) <= 0) this.recentHarvest = null;
     const moving = Math.hypot(movement.x, movement.z) > 0.08;
-    player.moving = moving && player.swing < 0.22;
+    this.updateHarvest(dt, moving);
+    player.moving = moving && !this.harvest && player.swing < 0.22;
     if (player.moving) player.facing = Math.atan2(movement.x, movement.z);
     if (player.roll > 0) {
       this.move(player, Math.sin(player.rollDirection) * dt * 12, Math.cos(player.rollDirection) * dt * 12);
@@ -398,6 +461,7 @@ export class Expedition {
   }
 
   recoverPlayer() {
+    this.harvest = null;
     Object.assign(this.player, this.stage >= 3 ? northCamp : spawn, { health: this.maxHealth, swing: 0, roll: 0, hurt: 0, spell: null });
     for (const enemy of this.enemies) {
       if (enemy.health > 0) Object.assign(enemy, { x: enemy.home.x, z: enemy.home.z,

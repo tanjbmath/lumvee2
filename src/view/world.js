@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { bridges, caches, groundHeight, resourceNodes, river, sites, snowCover, walkingHeight } from '../forest/map.js';
+import { bridges, caches, groundHeight, resourceNodes, resourceTypes, river, sites, snowCover, walkingHeight } from '../forest/map.js';
 import { placedObjects, buildings, footprintRadius, territoryBounds } from '../game/territory.js';
 import { classes } from '../game/classes.js';
+import { harvestDuration } from '../game/play.js';
 import { addTerrain } from './terrain.js';
 
-const models = import.meta.glob('../assets/forest/*.glb', { eager: true, query: '?url', import: 'default' });
-const modelURLs = Object.fromEntries(Object.entries(models).map(([file, url]) => [file.split('/').at(-1).slice(0, -4), url]));
+const models = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/*.gltf'], { eager: true, query: '?url', import: 'default' });
+const modelURLs = Object.fromEntries(Object.entries(models).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
 const mobile = () => matchMedia('(pointer: coarse), (max-width: 760px)').matches;
 const modelLoader = new GLTFLoader();
 
@@ -60,7 +61,7 @@ export async function createWorld(container, game, scenery) {
   scene.add(sun, sun.target);
   const timeUniform = addTerrain(scene);
   const names = [...new Set(scenery.map(item => item.model).concat(Object.values(classes).map(item => item.model),
-    'sentry', 'warden', 'tool', 'enemyBlade', 'enemyAxe', 'wood', 'flint', 'cache', 'bridge', 'barricade', 'flame'))];
+    'sentry', 'warden', 'tool', 'pickaxe', 'treeLarge', 'rockTall', 'enemyBlade', 'enemyAxe', 'wood', 'flint', 'cache', 'bridge', 'barricade', 'flame'))];
   const assets = Object.fromEntries(await Promise.all(names.map(async name => {
     if (!modelURLs[name]) throw new Error(`Missing Forest Epoch model: ${name}`);
     return [name, prepareAsset(await modelLoader.loadAsync(modelURLs[name]))];
@@ -161,7 +162,13 @@ export async function createWorld(container, game, scenery) {
     }
     return point && { x: point.x, z: point.z };
   }
-  const nodes = resourceNodes.map(node => ({ ...node, mesh: staticObject(node.kind === 'wood' ? 'wood' : 'flint', node.x, node.z, 2.18, node.turn) }));
+  const nodes = resourceNodes.map(node => {
+    const spec = resourceTypes[node.kind];
+    const mesh = staticObject(spec.model, node.x, node.z, spec.size, node.turn);
+    const drop = staticObject(node.kind === 'wood' ? 'wood' : 'flint', node.x, node.z, 1.6, node.turn);
+    drop.visible = false;
+    return { ...node, mesh, drop };
+  });
   const chests = caches.map(cache => ({ ...cache, mesh: staticObject('cache', cache.x, cache.z, 1.1, Math.PI / 9) }));
   const crossings = bridges.map(bridge => addBridge(scene, bridge, assets));
 
@@ -171,6 +178,24 @@ export async function createWorld(container, game, scenery) {
     return [id, rig];
   }));
   const tool = equip(playerModels.scout, assets.tool, 0.96);
+  const gatherClip = assets.hero.animations.find(clip => clip.name === '1H_Melee_Attack_Slice_Diagonal');
+  const gatheringTools = Object.fromEntries(Object.entries(playerModels).map(([id, rig]) => {
+    // The KayKit medium rigs share bone names; the mage's bundled clips omit melee.
+    const clip = gatherClip.clone();
+    const action = rig.mixer.clipAction(clip);
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    rig.clips.gather = action;
+    const equipment = [];
+    rig.group.traverse(object => {
+      if (/^(Knife(?:_Offhand)?|1H_Sword(?:_Offhand)?|2H_Sword|2H_Staff|Badge_Shield|Rectangle_Shield|Round_Shield|Spike_Shield)$/i.test(object.name)) equipment.push({ object, visible: object.visible });
+    });
+    const axe = equip(rig, assets.tool, 1.15);
+    const pickaxe = equip(rig, assets.pickaxe, 1.25);
+    if (axe) axe.visible = false;
+    if (pickaxe) pickaxe.visible = false;
+    return [id, { axe, pickaxe, equipment }];
+  }));
   const starterKnife = playerModels.scout.group.getObjectByName('Knife');
   const keeper = actor(assets.keeper, 2.15);
   keeper.group.position.set(sites.rowan.x, groundHeight(sites.rowan.x, sites.rowan.z), sites.rowan.z);
@@ -222,9 +247,14 @@ export async function createWorld(container, game, scenery) {
     coveredPlayer.position.set(x, ground + 0.08, z);
     coveredPlayer.visible = [...tallObjects, ...homesteadMeshes.values()].some(item => item.z - z > 0.65 && item.z - z < item.size * 0.73
       && Math.abs(item.x - x) < item.size * 0.28);
-    if (tool) tool.visible = game.stage >= 2;
-    if (starterKnife) starterKnife.visible = game.stage < 2;
-    animate(player, roll > 0 ? 'roll' : swing > 0.03 ? 'attack' : hurt > 0.32 ? 'hurt' : moving ? 'run' : 'idle', dt, game.classStats.attackTime);
+    const harvesting = game.harvest?.node.kind;
+    const tools = gatheringTools[game.classId];
+    for (const item of tools.equipment) item.object.visible = !harvesting && item.visible;
+    if (tool) tool.visible = game.stage >= 2 && !(game.classId === 'scout' && harvesting);
+    if (starterKnife) starterKnife.visible = game.stage < 2 && !(game.classId === 'scout' && harvesting);
+    if (tools.axe) tools.axe.visible = harvesting === 'wood';
+    if (tools.pickaxe) tools.pickaxe.visible = harvesting === 'stone';
+    animate(player, harvesting ? 'gather' : roll > 0 ? 'roll' : swing > 0.03 ? 'attack' : hurt > 0.32 ? 'hurt' : moving ? 'run' : 'idle', dt, game.classStats.attackTime);
     const spell = game.player.spell;
     castLight.visible = !!spell;
     if (spell) {
@@ -249,7 +279,16 @@ export async function createWorld(container, game, scenery) {
         : enemy.hitFlash > 0.12 ? 'hurt' : ['chase', 'return'].includes(enemy.phase) ? 'run' : 'idle';
       animate(model, animation, dt, enemy.phase === 'windup' ? enemy.stats.windup : undefined);
     }
-    for (const node of nodes) node.mesh.visible = game.isResourceAvailable(node);
+    for (const node of nodes) {
+      node.mesh.visible = game.isResourceAvailable(node);
+      const work = game.harvest?.node.id === node.id ? game.harvest : null;
+      const impact = work ? Math.max(0, 1 - Math.abs(work.remaining / harvestDuration - 0.43) / 0.15) : 0;
+      node.mesh.rotation.z = impact * Math.sin(elapsed * 35) * 0.045;
+      node.mesh.rotation.x = impact * Math.cos(elapsed * 29) * 0.035;
+      const reward = game.recentHarvest?.node.id === node.id ? game.recentHarvest : null;
+      node.drop.visible = !!reward;
+      if (reward) node.drop.position.y = groundHeight(node.x, node.z) + Math.sin((1 - reward.remaining / 0.65) * Math.PI) * 0.55;
+    }
     for (const chest of chests) chest.mesh.visible = !game.progress.found.includes(chest.id);
     for (const crossing of crossings) crossing.barricade.visible = game.stage < crossing.stage;
     flame.visible = glow.visible = beaconFlare.visible = game.stage >= 6;
@@ -411,7 +450,7 @@ function animate(model, requested, dt, attackDuration) {
   const action = model.clips[requested] ?? model.clips.idle;
   if (action && action !== model.playing) {
     model.playing?.fadeOut(0.13);
-    const duration = requested === 'attack' ? (attackDuration ?? 0.50) : requested === 'roll' ? 0.28 : null;
+    const duration = requested === 'gather' ? harvestDuration : requested === 'attack' ? (attackDuration ?? 0.50) : requested === 'roll' ? 0.28 : null;
     action.reset();
     if (duration) action.setDuration(duration);
     action.fadeIn(0.13).play();
