@@ -171,6 +171,7 @@ Exact KP costs and mastery requirements must be balanced through testing and use
 - Buildings should provide meaningful functions where appropriate.
 - Territory construction may require gold, natural resources, monster materials, manufactured components and researched blueprints.
 - Building placement must prevent invalid overlapping, blocked access routes and out-of-bound constructions.
+- Territory construction and relocation must support direct drag-and-drop of the actual 3D building preview on desktop and touch devices, free positioning within the permitted territory, a rotation slider, a green/red placement footprint, explicit tick confirmation and cancellation. Previewing or cancelling must not spend materials or change saved layouts. Keep gameplay movement and attack controls disabled while editing. Preserve positions and rotations in compact saved layouts and migrate older layouts without losing buildings.
 - Territory layouts must be saved as compact structured data rather than complete 3D scenes.
 - Territory development must remain achievable for solo players.
 

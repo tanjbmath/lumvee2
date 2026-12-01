@@ -2,7 +2,7 @@ import { bridges, caches, districts, distance, encounters, isWalkable, resourceN
 import { canCraft, chipGoal, collectedChips, inventory, supplies, yieldPerNode } from '../forest/progression.js';
 import { creditGuildPractice, currentClass, freshGuildKnowledge, guildCost, isClass } from './classes.js';
 
-import { buildings, plots, territorySite, inHomestead, freshTerritory, canBuild, placedObjects, hasBuilding, resourceAvailable, gatherResource } from './territory.js';
+import { buildings, plots, territorySite, inHomestead, freshTerritory, canBuild, placedObjects, hasBuilding, resourceAvailable, gatherResource, normalizePose, withinTerritory, overlapsPlacement, footprintRadius, territoryBounds } from './territory.js';
 
 export const enemyTypes = {
   sentry: { name: 'Moss Sentry', health: 70, speed: 2.7, aggro: 7, reach: 2.1, windup: 0.7, recovery: 1.05, damage: 17 },
@@ -85,32 +85,56 @@ export class Expedition {
 
   isResourceAvailable(node) { return resourceAvailable(this.progress, node); }
 
+  canPurchase(kind) {
+    return this.atHomestead && canBuild(this.progress.territory, inventory(this.progress), kind);
+  }
+
+  placementIssue(kind, rawPose, moving = null) {
+    if (!this.atHomestead || !Object.hasOwn(buildings, kind)) return 'Visit your homestead first.';
+    const placed = this.progress.territory.placed;
+    if (moving === null ? !this.canPurchase(kind) : !placed.some(item => item.slot === moving && item.kind === kind)) return 'Building unavailable.';
+    const pose = normalizePose(rawPose);
+    if (!pose || !withinTerritory(pose, kind)) return 'Stay inside the homestead.';
+    const radius = footprintRadius(kind);
+    if (distance(this.player, pose) < radius + 0.8 || distance(territorySite, pose) < radius + 1.4) return 'Keep the entrance and player clear.';
+    if (!isWalkable(pose.x, pose.z, this.stage, this.staticObstacles, radius + 0.4)) return 'This area is blocked.';
+    if (placed.some(other => other.slot !== moving && overlapsPlacement(pose, kind, other))) return 'Leave room between buildings.';
+    return '';
+  }
+
+  suggestPlacement(kind) {
+    const candidates = [...plots];
+    const b = territoryBounds;
+    for (let z = b.minZ + 1; z < b.maxZ; z += 1)
+      for (let x = b.minX + 1; x < b.maxX; x += 1) candidates.push({ x, z });
+    return candidates.map(({ x, z }) => ({ x, z, angle: 0 })).find(pose => !this.placementIssue(kind, pose))
+      ?? { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2, angle: 0 };
+  }
+
+  confirmPlacement(kind, rawPose, moving = null) {
+    if (this.placementIssue(kind, rawPose, moving)) return false;
+    const pose = normalizePose(rawPose);
+    const placed = this.progress.territory.placed;
+    if (moving === null) {
+      const slot = plots.find(plot => !placed.some(item => item.slot === plot.id)).id;
+      placed.push({ slot, kind, ...pose });
+    } else Object.assign(placed.find(item => item.slot === moving), pose);
+    this.refreshTerritoryObstacles();
+    this.save(this.progress);
+    this.tell('Homestead', buildings[kind].name + (moving === null ? ' built!' : ' moved!'));
+    return true;
+  }
+
+  // Compatibility helpers for legacy callers; the editor uses free coordinates.
   canPlace(slot, kind) {
-    if (!this.atHomestead || !canBuild(this.progress.territory, inventory(this.progress), slot, kind)) return false;
-    const plot = plots[slot];
-    return isWalkable(plot.x, plot.z, this.stage, this.obstacles, buildings[kind].radius)
-      && distance(this.player, plot) >= buildings[kind].radius + 0.65;
+    return !!plots[slot] && !this.placementIssue(kind, { ...plots[slot], angle: 0 });
   }
-
   build(slot, kind) {
-    if (!this.canPlace(slot, kind)) return false;
-    this.progress.territory.placed.push({ slot, kind });
-    this.refreshTerritoryObstacles();
-    this.save(this.progress);
-    this.tell('Homestead', buildings[kind].name + ' built!');
-    return true;
+    return !!plots[slot] && this.confirmPlacement(kind, { ...plots[slot], angle: 0 });
   }
-
   moveBuilding(from, to) {
-    if (!this.atHomestead || !Number.isInteger(to) || !plots[to] || this.progress.territory.placed.some(item => item.slot === to)) return false;
     const item = this.progress.territory.placed.find(item => item.slot === from);
-    if (!item) return false;
-    const plot = plots[to], radius = buildings[item.kind].radius;
-    if (!isWalkable(plot.x, plot.z, this.stage, this.obstacles, radius) || distance(this.player, plot) < radius + 0.65) return false;
-    item.slot = to;
-    this.refreshTerritoryObstacles();
-    this.save(this.progress);
-    return true;
+    return !!item && !!plots[to] && this.confirmPlacement(item.kind, { ...plots[to], angle: item.angle }, from);
   }
 
   restAtHome() {

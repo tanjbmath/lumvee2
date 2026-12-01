@@ -183,3 +183,26 @@ dialog.quiz-panel { width: min(650px, calc(100vw - 18px)); padding: 16px; }
 .build-options button span { font-size: 12px; font-weight: 700; }
 .build-options button:disabled, .plot-cell:disabled { opacity: .55; }
 #rest-home { margin-top: 12px; }
+
+/* The building editor takes exclusive control of the world gesture. */
+#game[data-placing] > :not(#world, #placement-toolbar, #toast, #panel) { visibility: hidden; pointer-events: none; }
+#game[data-placing] #world { cursor: grab; }
+#game[data-placing] #world:active { cursor: grabbing; }
+#placement-toolbar { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); width: min(660px, calc(100% - 24px)); display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 2px solid #dda965; border-radius: 15px; background: #243e33; color: #fff3d5; box-shadow: 0 4px #13241e, 0 8px 25px #0c171180; }
+#placement-toolbar[hidden] { display: none; }
+.placement-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.placement-copy strong { font: 600 19px/1.1 var(--display); }
+#placement-message { font-size: 12px; color: #ffb3ae; }
+#placement-toolbar[data-valid="true"] #placement-message { color: #a9efb8; }
+.placement-rotation { display: grid; grid-template-columns: 1fr auto; gap: 3px; font-size: 13px; flex: 1; min-width: 100px; }
+.placement-rotation input { grid-column: 1 / -1; width: 100%; margin: 3px 0; accent-color: #e5c481; touch-action: pan-x; }
+.placement-actions { display: flex; gap: 7px; }
+.placement-actions button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; border: 1px solid #c6aa74; color: #fff7df; background: #79504a; }
+.placement-actions svg { width: 26px; height: 26px; }
+#placement-confirm { background: #427950; border-color: #a9efb8; }
+#placement-confirm:disabled { opacity: .4; }
+@media (max-width: 500px) {
+  #placement-toolbar { flex-wrap: wrap; gap: 6px 10px; padding: 8px; }
+  .placement-copy { flex-basis: 100%; flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .placement-copy strong { font-size: 16px; }
+}

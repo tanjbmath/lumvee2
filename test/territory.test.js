@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Expedition } from '../src/game/play.js';
-import { buildings, plots, territorySite, regrowMs, gatherResource, resourceAvailable } from '../src/game/territory.js';
+import { buildings, plots, territorySite, regrowMs, gatherResource, resourceAvailable, footprintRadius } from '../src/game/territory.js';
 import { decodeProgress, freshProgress, inventory } from '../src/forest/progression.js';
 import { isWalkable, resourceNodes, spawn } from '../src/forest/map.js';
 import { scenery } from '../src/forest/scenery.js';
@@ -63,4 +63,46 @@ test('homestead placement spends materials, checks location and overlap, and pre
 });
 test('all plots have clear footprints before construction', () => {
   for (const plot of plots) assert.equal(isWalkable(plot.x, plot.z, 2, staticObstacles, buildings.cottage.radius), true);
+});
+
+test('free placement validates coordinates, rotation, collision and charges only on confirm', () => {
+  const p = starter(); p.territory.earned = {wood: 20, stone: 20};
+  let writes = 0;
+  const game = create(p, () => writes++);
+  Object.assign(game.player, territorySite);
+  const start = inventory(p);
+  assert.equal(game.placementIssue('cottage', {x: 11,z: 29,angle: 0}), 'Stay inside the homestead.');
+  assert.ok(game.placementIssue('cottage', {x: NaN,z: 30,angle: 0}));
+  const pose = {x: 16.5,z: 29.5,angle: 135};
+  assert.equal(game.placementIssue('cottage', pose), '');
+  assert.deepEqual(inventory(p), start);
+  assert.equal(writes, 0);
+  assert.equal(game.confirmPlacement('cottage', pose), true);
+  const placed = p.territory.placed[0];
+  assert.deepEqual({x: placed.x,z: placed.z,angle: placed.angle}, pose);
+  assert.equal(game.confirmPlacement('workshop', {...pose, angle: 90}), false);
+  assert.equal(game.confirmPlacement('cottage', {x: 23,z: 30,angle: 270}, placed.slot), true);
+  assert.equal(placed.angle, 270);
+  assert.equal(placed.x, 23);
+  assert.equal(inventory(p).wood, start.wood - buildings.cottage.wood);
+  assert.equal(writes, 2);
+  assert.equal(isWalkable(23,30,game.stage,game.obstacles),false);
+  assert.equal(isWalkable(16.5,29.5,game.stage,game.obstacles),true);
+  assert.deepEqual(decodeProgress(JSON.stringify(p)),p);
+});
+test('legacy fixed plots migrate without changing building type, position or material costs', () => {
+  const p = starter();
+  p.territory = { version: 1, earned: {wood: 20,stone: 20}, cooldowns: {}, placed: [
+    {slot: 0,kind: 'cottage'}, {slot: 1,kind: 'workshop'}, {slot: 5,kind: 'fence'},
+  ] };
+  const bag = inventory(p);
+  const migrated = decodeProgress(JSON.stringify(p));
+  assert.equal(migrated.territory.version,2);
+  for (const item of migrated.territory.placed) {
+    assert.equal(item.x,plots[item.slot].x);
+    assert.equal(item.z,plots[item.slot].z);
+    assert.equal(item.angle,0);
+  }
+  assert.deepEqual(inventory(migrated),bag);
+  assert.deepEqual(decodeProgress(JSON.stringify(migrated)),migrated);
 });
