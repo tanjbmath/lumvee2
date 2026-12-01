@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { bridges, caches, groundHeight, resourceNodes, river, sites, snowCover, walkingHeight } from '../forest/map.js';
+import { placedObjects } from '../game/territory.js';
 import { classes } from '../game/classes.js';
 import { addTerrain } from './terrain.js';
 
@@ -71,6 +72,23 @@ export async function createWorld(container, game, scenery) {
     scene.add(group);
     return group;
   };
+  // Reconcile the six persistent slots only when their layout changes.
+  const homesteadMeshes = new Map();
+  let homesteadLayout = '';
+  function syncHomestead() {
+    const layout = JSON.stringify(game.progress.territory.placed);
+    if (layout === homesteadLayout) return;
+    homesteadLayout = layout;
+    const desired = new Map(placedObjects(game.progress.territory).map(item => [item.slot, item]));
+    for (const [slot, entry] of homesteadMeshes) {
+      if (desired.get(slot)?.kind === entry.kind) continue;
+      scene.remove(entry.mesh);
+      homesteadMeshes.delete(slot);
+    }
+    for (const [slot, item] of desired) {
+      if (!homesteadMeshes.has(slot)) homesteadMeshes.set(slot, { ...item, mesh: staticObject(item.model, item.x, item.z, item.size) });
+    }
+  }
   const nodes = resourceNodes.map(node => ({ ...node, mesh: staticObject(node.kind === 'wood' ? 'wood' : 'flint', node.x, node.z, 2.18, node.turn) }));
   const chests = caches.map(cache => ({ ...cache, mesh: staticObject('cache', cache.x, cache.z, 1.1, Math.PI / 9) }));
   const crossings = bridges.map(bridge => addBridge(scene, bridge, assets));
@@ -120,6 +138,7 @@ export async function createWorld(container, game, scenery) {
   let elapsed = 0;
 
   function render(dt) {
+    syncHomestead();
     elapsed += dt;
     timeUniform.value = elapsed;
     const { x, z, facing, roll, swing, moving, hurt } = game.player;
@@ -129,7 +148,7 @@ export async function createWorld(container, game, scenery) {
     player.group.position.set(x, ground, z);
     player.group.rotation.y = facing;
     coveredPlayer.position.set(x, ground + 0.08, z);
-    coveredPlayer.visible = tallObjects.some(item => item.z - z > 0.65 && item.z - z < item.size * 0.73
+    coveredPlayer.visible = [...tallObjects, ...homesteadMeshes.values()].some(item => item.z - z > 0.65 && item.z - z < item.size * 0.73
       && Math.abs(item.x - x) < item.size * 0.28);
     if (tool) tool.visible = game.stage >= 2;
     if (starterKnife) starterKnife.visible = game.stage < 2;
@@ -158,7 +177,7 @@ export async function createWorld(container, game, scenery) {
         : enemy.hitFlash > 0.12 ? 'hurt' : ['chase', 'return'].includes(enemy.phase) ? 'run' : 'idle';
       animate(model, animation, dt, enemy.phase === 'windup' ? enemy.stats.windup : undefined);
     }
-    for (const node of nodes) node.mesh.visible = !game.progress.gathered.includes(node.id);
+    for (const node of nodes) node.mesh.visible = game.isResourceAvailable(node);
     for (const chest of chests) chest.mesh.visible = !game.progress.found.includes(chest.id);
     for (const crossing of crossings) crossing.barricade.visible = game.stage < crossing.stage;
     flame.visible = glow.visible = beaconFlare.visible = game.stage >= 6;

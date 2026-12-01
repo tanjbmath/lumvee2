@@ -1,3 +1,4 @@
+import { territorySite } from '../game/territory.js';
 import * as THREE from 'three';
 import { bounds, bridges, clearings, distanceToPaths, groundHeight, paths, river, riverDistance, snowCover } from '../forest/map.js';
 
@@ -97,6 +98,12 @@ export function drawTrailMap(canvas, game) {
     if (game.stage < bridge.stage) continue;
     const span = river.halfWidth(bridge.x) + 1.5;
     drawLine([[bridge.x, bridge.z - span], [bridge.x, bridge.z + span]], 4, '#dfb17d');
+  }
+  if (game.stage >= 2) {
+    const [hx, hy] = point(territorySite.x, territorySite.z);
+    ctx.fillStyle = '#93d8a3';
+    ctx.fillRect(hx - 3, hy - 3, 6, 6);
+    ctx.strokeStyle = '#19382d'; ctx.lineWidth = 1; ctx.strokeRect(hx - 3, hy - 3, 6, 6);
   }
   for (const item of game.objective()) {
     const [x, y] = point(item.x, item.z);

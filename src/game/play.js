@@ -2,6 +2,8 @@ import { bridges, caches, districts, distance, encounters, isWalkable, resourceN
 import { canCraft, chipGoal, collectedChips, inventory, supplies, yieldPerNode } from '../forest/progression.js';
 import { creditGuildPractice, currentClass, freshGuildKnowledge, guildCost, isClass } from './classes.js';
 
+import { buildings, plots, territorySite, inHomestead, freshTerritory, canBuild, placedObjects, hasBuilding, resourceAvailable, gatherResource } from './territory.js';
+
 export const enemyTypes = {
   sentry: { name: 'Moss Sentry', health: 70, speed: 2.7, aggro: 7, reach: 2.1, windup: 0.7, recovery: 1.05, damage: 17 },
   warden: { name: 'Moss Warden', health: 156, speed: 2.45, aggro: 10, reach: 3.05, windup: 0.95, recovery: 1.45, damage: 29 },
@@ -14,7 +16,9 @@ const angleDifference = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(
 export class Expedition {
   constructor(progress, obstacles, { save, tell }) {
     this.progress = progress;
-    this.obstacles = obstacles;
+    this.progress.territory ??= freshTerritory();
+    this.staticObstacles = [...obstacles];
+    this.refreshTerritoryObstacles();
     this.save = save;
     this.tell = tell;
     this.player = { ...(progress.stage >= 4 && progress.stage < 6 ? northCamp : spawn), health: this.maxHealth,
@@ -73,6 +77,49 @@ export class Expedition {
     return true;
   }
 
+  refreshTerritoryObstacles() {
+    this.obstacles = [...this.staticObstacles, ...placedObjects(this.progress.territory)];
+  }
+
+  get atHomestead() { return this.stage >= 2 && distance(this.player, territorySite) <= territorySite.range; }
+
+  isResourceAvailable(node) { return resourceAvailable(this.progress, node); }
+
+  canPlace(slot, kind) {
+    if (!this.atHomestead || !canBuild(this.progress.territory, inventory(this.progress), slot, kind)) return false;
+    const plot = plots[slot];
+    return isWalkable(plot.x, plot.z, this.stage, this.obstacles, buildings[kind].radius)
+      && distance(this.player, plot) >= buildings[kind].radius + 0.65;
+  }
+
+  build(slot, kind) {
+    if (!this.canPlace(slot, kind)) return false;
+    this.progress.territory.placed.push({ slot, kind });
+    this.refreshTerritoryObstacles();
+    this.save(this.progress);
+    this.tell('Homestead', buildings[kind].name + ' built!');
+    return true;
+  }
+
+  moveBuilding(from, to) {
+    if (!this.atHomestead || !Number.isInteger(to) || !plots[to] || this.progress.territory.placed.some(item => item.slot === to)) return false;
+    const item = this.progress.territory.placed.find(item => item.slot === from);
+    if (!item) return false;
+    const plot = plots[to], radius = buildings[item.kind].radius;
+    if (!isWalkable(plot.x, plot.z, this.stage, this.obstacles, radius) || distance(this.player, plot) < radius + 0.65) return false;
+    item.slot = to;
+    this.refreshTerritoryObstacles();
+    this.save(this.progress);
+    return true;
+  }
+
+  restAtHome() {
+    if (!this.atHomestead || !hasBuilding(this.progress.territory, 'cottage')) return false;
+    this.player.health = this.maxHealth;
+    this.tell('Home sweet home', 'Health restored.');
+    return true;
+  }
+
   objective() {
     if (this.stage === 0) return [sites.rowan];
     if (this.stage === 1) {
@@ -96,7 +143,8 @@ export class Expedition {
       bridgeApproach,
       { ...sites.altar, action: 'Rest at the waystone', range: 2.8, type: 'altar' },
       { ...sites.beacon, action: this.stage === 6 ? 'Inspect beacon' : 'Kindle beacon', range: 3.6, type: 'beacon' },
-      ...resourceNodes.filter(node => !this.progress.gathered.includes(node.id)).map(node => ({ ...node,
+      ...(this.stage >= 2 ? [{ ...territorySite, action: 'Manage homestead', type: 'territory' }] : []),
+      ...resourceNodes.filter(node => this.isResourceAvailable(node)).map(node => ({ ...node,
         action: node.kind === 'wood' ? 'Gather wood' : 'Gather flint', range: 2.6, type: 'resource' })),
       ...caches.filter(cache => !this.progress.found.includes(cache.id)).map(cache => ({ ...cache,
         action: 'Open trail cache', range: 2.65, type: 'cache' })),
@@ -110,6 +158,7 @@ export class Expedition {
     if (!site) return;
     switch (site.type) {
       case 'guild': return 'guild';
+      case 'territory': return 'territory';
       case 'rowan':
         if (this.stage === 0) {
           this.progress.stage = 1;
@@ -139,7 +188,7 @@ export class Expedition {
         this.tell('Crossing repaired', 'The trail into Mossward is open.');
         break;
       case 'resource':
-        this.progress.gathered.push(site.id);
+        if (!gatherResource(this.progress, site, yieldPerNode)) break;
         this.save(this.progress);
         this.tell('Gathered', `+${yieldPerNode} ${site.kind === 'wood' ? 'fallen wood' : 'flint'}`);
         break;
@@ -252,7 +301,8 @@ export class Expedition {
     }
     for (const enemy of this.enemies) this.updateEnemy(enemy, dt);
     const closest = districts.reduce((best, district) => distance(district, player) < distance(best, player) ? district : best);
-    if (distance(closest, player) < 17) this.region = closest.name;
+    if (this.stage >= 2 && (inHomestead(player.x, player.z) || this.atHomestead)) this.region = 'My homestead';
+    else if (distance(closest, player) < 17) this.region = closest.name;
     const discovered = districts.find(district => distance(district, player) < 8 && !this.progress.explored.includes(district.name));
     if (discovered) {
       this.progress.explored.push(discovered.name);
