@@ -2,6 +2,10 @@
 
 Lumvee: Epochs is a standalone 3D adventure RPG. The first playable map is the Forest Epoch, which follows a trail from Embercamp through woodland, river banks, flint ridges and a snowy mountain pass to Heartwood Beacon.
 
+## Play in your browser
+
+Open [Lumvee: Epochs on GitHub Pages](https://tanjbmath.github.io/lumvee2/). GitHub Actions tests and builds the game on pushes to `main`, then publishes the compiled site from `dist/`.
+
 ## Play locally
 
 Use Node.js 20.19+ within the 20.x release line or Node.js 22.12+.
