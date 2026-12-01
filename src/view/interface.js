@@ -2,6 +2,7 @@ import { caches, districts, distance, resourceNodes, sites } from '../forest/map
 import { canCraft, chipGoal, collectedChips, inventory, journal, supplies } from '../forest/progression.js';
 import { classes, freshGuildKnowledge, guildCost } from '../game/classes.js';
 import { guildActivities, quizUrl, readMiniStepMessage } from '../game/ministep.js';
+import { buildings, plots, territorySite, hasBuilding } from '../game/territory.js';
 import { drawTrailMap } from './terrain.js';
 
 const paths = {
@@ -47,6 +48,7 @@ export function initInterface(game) {
   const markers = element('markers');
   const markerInfo = [
     ...Object.values(sites).filter(site => site !== sites.warden && site !== sites.standingStone).map(site => ({ site, name: site.name, icon: site.icon })),
+    { site: territorySite, name: territorySite.name, icon: 'hammer' },
     ...resourceNodes.map(site => ({ site, name: site.kind === 'wood' ? 'Fallen wood' : 'Flint deposit', icon: 'hand' })),
     ...caches.map(site => ({ site, name: 'Trail cache', icon: 'bag' })),
     ...game.enemies.map(site => ({ site, name: site.stats.name, enemy: true })),
@@ -67,7 +69,9 @@ export function initInterface(game) {
   element('bag').addEventListener('click', openBag);
 
   function useInteraction() {
-    if (game.interact() === 'guild') openGuild();
+    const result = game.interact();
+    if (result === 'guild') openGuild();
+    if (result === 'territory') openTerritory();
   }
 
   function setPanel(content, { wide = false, required = false } = {}) {
@@ -173,6 +177,48 @@ export function initInterface(game) {
     }
   });
 
+  function openTerritory(selected = null, moving = null) {
+    if (!game.atHomestead) return;
+    const state = game.progress.territory;
+    const bag = inventory(game.progress);
+    const occupied = new Map(state.placed.map(item => [item.slot, item.kind]));
+    const cells = plots.map(({ id }) => {
+      const kind = occupied.get(id);
+      return '<button type="button" data-slot="' + id + '" class="plot-cell' + (selected === id ? ' selected' : '') + '"' +
+        (moving !== null && kind ? ' disabled' : '') + '><strong>' + (kind ? buildings[kind].name : 'Empty plot') +
+        '</strong><small>Plot ' + (id + 1) + '</small></button>';
+    }).join('');
+    let details = '<p>Choose an empty plot to build, or an occupied plot to move a building.</p>';
+    if (moving !== null) details = '<p>Choose an empty destination. Moving is free.</p><button class="salve" id="cancel-move" type="button">Cancel move</button>';
+    else if (selected !== null && occupied.has(selected)) {
+      details = '<h3>' + buildings[occupied.get(selected)].name + '</h3><p>' + buildings[occupied.get(selected)].detail +
+        '</p><button class="salve" id="move-building" type="button">Move building</button>';
+    } else if (selected !== null) {
+      details = '<h3>Choose a building</h3><div class="build-options">' + Object.entries(buildings).map(([kind, spec]) =>
+        '<button type="button" data-build="' + kind + '"' + (game.canPlace(selected, kind) ? '' : ' disabled') +
+        '><strong>' + spec.name + '</strong><small>' + spec.wood + ' wood · ' + spec.stone + ' flint</small><span>' +
+        spec.detail + (spec.requires && !hasBuilding(state, spec.requires) ? ' Build a workshop first.' : '') +
+        '</span></button>').join('') + '</div>';
+    }
+    setPanel('<h2 id="panel-title">My homestead</h2><p>Build your own Forest settlement. Gather more supplies at the grove and ridge.</p>' +
+      '<p><strong>' + bag.wood + ' wood · ' + bag.stone + ' flint</strong></p><div class="homestead-grid">' + cells + '</div>' +
+      details + (hasBuilding(state, 'cottage') ? '<button class="salve" id="rest-home" type="button">Rest at cottage</button>' : ''));
+    for (const button of panelBody.querySelectorAll('[data-slot]')) button.addEventListener('click', () => {
+      const slot = Number(button.dataset.slot);
+      if (moving !== null) {
+        if (game.moveBuilding(moving, slot)) openTerritory(slot);
+        else tell('Homestead', 'That plot is blocked. Choose another.');
+      } else openTerritory(slot);
+    });
+    for (const button of panelBody.querySelectorAll('[data-build]')) button.addEventListener('click', () => {
+      if (game.build(selected, button.dataset.build)) openTerritory(selected);
+      else { tell('Homestead', 'That building cannot be placed yet.'); openTerritory(selected); }
+    });
+    panelBody.querySelector('#move-building')?.addEventListener('click', () => openTerritory(null, selected));
+    panelBody.querySelector('#cancel-move')?.addEventListener('click', () => openTerritory());
+    panelBody.querySelector('#rest-home')?.addEventListener('click', () => { game.restAtHome(); panel.close(); });
+  }
+
   function openGuide() {
     setPanel(`<h2 id="panel-title">Field Guide</h2>
       <p>Follow gold markers on the trail map. The white arrow shows your position and facing.</p>
@@ -180,7 +226,8 @@ export function initInterface(game) {
       <h3>Read the fight</h3><p>Face an enemy and strike with <b>Space</b> or the sword button. Move away or dodge with <b>Shift</b> when an orange warning ring appears.</p>
       <h3>Rest and resupply</h3><p>Recover at Rowan’s campfire or the far-bank waystone. Trail caches hold healing salves.</p>
       <h3>Train at the guild</h3><p>Explore and earn gold. Start a guild request to earn fresh Knowledge Points for a class change through MiniSTEP.</p>
-      <p>Trail progress saves to this browser.</p>`);
+      <h3>Build a homestead</h3><p>After crafting your first gear, visit the banner southeast of camp. Choose a plot and build with wood and flint. Gathered resources return after 30 seconds.</p>
+      <p>Trail and homestead progress save to this browser.</p>`);
   }
 
   function openBag() {
@@ -210,7 +257,7 @@ export function initInterface(game) {
       objectiveKey.hidden = game.stage === 6;
       const entry = journal[game.stage];
       questTitle.textContent = entry.title;
-      questDetail.textContent = entry.detail;
+      questDetail.textContent = game.stage === 6 ? entry.detail + ' Build your homestead near Embercamp.' : entry.detail;
       if (canCraft(game.progress)) questDetail.textContent = 'Supplies collected. Return to the Embercamp workbench.';
       [...steps.children].forEach((dot, index) => { dot.className = index < game.stage || game.stage === 6 ? 'done' : index === game.stage ? 'active' : ''; });
       const bag = inventory(game.progress);
@@ -251,11 +298,11 @@ export function initInterface(game) {
     for (const { site: marker, el, enemy, name } of markerInfo) {
       const current = objectives.includes(marker);
       const near = site && site.x === marker.x && (site.z === marker.z || marker === sites.bridge);
-      const gone = marker.id && (game.progress.gathered.includes(marker.id) || game.progress.found.includes(marker.id));
+      const gone = marker === territorySite ? game.stage < 2 : marker.kind ? !game.isResourceAvailable(marker) : marker.id && game.progress.found.includes(marker.id);
       const range = distance(game.player, marker);
       const lift = marker.labelHeight ?? (enemy ? marker.type === 'warden' ? 3.27 : 2.26 : marker === sites.bench ? 1.65 : 1.5);
       const point = world.project(marker === sites.bridge ? { ...marker, z: -4.5 } : marker, lift);
-      const canShow = point.visible && !gone && (enemy ? marker.health > 0 && range < 9 : (near || (current && range < 19) || (marker === sites.guild && range < 12 && game.stage >= 2)));
+      const canShow = point.visible && !gone && (enemy ? marker.health > 0 && range < 9 : (near || (current && range < 19) || ((marker === sites.guild || marker === territorySite) && range < 19 && game.stage >= 2)));
       el.hidden = !canShow;
       if (!canShow) continue;
       el.classList.toggle('active', !enemy && (current || !!near));

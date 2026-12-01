@@ -173,3 +173,13 @@ dialog.quiz-panel { width: min(650px, calc(100vw - 18px)); padding: 16px; }
 }
 
 @media (prefers-reduced-motion) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
+
+/* Homestead plot planner: large touch targets, same palette as the guild. */
+.homestead-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 12px 0; }
+.plot-cell, .build-options button { min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 8px 5px; border: 1px solid #b89964; border-radius: 9px; background: #fbf1d7; color: #294132; text-align: center; overflow-wrap: anywhere; }
+.plot-cell.selected { background: #dbe8bf; border-color: #557151; outline: 2px solid #557151; }
+.plot-cell small, .build-options small { font-size: 12px; }
+.build-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.build-options button span { font-size: 12px; font-weight: 700; }
+.build-options button:disabled, .plot-cell:disabled { opacity: .55; }
+#rest-home { margin-top: 12px; }

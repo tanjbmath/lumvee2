@@ -35,3 +35,7 @@ Guild training opens the [published MiniSTEP quiz embed](https://ministep.web.ap
 `src/forest/` holds the authored map, scenery and progression rules. `src/game/play.js` runs the simulation and `src/view/` renders the world and interface. The [art manifest](src/assets/forest/ATTRIBUTION.md) records the locally bundled KayKit artwork.
 
 Run `npm test` for progression and map collision checks. Run `npm run build` for the static production bundle.
+
+## Forest homestead (Phase 2A)
+
+After crafting the initial trail gear, visit the green-banner homestead southeast of Embercamp (green square on the trail map). Interact to choose one of six plots, build a cottage or workshop, and move completed structures for free. The cottage restores health; the workshop unlocks fences and decorative crates. Building costs use the existing wood and flint inventory without consuming the quest supplies twice. Once initial gear is crafted, resource sites can be gathered again after 30 seconds. Existing one-time quest drops and story progression are unchanged. Homestead progress is part of the existing browser save; old saves open with an empty plot. No cloud or multiplayer changes are included.

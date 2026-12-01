@@ -1,4 +1,5 @@
 import { caches, districts, encounters, resourceNodes } from './map.js';
+import { freshTerritory, decodeTerritory, constructionCost } from '../game/territory.js';
 import { decodeClassChange, isClass } from '../game/classes.js';
 
 export const supplies = { wood: 4, stone: 4 };
@@ -16,7 +17,7 @@ export const journal = [
 ];
 
 export function freshProgress() {
-  return { version: 1, stage: 0, gathered: [], defeated: [], found: [], salvesUsed: 0, explored: [], classId: null, classChange: null, goldSpent: 0 };
+  return { version: 1, stage: 0, gathered: [], defeated: [], found: [], salvesUsed: 0, explored: [], classId: null, classChange: null, goldSpent: 0, territory: freshTerritory() };
 }
 
 export function decodeProgress(raw) {
@@ -40,6 +41,7 @@ export function decodeProgress(raw) {
     explored: uniqueIds(data.explored ?? [], districts.map(district => district.name)),
     classId, classChange: classId ? decodeClassChange(data.classChange, classId) : null,
     goldSpent: Number.isSafeInteger(data.goldSpent) ? Math.max(0, data.goldSpent) : 0,
+    territory: decodeTerritory(data.territory, resourceNodes.map(node => node.id)),
   };
 }
 
@@ -53,8 +55,8 @@ export function inventory(progress) {
   }
   const crafted = progress.stage >= 2;
   return {
-    wood: Math.max(0, wood - (crafted ? supplies.wood : 0)),
-    stone: Math.max(0, stone - (crafted ? supplies.stone : 0)),
+    wood: Math.max(0, wood - (crafted ? supplies.wood : 0) + (progress.territory?.earned.wood ?? 0) - constructionCost(progress.territory, 'wood')),
+    stone: Math.max(0, stone - (crafted ? supplies.stone : 0) + (progress.territory?.earned.stone ?? 0) - constructionCost(progress.territory, 'stone')),
     chips: progress.stage >= 4 ? 0 : collectedChips(progress),
     kit: crafted,
     brace: progress.stage === 2,

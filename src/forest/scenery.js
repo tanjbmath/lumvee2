@@ -1,5 +1,7 @@
 import { bounds, caches, clearings, distance, distanceToPaths, encounters, resourceNodes, riverDistance, sites, snowCover, spawn } from './map.js';
 
+import { inHomestead, territorySite } from '../game/territory.js';
+
 function randomSource(seed) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -93,5 +95,7 @@ export function scenery() {
     const size = model === 'rock' ? 0.5 + random() * 1.3 : 0.35 + random() * (model === 'bush' ? 1.3 : 0.85);
     objects.push({ model, x, z, size, turn: random() * 6.28, tint: snow > 0.45 ? '#b8cce0' : undefined });
   }
-  return objects;
+  // Preserve the authored landmarks and random layout outside the new clearing.
+  return [...objects.filter((item, index) => index < landmarks.length || (!inHomestead(item.x, item.z, item.radius ? 2.1 : 0.5) && distance(item, territorySite) > 3.8)),
+    { model: 'banner', x: territorySite.x, z: territorySite.z, size: 2.3, turn: 0.25 }];
 }

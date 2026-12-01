@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Expedition } from '../src/game/play.js';
+import { buildings, plots, territorySite, regrowMs, gatherResource, resourceAvailable } from '../src/game/territory.js';
+import { decodeProgress, freshProgress, inventory } from '../src/forest/progression.js';
+import { isWalkable, resourceNodes, spawn } from '../src/forest/map.js';
+import { scenery } from '../src/forest/scenery.js';
+const staticObstacles = scenery().filter(item => item.radius);
+const create = (progress, save = () => {}) => new Expedition(progress, staticObstacles, { save, tell() {} });
+function starter() {
+  const p = freshProgress();
+  p.stage = 2;
+  p.gathered = resourceNodes.filter((_, i) => i !== 2 && i !== 5).map(node => node.id);
+  return p;
+}
+test('old saves migrate; resources are finite until initial crafting and renewable afterwards', () => {
+  const p = freshProgress();
+  delete p.territory;
+  const old = decodeProgress(JSON.stringify(p));
+  const node = resourceNodes[0];
+  assert.equal(gatherResource(old, node, 2, 100), true);
+  assert.equal(gatherResource(old, node, 2, 101), false);
+  old.stage = 2;
+  assert.equal(gatherResource(old, node, 2, 200), true);
+  assert.equal(resourceAvailable(old, node, 200 + regrowMs - 1), false);
+  assert.equal(resourceAvailable(old, node, 200 + regrowMs), true);
+  assert.equal(gatherResource(old, node, 2, 200 + regrowMs), true);
+  assert.equal(old.territory.earned.wood, 4);
+  assert.deepEqual(decodeProgress(JSON.stringify(old)), old);
+});
+test('homestead placement spends materials, checks location and overlap, and preserves saves', () => {
+  const p = starter(); p.territory.earned = { wood: 20, stone: 20 };
+  let saved;
+  const game = create(p, next => { saved = JSON.stringify(next); });
+  assert.equal(game.build(0, 'cottage'), false);
+  Object.assign(game.player, territorySite);
+  assert.equal(game.interact(), 'territory');
+  assert.equal(game.build(0, 'fence'), false);
+  assert.equal(game.build(0, 'cottage'), true);
+  assert.equal(game.build(0, 'workshop'), false);
+  assert.equal(game.build(1, 'cottage'), false);
+  assert.equal(inventory(p).wood, 14);
+  assert.equal(inventory(p).stone, 18);
+  assert.equal(isWalkable(plots[0].x, plots[0].z, game.stage, game.obstacles), false);
+  assert.equal(game.build(1, 'workshop'), true);
+  assert.equal(game.build(2, 'fence'), true);
+  const before = inventory(p);
+  assert.equal(game.moveBuilding(0, 1), false);
+  assert.equal(game.moveBuilding(0, 3), true);
+  assert.equal(isWalkable(plots[0].x, plots[0].z, game.stage, game.obstacles), true);
+  assert.equal(isWalkable(plots[3].x, plots[3].z, game.stage, game.obstacles), false);
+  assert.deepEqual(inventory(p), before);
+  assert.equal(game.build(-1, 'crate'), false);
+  assert.equal(game.build(4, 'unknown'), false);
+  assert.equal(game.build(4, 'crate'), true);
+  game.player.health = 10;
+  assert.equal(game.restAtHome(), true);
+  assert.equal(game.player.health, game.maxHealth);
+  const reopened = create(decodeProgress(saved));
+  assert.deepEqual(reopened.progress, p);
+  assert.equal(isWalkable(plots[3].x, plots[3].z, reopened.stage, reopened.obstacles), false);
+  assert.equal(isWalkable(spawn.x, spawn.z, reopened.stage, reopened.obstacles), true);
+});
+test('all plots have clear footprints before construction', () => {
+  for (const plot of plots) assert.equal(isWalkable(plot.x, plot.z, 2, staticObstacles, buildings.cottage.radius), true);
+});
