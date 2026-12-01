@@ -53,7 +53,7 @@ async function start() {
     },
   });
   const world = await createWorld(element('world'), game, objects);
-  const ui = initInterface(game);
+  const ui = initInterface(game, world);
   const stick = bindInput(game, ui);
   let previousFrame = performance.now();
   let lastDraw = previousFrame;
@@ -61,7 +61,7 @@ async function start() {
   function frame(now) {
     const dt = Math.min(0.135, Math.max(0, (now - previousFrame) / 1000));
     previousFrame = now;
-    const active = !ui.panel.open && !document.hidden;
+    const active = !ui.panel.open && !ui.placing && !document.hidden;
     if (active) {
       const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + stick.x;
       const z = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp')) + stick.z;
@@ -70,7 +70,7 @@ async function start() {
       const updates = Math.ceil(dt / 0.028);
       for (let i = 0; i < updates; i++) game.update(dt / updates, vector);
     }
-    if (active || (!document.hidden && now - lastDraw > 200)) {
+    if (active || (!document.hidden && !ui.placing && now - lastDraw > 200)) {
       world.render(active ? dt : 0);
       ui.update(active ? dt : 0.06, world);
       lastDraw = now;
@@ -90,7 +90,7 @@ function bindInput(game, ui) {
   const { vector, release } = bindFloatingJoystick({
     world: element('world'),
     joystick,
-    canStart: () => !ui.panel.open && getComputedStyle(joystick).display !== 'none',
+    canStart: () => !ui.panel.open && !ui.placing && getComputedStyle(joystick).display !== 'none',
   });
   const clear = () => { keys.clear(); release(); };
   window.addEventListener('blur', clear);
@@ -99,7 +99,7 @@ function bindInput(game, ui) {
   ui.panel.addEventListener('close', clear);
 
   window.addEventListener('keydown', event => {
-    if (ui.panel.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (ui.panel.open || ui.placing || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement && event.target.matches(':focus-visible')) return;
     if (controlCodes.has(event.code)) {
       event.preventDefault();

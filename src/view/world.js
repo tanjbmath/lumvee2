@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { bridges, caches, groundHeight, resourceNodes, river, sites, snowCover, walkingHeight } from '../forest/map.js';
-import { placedObjects } from '../game/territory.js';
+import { placedObjects, buildings, footprintRadius, territoryBounds } from '../game/territory.js';
 import { classes } from '../game/classes.js';
 import { addTerrain } from './terrain.js';
 
@@ -31,11 +31,12 @@ export async function createWorld(container, game, scenery) {
   const woodlandFog = new THREE.Color('#a5b68b');
   const mountainFog = new THREE.Color('#bacbd8');
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 125);
+  let placement = null;
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = container;
     if (!width || !height) return;
     const aspect = width / height;
-    const viewHeight = aspect < 0.9 ? 31 : aspect < 1.4 ? 33 : 37;
+    const viewHeight = placement ? Math.max(31, 28 / aspect) : aspect < 0.9 ? 31 : aspect < 1.4 ? 33 : 37;
     camera.left = -viewHeight * aspect / 2;
     camera.right = -camera.left;
     camera.top = viewHeight / 2;
@@ -72,12 +73,15 @@ export async function createWorld(container, game, scenery) {
     scene.add(group);
     return group;
   };
-  // Reconcile the six persistent slots only when their layout changes.
+  // Stable IDs keep building meshes reusable when their position or rotation changes.
   const homesteadMeshes = new Map();
   let homesteadLayout = '';
   function syncHomestead() {
     const layout = JSON.stringify(game.progress.territory.placed);
-    if (layout === homesteadLayout) return;
+    if (layout === homesteadLayout) {
+      for (const entry of homesteadMeshes.values()) entry.mesh.visible = placement?.moving !== entry.slot;
+      return;
+    }
     homesteadLayout = layout;
     const desired = new Map(placedObjects(game.progress.territory).map(item => [item.slot, item]));
     for (const [slot, entry] of homesteadMeshes) {
@@ -86,8 +90,68 @@ export async function createWorld(container, game, scenery) {
       homesteadMeshes.delete(slot);
     }
     for (const [slot, item] of desired) {
-      if (!homesteadMeshes.has(slot)) homesteadMeshes.set(slot, { ...item, mesh: staticObject(item.model, item.x, item.z, item.size) });
+      if (!homesteadMeshes.has(slot)) homesteadMeshes.set(slot, { ...item, mesh: staticObject(item.model, item.x, item.z, item.size, item.turn) });
+      const entry = homesteadMeshes.get(slot);
+      Object.assign(entry, item);
+      entry.mesh.position.set(item.x, groundHeight(item.x, item.z), item.z);
+      entry.mesh.rotation.y = item.turn;
+      entry.mesh.visible = placement?.moving !== slot;
     }
+  }
+  // Editor guides are overlays; the preview itself is the actual licensed building model.
+  const b = territoryBounds;
+  const borderPoints = [];
+  for (const [x1,z1,x2,z2] of [[b.minX,b.minZ,b.maxX,b.minZ],[b.maxX,b.minZ,b.maxX,b.maxZ],[b.maxX,b.maxZ,b.minX,b.maxZ],[b.minX,b.maxZ,b.minX,b.minZ]]) {
+    for (let i = 0; i < 50; i++) {
+      const t = i / 50, x = THREE.MathUtils.lerp(x1,x2,t), z = THREE.MathUtils.lerp(z1,z2,t);
+      borderPoints.push(new THREE.Vector3(x, groundHeight(x,z)+0.12, z));
+    }
+  }
+  const border = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(borderPoints),
+    new THREE.LineBasicMaterial({color: '#f9e4a8', depthTest: false, transparent: true, opacity: 0.95}));
+  border.renderOrder = 7; border.visible = false; scene.add(border);
+  const markerGeometry = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI/2);
+  const markerMaterial = new THREE.MeshBasicMaterial({ color: '#49ee86', transparent: true, opacity: 0.48, depthWrite: false, depthTest: false });
+  const footprint = new THREE.Mesh(markerGeometry, markerMaterial);
+  footprint.renderOrder = 6; footprint.visible = false; scene.add(footprint);
+  let previewMesh = null;
+  function setPlacement(next) {
+    const changed = !!placement !== !!next;
+    if (previewMesh && (!next || next.kind !== placement?.kind)) {
+      scene.remove(previewMesh); previewMesh = null;
+    }
+    placement = next;
+    border.visible = footprint.visible = !!next;
+    if (next) {
+      const spec = buildings[next.kind], pose = next.pose;
+      if (!previewMesh) previewMesh = staticObject(spec.model, pose.x, pose.z, spec.size);
+      const y = groundHeight(pose.x,pose.z);
+      previewMesh.position.set(pose.x,y,pose.z);
+      previewMesh.rotation.y = pose.angle * Math.PI / 180;
+      footprint.position.set(pose.x,y+0.16,pose.z);
+      footprint.scale.setScalar(footprintRadius(next.kind));
+      markerMaterial.color.set(next.valid ? '#49ee86' : '#ff4249');
+    }
+    if (changed) resize();
+    render(0);
+  }
+  const raycaster = new THREE.Raycaster();
+  const cursor = new THREE.Vector2();
+  function groundPoint(clientX, clientY) {
+    const rect = container.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    cursor.set((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2);
+    raycaster.setFromCamera(cursor, camera);
+    const ray = raycaster.ray;
+    if (Math.abs(ray.direction.y) < 0.01) return null;
+    let height = 0.5, point;
+    for (let i=0; i<5; i++) {
+      const t = (height - ray.origin.y) / ray.direction.y;
+      if (t < 0) return null;
+      point = ray.at(t, new THREE.Vector3());
+      height = groundHeight(point.x,point.z);
+    }
+    return point && { x: point.x, z: point.z };
   }
   const nodes = resourceNodes.map(node => ({ ...node, mesh: staticObject(node.kind === 'wood' ? 'wood' : 'flint', node.x, node.z, 2.18, node.turn) }));
   const chests = caches.map(cache => ({ ...cache, mesh: staticObject('cache', cache.x, cache.z, 1.1, Math.PI / 9) }));
@@ -187,10 +251,16 @@ export async function createWorld(container, game, scenery) {
       beaconFlare.scale.setScalar(2.15 + flicker);
       beaconFlare.material.opacity = 0.9 + flicker * 0.42;
     }
-    target.set(x, ground * 0.71, z - (mobile() ? 2.0 : 3.25));
-    if (viewPoint.distanceTo(target) > 12) viewPoint.copy(target);
-    else viewPoint.lerp(target, 1 - Math.exp(-dt * 9));
-    camera.position.set(viewPoint.x, 27 + viewPoint.y, viewPoint.z + 24);
+    if (placement) {
+      target.set((b.minX+b.maxX)/2, 0, (b.minZ+b.maxZ)/2 + 2.5);
+      viewPoint.copy(target);
+      camera.position.set(viewPoint.x, 45, viewPoint.z + 17);
+    } else {
+      target.set(x, ground * 0.71, z - (mobile() ? 2.0 : 3.25));
+      if (viewPoint.distanceTo(target) > 12 || dt === 0) viewPoint.copy(target);
+      else viewPoint.lerp(target, 1 - Math.exp(-dt * 9));
+      camera.position.set(viewPoint.x, 27 + viewPoint.y, viewPoint.z + 24);
+    }
     camera.lookAt(viewPoint);
     sun.target.position.set(viewPoint.x, viewPoint.y, viewPoint.z);
     sun.position.set(viewPoint.x - 22, viewPoint.y + 38, viewPoint.z + 16);
@@ -205,7 +275,7 @@ export async function createWorld(container, game, scenery) {
       visible: Math.abs(projection.x) < 0.91 && Math.abs(projection.y) < 0.86 && projection.z > -1 && projection.z < 1 };
   }
 
-  return { render, project };
+  return { render, project, setPlacement, groundPoint };
 }
 
 function assetObject(asset, maximum) {

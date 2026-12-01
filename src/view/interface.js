@@ -2,7 +2,7 @@ import { caches, districts, distance, resourceNodes, sites } from '../forest/map
 import { canCraft, chipGoal, collectedChips, inventory, journal, supplies } from '../forest/progression.js';
 import { classes, freshGuildKnowledge, guildCost } from '../game/classes.js';
 import { guildActivities, quizUrl, readMiniStepMessage } from '../game/ministep.js';
-import { buildings, plots, territorySite, hasBuilding } from '../game/territory.js';
+import { buildings, territorySite, hasBuilding, normalizePose, buildingLimit } from '../game/territory.js';
 import { drawTrailMap } from './terrain.js';
 
 const paths = {
@@ -27,7 +27,7 @@ function icon(name) {
 
 export const element = id => document.getElementById(id);
 
-export function initInterface(game) {
+export function initInterface(game, world) {
   document.querySelectorAll('[data-icon]').forEach(item => { item.innerHTML = icon(item.dataset.icon); });
   const steps = element('steps');
   for (const _ of journal) steps.append(document.createElement('i'));
@@ -177,45 +177,128 @@ export function initInterface(game) {
     }
   });
 
-  function openTerritory(selected = null, moving = null) {
+  let placement = null;
+  let dragPointer = null;
+  let dragOffset = null;
+  const surface = element('world');
+  const root = element('game');
+  const toolbar = document.createElement('section');
+  toolbar.id = 'placement-toolbar';
+  toolbar.hidden = true;
+  toolbar.setAttribute('aria-label', 'Building placement');
+  toolbar.innerHTML = '<div class="placement-copy"><strong id="placement-name"></strong><span id="placement-message" role="status"></span></div>' +
+    '<label class="placement-rotation">Rotate <output id="placement-angle">0°</output><input id="placement-rotate" type="range" min="0" max="359" step="1" value="0" aria-label="Building rotation in degrees"></label>' +
+    '<div class="placement-actions"><button type="button" id="placement-cancel" aria-label="Cancel placement">' + icon('close') + '</button>' +
+    '<button type="button" id="placement-confirm" aria-label="Confirm placement"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></button></div>';
+  root.append(toolbar);
+  const rotate = toolbar.querySelector('#placement-rotate');
+  const confirm = toolbar.querySelector('#placement-confirm');
+  const message = toolbar.querySelector('#placement-message');
+
+  function refreshPlacement() {
+    if (!placement) return;
+    const issue = game.placementIssue(placement.kind, placement.pose, placement.moving);
+    const valid = !issue;
+    message.textContent = issue || 'Ready · drag to move';
+    toolbar.dataset.valid = String(valid);
+    confirm.disabled = !valid;
+    rotate.value = placement.pose.angle;
+    toolbar.querySelector('#placement-angle').textContent = placement.pose.angle + '°';
+    world.setPlacement({ ...placement, valid });
+  }
+
+  function startPlacement(kind, moving = null) {
     if (!game.atHomestead) return;
-    const state = game.progress.territory;
-    const bag = inventory(game.progress);
-    const occupied = new Map(state.placed.map(item => [item.slot, item.kind]));
-    const cells = plots.map(({ id }) => {
-      const kind = occupied.get(id);
-      return '<button type="button" data-slot="' + id + '" class="plot-cell' + (selected === id ? ' selected' : '') + '"' +
-        (moving !== null && kind ? ' disabled' : '') + '><strong>' + (kind ? buildings[kind].name : 'Empty plot') +
-        '</strong><small>Plot ' + (id + 1) + '</small></button>';
-    }).join('');
-    let details = '<p>Choose an empty plot to build, or an occupied plot to move a building.</p>';
-    if (moving !== null) details = '<p>Choose an empty destination. Moving is free.</p><button class="salve" id="cancel-move" type="button">Cancel move</button>';
-    else if (selected !== null && occupied.has(selected)) {
-      details = '<h3>' + buildings[occupied.get(selected)].name + '</h3><p>' + buildings[occupied.get(selected)].detail +
-        '</p><button class="salve" id="move-building" type="button">Move building</button>';
-    } else if (selected !== null) {
-      details = '<h3>Choose a building</h3><div class="build-options">' + Object.entries(buildings).map(([kind, spec]) =>
-        '<button type="button" data-build="' + kind + '"' + (game.canPlace(selected, kind) ? '' : ' disabled') +
-        '><strong>' + spec.name + '</strong><small>' + spec.wood + ' wood · ' + spec.stone + ' flint</small><span>' +
-        spec.detail + (spec.requires && !hasBuilding(state, spec.requires) ? ' Build a workshop first.' : '') +
-        '</span></button>').join('') + '</div>';
-    }
-    setPanel('<h2 id="panel-title">My homestead</h2><p>Build your own Forest settlement. Gather more supplies at the grove and ridge.</p>' +
-      '<p><strong>' + bag.wood + ' wood · ' + bag.stone + ' flint</strong></p><div class="homestead-grid">' + cells + '</div>' +
-      details + (hasBuilding(state, 'cottage') ? '<button class="salve" id="rest-home" type="button">Rest at cottage</button>' : ''));
-    for (const button of panelBody.querySelectorAll('[data-slot]')) button.addEventListener('click', () => {
-      const slot = Number(button.dataset.slot);
-      if (moving !== null) {
-        if (game.moveBuilding(moving, slot)) openTerritory(slot);
-        else tell('Homestead', 'That plot is blocked. Choose another.');
-      } else openTerritory(slot);
+    const existing = game.progress.territory.placed.find(item => item.slot === moving);
+    if (moving === null ? !game.canPurchase(kind) : existing?.kind !== kind) return;
+    placement = { kind, moving, pose: existing ? normalizePose(existing) : game.suggestPlacement(kind) };
+    root.dataset.placing = 'true';
+    toolbar.hidden = false;
+    toolbar.querySelector('#placement-name').textContent = (existing ? 'Move ' : 'Place ') + buildings[kind].name;
+    panel.close();
+    refreshPlacement();
+    rotate.focus({ preventScroll: true });
+  }
+
+  function releaseDrag(event) {
+    if (event && event.pointerId !== dragPointer) return;
+    const id = dragPointer;
+    dragPointer = null; dragOffset = null;
+    if (id !== null && surface.hasPointerCapture(id)) surface.releasePointerCapture(id);
+  }
+  function endPlacement() {
+    releaseDrag();
+    placement = null;
+    toolbar.hidden = true;
+    delete root.dataset.placing;
+    world.setPlacement(null);
+    openTerritory();
+  }
+  rotate.addEventListener('input', () => {
+    if (!placement) return;
+    placement.pose.angle = Number(rotate.value);
+    refreshPlacement();
+  });
+  toolbar.querySelector('#placement-cancel').addEventListener('click', endPlacement);
+  confirm.addEventListener('click', () => {
+    if (!placement) return;
+    if (game.confirmPlacement(placement.kind, placement.pose, placement.moving)) endPlacement();
+    else refreshPlacement();
+  });
+  function movePreview(event) {
+    const point = world.groundPoint(event.clientX, event.clientY);
+    if (!point || !placement) return;
+    placement.pose = normalizePose({ x: point.x + dragOffset.x, z: point.z + dragOffset.z, angle: placement.pose.angle });
+    refreshPlacement();
+  }
+  surface.addEventListener('pointerdown', event => {
+    if (!placement || dragPointer !== null || event.button !== 0) return;
+    const point = world.groundPoint(event.clientX,event.clientY);
+    if (!point) return;
+    event.preventDefault();
+    dragPointer = event.pointerId;
+    // Preserve the grab offset near the preview; tapping elsewhere jumps to that location.
+    const dx = placement.pose.x - point.x, dz = placement.pose.z - point.z;
+    dragOffset = Math.hypot(dx,dz) < buildings[placement.kind].size ? { x: dx, z: dz } : { x: 0, z: 0 };
+    surface.setPointerCapture(dragPointer);
+    movePreview(event);
+  });
+  surface.addEventListener('pointermove', event => {
+    if (placement && event.pointerId === dragPointer) { event.preventDefault(); movePreview(event); }
+  });
+  surface.addEventListener('pointerup', event => { if (event.pointerId === dragPointer) { movePreview(event); releaseDrag(event); } });
+  for (const type of ['pointercancel','lostpointercapture']) surface.addEventListener(type, releaseDrag);
+  window.addEventListener('blur', () => releaseDrag());
+  window.addEventListener('keydown', event => {
+    if (!placement) return;
+    if (event.code === 'Escape') { event.preventDefault(); endPlacement(); return; }
+    if (event.target instanceof HTMLInputElement) return;
+    const steps = { ArrowUp: [0,-0.5], ArrowDown: [0,0.5], ArrowLeft: [-0.5,0], ArrowRight: [0.5,0] };
+    if (!Object.hasOwn(steps,event.code)) return;
+    event.preventDefault();
+    const [dx,dz] = steps[event.code];
+    placement.pose = normalizePose({ ...placement.pose, x: placement.pose.x+dx, z: placement.pose.z+dz });
+    refreshPlacement();
+  });
+
+  function openTerritory() {
+    if (!game.atHomestead) return;
+    const state = game.progress.territory, bag = inventory(game.progress);
+    const choices = Object.entries(buildings).map(([kind,spec]) =>
+      '<button type="button" data-build="' + kind + '"' + (game.canPurchase(kind) ? '' : ' disabled') +
+      '><strong>' + spec.name + '</strong><small>' + spec.wood + ' wood · ' + spec.stone + ' flint</small><span>' +
+      spec.detail + (spec.requires && !hasBuilding(state,spec.requires) ? ' Build a workshop first.' : '') + '</span></button>').join('');
+    const existing = state.placed.map(item => '<button type="button" data-move="' + item.slot + '"><strong>' +
+      buildings[item.kind].name + '</strong><small>Move / rotate</small></button>').join('');
+    setPanel('<h2 id="panel-title">My homestead</h2><p>Choose a building, drag it into place and rotate it. Confirm when the footprint is green.</p>' +
+      '<p><strong>' + bag.wood + ' wood · ' + bag.stone + ' flint · ' + state.placed.length + '/' + buildingLimit + ' buildings</strong></p>' +
+      '<div class="build-options">' + choices + '</div>' + (existing ? '<h3>My buildings</h3><div class="build-options">' + existing + '</div>' : '') +
+      (hasBuilding(state,'cottage') ? '<button class="salve" id="rest-home" type="button">Rest at cottage</button>' : ''));
+    for (const button of panelBody.querySelectorAll('[data-build]')) button.addEventListener('click', () => startPlacement(button.dataset.build));
+    for (const button of panelBody.querySelectorAll('[data-move]')) button.addEventListener('click', () => {
+      const item = state.placed.find(item => item.slot === Number(button.dataset.move));
+      if (item) startPlacement(item.kind,item.slot);
     });
-    for (const button of panelBody.querySelectorAll('[data-build]')) button.addEventListener('click', () => {
-      if (game.build(selected, button.dataset.build)) openTerritory(selected);
-      else { tell('Homestead', 'That building cannot be placed yet.'); openTerritory(selected); }
-    });
-    panelBody.querySelector('#move-building')?.addEventListener('click', () => openTerritory(null, selected));
-    panelBody.querySelector('#cancel-move')?.addEventListener('click', () => openTerritory());
     panelBody.querySelector('#rest-home')?.addEventListener('click', () => { game.restAtHome(); panel.close(); });
   }
 
@@ -226,7 +309,7 @@ export function initInterface(game) {
       <h3>Read the fight</h3><p>Face an enemy and strike with <b>Space</b> or the sword button. Move away or dodge with <b>Shift</b> when an orange warning ring appears.</p>
       <h3>Rest and resupply</h3><p>Recover at Rowan’s campfire or the far-bank waystone. Trail caches hold healing salves.</p>
       <h3>Train at the guild</h3><p>Explore and earn gold. Start a guild request to earn fresh Knowledge Points for a class change through MiniSTEP.</p>
-      <h3>Build a homestead</h3><p>After crafting your first gear, visit the banner southeast of camp. Choose a plot and build with wood and flint. Gathered resources return after 30 seconds.</p>
+      <h3>Build a homestead</h3><p>After crafting your first gear, visit the banner southeast of camp. Choose a building, drag and rotate it, then confirm on a green footprint. Gathered resources return after 30 seconds.</p>
       <p>Trail and homestead progress save to this browser.</p>`);
   }
 
@@ -311,7 +394,7 @@ export function initInterface(game) {
       el.style.transform = `translate(${Math.round(point.left)}px,${Math.round(point.top)}px) translate(-50%,-100%)`;
     }
   }
-  return { update, panel, openBag, chooseClass, interact: useInteraction };
+  return { update, panel, openBag, chooseClass, interact: useInteraction, get placing() { return !!placement; } };
 }
 
 let toastTimer;

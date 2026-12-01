@@ -1,4 +1,4 @@
-// Forest homestead: small, data-driven, fixed plots keep placement accessible on touch.
+// Forest homestead: legacy plots are retained only for migration and initial preview suggestions.
 export const territorySite = { name: 'My homestead', x: 11, z: 32, range: 4, icon: 'hammer', labelHeight: 2.6 };
 export const plots = Array.from({ length: 6 }, (_, id) => ({
   id, x: 16 + (id % 3) * 7, z: 29 + Math.floor(id / 3) * 7,
@@ -9,14 +9,31 @@ export const buildings = Object.freeze({
   fence: { name: 'Wooden fence', model: 'fence', size: 3.1, radius: 1.65, wood: 2, stone: 0, requires: 'workshop', detail: 'Decorate your homestead.' },
   crate: { name: 'Supply crate', model: 'crate', size: 1.6, radius: 0.85, wood: 2, stone: 0, requires: 'workshop', detail: 'Decorative supplies.' },
 });
+export const territoryBounds = Object.freeze({ minX: 12, maxX: 34, minZ: 25.5, maxZ: 40 });
+export const buildingLimit = 6;
+export const placementGap = 0.8;
+// Conservative circular envelope covers any rotation of the actual model.
+export const footprintRadius = kind => Math.max(buildings[kind].radius, buildings[kind].size * Math.SQRT1_2);
+export function normalizePose(pose) {
+  if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.z) || !Number.isFinite(pose.angle)) return null;
+  return { x: Math.round(pose.x * 4) / 4, z: Math.round(pose.z * 4) / 4,
+    angle: ((Math.round(pose.angle) % 360) + 360) % 360 };
+}
+export function withinTerritory(pose, kind) {
+  const r = footprintRadius(kind) + 0.4, b = territoryBounds;
+  return pose.x - r >= b.minX && pose.x + r <= b.maxX && pose.z - r >= b.minZ && pose.z + r <= b.maxZ;
+}
+export function overlapsPlacement(pose, kind, other) {
+  return Math.hypot(pose.x - other.x, pose.z - other.z) < footprintRadius(kind) + footprintRadius(other.kind) + placementGap;
+}
 export const regrowMs = 30000;
 const cap = 1000000;
 export function freshTerritory() {
-  return { version: 1, earned: { wood: 0, stone: 0 }, cooldowns: {}, placed: [] };
+  return { version: 2, earned: { wood: 0, stone: 0 }, cooldowns: {}, placed: [] };
 }
 export function decodeTerritory(data, resourceIds) {
   if (data == null) return freshTerritory();
-  if (data.version !== 1 || !Array.isArray(data.placed)) throw new Error('Unsupported homestead save');
+  if (![1, 2].includes(data.version) || !Array.isArray(data.placed) || data.placed.length > buildingLimit) throw new Error('Unsupported homestead save');
   const result = freshTerritory();
   for (const kind of ['wood', 'stone']) {
     const n = data.earned?.[kind];
@@ -32,7 +49,11 @@ export function decodeTerritory(data, resourceIds) {
       || result.placed.some(other => other.slot === item.slot || (buildings[item.kind].unique && other.kind === item.kind))) {
       throw new Error('Invalid homestead placement');
     }
-    result.placed.push({ slot: item.slot, kind: item.kind });
+    const pose = normalizePose(data.version === 1 ? { ...plots[item.slot], angle: 0 } : item);
+    if (!pose || !withinTerritory(pose, item.kind) || result.placed.some(other => overlapsPlacement(pose, item.kind, other))) {
+      throw new Error('Invalid homestead position');
+    }
+    result.placed.push({ slot: item.slot, kind: item.kind, ...pose });
   }
   if (result.placed.some(item => buildings[item.kind].requires && !result.placed.some(other => other.kind === buildings[item.kind].requires))) throw new Error('Missing homestead prerequisite');
   return result;
@@ -40,8 +61,8 @@ export function decodeTerritory(data, resourceIds) {
 export function constructionCost(territory, kind) {
   return (territory?.placed ?? []).reduce((total, item) => total + buildings[item.kind][kind], 0);
 }
-export function canBuild(territory, bag, slot, kind) {
-  if (!Number.isInteger(slot) || !plots[slot] || !Object.hasOwn(buildings, kind) || territory.placed.some(item => item.slot === slot)) return false;
+export function canBuild(territory, bag, kind) {
+  if (!Object.hasOwn(buildings, kind) || territory.placed.length >= buildingLimit) return false;
   const spec = buildings[kind];
   return bag.wood >= spec.wood && bag.stone >= spec.stone
     && (!spec.unique || !territory.placed.some(item => item.kind === kind))
@@ -51,7 +72,9 @@ export function hasBuilding(territory, kind) {
   return territory.placed.some(item => item.kind === kind);
 }
 export function placedObjects(territory) {
-  return territory.placed.map(({ slot, kind }) => ({ ...plots[slot], ...buildings[kind], slot, kind }));
+  return territory.placed.map(({ slot, kind, x, z, angle }) => ({
+    ...buildings[kind], x, z, angle, radius: footprintRadius(kind), slot, kind, turn: angle * Math.PI / 180,
+  }));
 }
 export function resourceAvailable(progress, node, now = Date.now()) {
   if (!progress.gathered.includes(node.id)) return true;
@@ -66,5 +89,6 @@ export function gatherResource(progress, node, amount, now = Date.now()) {
   return true;
 }
 export function inHomestead(x, z, margin = 0) {
-  return x >= 12 - margin && x <= 34 + margin && z >= 25.5 - margin && z <= 40 + margin;
+  const b = territoryBounds;
+  return x >= b.minX - margin && x <= b.maxX + margin && z >= b.minZ - margin && z <= b.maxZ + margin;
 }
