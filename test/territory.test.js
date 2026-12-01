@@ -43,7 +43,11 @@ test('homestead placement spends materials, checks location and overlap, and pre
   assert.equal(inventory(p).stone, 18);
   assert.equal(isWalkable(plots[0].x, plots[0].z, game.stage, game.obstacles), false);
   assert.equal(game.build(1, 'workshop'), true);
+  assert.equal(game.build(2, 'fence'), false);
+  Object.assign(game.player, { x: plots[1].x, z: plots[1].z + footprintRadius('workshop') + 0.5 });
+  assert.equal(game.interact(), 'workshop');
   assert.equal(game.build(2, 'fence'), true);
+  Object.assign(game.player, territorySite);
   const before = inventory(p);
   assert.equal(game.moveBuilding(0, 1), false);
   assert.equal(game.moveBuilding(0, 3), true);
@@ -52,9 +56,16 @@ test('homestead placement spends materials, checks location and overlap, and pre
   assert.deepEqual(inventory(p), before);
   assert.equal(game.build(-1, 'crate'), false);
   assert.equal(game.build(4, 'unknown'), false);
+  assert.equal(game.build(4, 'crate'), false);
+  Object.assign(game.player, { x: plots[1].x, z: plots[1].z + footprintRadius('workshop') + 0.5 });
   assert.equal(game.build(4, 'crate'), true);
+  Object.assign(game.player, territorySite);
   game.player.health = 10;
-  assert.equal(game.restAtHome(), true);
+  assert.equal(game.restAtHome(), false);
+  assert.equal(game.player.health, 10);
+  Object.assign(game.player, { x: plots[3].x, z: plots[3].z - footprintRadius('cottage') - 0.5 });
+  assert.equal(game.nearby().kind, 'cottage');
+  game.interact();
   assert.equal(game.player.health, game.maxHealth);
   const reopened = create(decodeProgress(saved));
   assert.deepEqual(reopened.progress, p);
@@ -105,4 +116,29 @@ test('legacy fixed plots migrate without changing building type, position or mat
   }
   assert.deepEqual(inventory(migrated),bag);
   assert.deepEqual(decodeProgress(JSON.stringify(migrated)),migrated);
+});
+
+test('building functions follow moved positions and remain separate from construction', () => {
+  const p = starter(); p.territory.earned = {wood: 30, stone: 30};
+  const game = create(p);
+  Object.assign(game.player, territorySite);
+  assert.equal(game.build(0,'cottage'),true);
+  assert.equal(game.build(1,'workshop'),true);
+  assert.equal(game.moveBuilding(1,5),true);
+  assert.equal(game.nearby().type,'territory');
+  assert.equal(game.canPurchase('fence'),false);
+  assert.equal(game.confirmPlacement('fence',{...plots[2],angle:0}),false);
+  Object.assign(game.player, {x:plots[1].x,z:plots[1].z+footprintRadius('workshop')+0.5});
+  assert.equal(game.atBuilding('workshop'),false);
+  Object.assign(game.player, {x:plots[5].x,z:plots[5].z-footprintRadius('workshop')-0.5});
+  assert.equal(game.nearby().kind,'workshop');
+  assert.equal(game.interact(),'workshop');
+  assert.equal(game.canPurchase('fence'),true);
+  assert.equal(game.confirmPlacement('fence',{...plots[1],angle:90}),true);
+  assert.equal(game.canPurchase('cottage'),false);
+  assert.equal(game.moveBuilding(0,3),false);
+  const reopened = create(decodeProgress(JSON.stringify(p)));
+  Object.assign(reopened.player, game.player);
+  assert.equal(reopened.nearby().kind,'workshop');
+  assert.equal(reopened.interact(),'workshop');
 });
