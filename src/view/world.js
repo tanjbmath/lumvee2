@@ -44,6 +44,7 @@ export async function createWorld(container, game, scenery) {
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(devicePixelRatio, mobile() ? 1.3 : 1.65));
     renderer.setSize(width, height, false);
+    if (placement) render(0);
   };
   new ResizeObserver(resize).observe(container);
   resize();
@@ -111,7 +112,8 @@ export async function createWorld(container, game, scenery) {
     new THREE.LineBasicMaterial({color: '#f9e4a8', depthTest: false, transparent: true, opacity: 0.95}));
   border.renderOrder = 7; border.visible = false; scene.add(border);
   const markerGeometry = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI/2);
-  const markerMaterial = new THREE.MeshBasicMaterial({ color: '#49ee86', transparent: true, opacity: 0.48, depthWrite: false, depthTest: false });
+  const markerMaterial = new THREE.MeshBasicMaterial({ color: '#49ee86', transparent: true, opacity: 0.48, depthWrite: false });
+  const circleVertices = markerGeometry.attributes.position.array.slice();
   const footprint = new THREE.Mesh(markerGeometry, markerMaterial);
   footprint.renderOrder = 6; footprint.visible = false; scene.add(footprint);
   let previewMesh = null;
@@ -128,8 +130,14 @@ export async function createWorld(container, game, scenery) {
       const y = groundHeight(pose.x,pose.z);
       previewMesh.position.set(pose.x,y,pose.z);
       previewMesh.rotation.y = pose.angle * Math.PI / 180;
-      footprint.position.set(pose.x,y+0.16,pose.z);
-      footprint.scale.setScalar(footprintRadius(next.kind));
+      const radius = footprintRadius(next.kind);
+      const vertices = markerGeometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        const x = pose.x + circleVertices[i*3]*radius, z = pose.z + circleVertices[i*3+2]*radius;
+        vertices.setXYZ(i,x,groundHeight(x,z)+0.12,z);
+      }
+      vertices.needsUpdate = true;
+      markerGeometry.computeBoundingSphere();
       markerMaterial.color.set(next.valid ? '#49ee86' : '#ff4249');
     }
     if (changed) resize();

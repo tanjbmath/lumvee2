@@ -20,7 +20,7 @@ export function normalizePose(pose) {
     angle: ((Math.round(pose.angle) % 360) + 360) % 360 };
 }
 export function withinTerritory(pose, kind) {
-  const r = footprintRadius(kind) + 0.4, b = territoryBounds;
+  const r = footprintRadius(kind), b = territoryBounds;
   return pose.x - r >= b.minX && pose.x + r <= b.maxX && pose.z - r >= b.minZ && pose.z + r <= b.maxZ;
 }
 export function overlapsPlacement(pose, kind, other) {
