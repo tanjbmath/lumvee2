@@ -28,9 +28,12 @@ Previous worlds must remain accessible and relevant after new worlds are unlocke
 - KayKit shall be the primary source of 3D characters, animations, environments, buildings, equipment and decorative assets.
 - Inspect actual available assets before designing new monsters, characters, buildings, weapons or environments.
 - Gameplay designs must correspond to assets that are genuinely available.
-- Prioritise free KayKit assets.
+- Prioritise free KayKit assets for the primary visual direction and free Quaternius assets for monster diversity.
 - Paid assets require explicit user approval before purchase.
-- External asset libraries may only be introduced when suitable KayKit assets are unavailable and the alternative maintains visual consistency.
+- Quaternius is an approved complementary asset source for monsters and bosses across all epochs. Prefer free, appropriately licensed, rigged and animated models that fit the established KayKit-style art direction and the intended creature behaviour.
+- Kenney, Poly Pizza and Gobkit shall remain candidate supplementary sources for future asset gaps. Consider them only when suitable assets are unavailable from the approved primary sources; do not import assets simply because they are free.
+- Other external asset libraries may only be introduced when suitable assets are unavailable from the approved sources and the alternative maintains visual consistency.
+- Check each candidate's actual free-tier contents, commercial-use and redistribution terms, attribution requirements, model scale, proportions, palette, materials, animation quality and mobile performance before import. Paid assets still require explicit user approval.
 - Verify the licence of every imported asset pack.
 - Maintain an asset manifest documenting its source, licence, version and modifications.
 - Do not use crude geometric placeholders as replacements for finished visual assets.
@@ -65,7 +68,7 @@ Previous worlds must remain accessible and relevant after new worlds are unlocke
 ## 6. Monster Hunting and Combat
 
 - Monster hunting is a core gameplay mechanic.
-- Monster types must be based on verified available character assets.
+- Monster types must be based on verified available character assets. KayKit and Quaternius are approved monster sources; use Quaternius to expand creature and boss variety without replacing suitable existing monsters unnecessarily.
 - Each epoch must introduce distinctive monsters and exclusive monster materials.
 - Monsters should inhabit appropriate regions rather than appearing randomly throughout the world.
 - Different monsters should have identifiable attack patterns, behaviours and capabilities where practical.
