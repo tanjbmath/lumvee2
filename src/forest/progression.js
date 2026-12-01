@@ -8,7 +8,7 @@ export const yieldPerNode = 2;
 
 export const journal = [
   { title: 'First Light', detail: 'Talk to Rowan by the campfire.' },
-  { title: 'Tools for the Trail', detail: 'Gather fallen wood in Alder Grove and flint at the ridge. Take both to the camp workbench.' },
+  { title: 'Tools for the Trail', detail: 'Chop trees in Alder Grove for lumber and mine rocks at Flint Ridge for flint. Take both to the camp workbench.' },
   { title: 'Across the Alder', detail: 'Fit the brace at Alder Crossing. Your upgraded gear will help on the far bank.' },
   { title: 'Signs of the Warden', detail: 'Recover rune chips from any two Moss Sentries. Dodge when a sentry raises its weapon.' },
   { title: 'The Moss Warden', detail: 'Follow the upper trail into the ring. Watch for the Warden’s wide sweep and strike while it recovers.' },

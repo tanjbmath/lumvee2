@@ -84,6 +84,7 @@ Previous worlds must remain accessible and relevant after new worlds are unlocke
 Maintain three material categories:
 
 - Natural resources obtained through activities such as woodcutting, mining, farming and fishing.
+- Woodcutting and mining must interact with actual trees and rocks in their habitats, using suitable visible tools and character animations, not instantly collecting pre-placed lumber and flint piles. Credit the material only once the action completes. Depleted nodes must not leave invisible obstacles; renewable nodes must not respawn around the player.
 - Monster materials obtained through hunting.
 - Manufactured components produced through crafting or functional buildings.
 

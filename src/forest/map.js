@@ -38,6 +38,11 @@ export const clearings = [
   [-3, -62, 7, 6], [4, -73, 9, 7], [13, -91, 7, 5],
 ];
 
+export const resourceTypes = Object.freeze({
+  wood: { model: 'treeLarge', size: 5.8, radius: 1.05, name: 'Lumber tree', action: 'Chop tree', material: 'lumber', labelHeight: 3.8 },
+  stone: { model: 'rockTall', size: 2.8, radius: 1.0, name: 'Flint-bearing rock', action: 'Mine stone', material: 'flint', labelHeight: 2.85 },
+});
+
 export const resourceNodes = [
   { id: 'wood-east', kind: 'wood', x: -20, z: 18, turn: 0.8 },
   { id: 'wood-west', kind: 'wood', x: -28, z: 15, turn: -0.6 },

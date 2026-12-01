@@ -12,4 +12,6 @@ The models below are by Kay Lousberg and licensed under [CC0 1.0](https://creati
 
 The four GitHub source tree revisions are `84fa4e91af6a88989be7c99e0891cede11f2ca38`, `b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07`, `672074b73ba276876a19e8816ecdc5241817ab47` and `15b62b9bad122f72926c10fb14d622c73819fa54`, in table order. The original forest ZIP includes the creator’s CC0 notice.
 
+The locally bundled `pickaxe.gltf` is the original `pickaxe` model from [KayKit RPG Tools Bits 1.0](https://kaylousberg.itch.io/rpg-tools-bits), CC0, retrieved from the [archived pack](https://github.com/GeorgeQLe/assets-kaykit-3d-props/tree/main/assets/kaykit/rpg-tools-bits-1.0/Assets/gltf). Original glTF, buffer and texture blob SHAs: `1235e35980247001c123e77d0315d97bf1dc6cdd`, `e91d86a544d5d7fe0becef4a04d76c4476f28beb`, `58cf2b3fa0eabf381a66f8f1c99b8313317f4007`. The original buffer and texture are embedded as data URIs; mesh and materials are unchanged. Gathering reuses the existing KayKit melee clip on compatible player rigs.
+
 The interface bundles Latin subsets of [Fredoka](https://github.com/hafontia/Fredoka) and [Nunito](https://github.com/vernnobile/NunitoFont) through Fontsource. Both font families use the SIL Open Font License 1.1.

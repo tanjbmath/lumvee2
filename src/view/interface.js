@@ -1,5 +1,6 @@
-import { caches, districts, distance, resourceNodes, sites } from '../forest/map.js';
+import { caches, districts, distance, resourceNodes, resourceTypes, sites } from '../forest/map.js';
 import { canCraft, chipGoal, collectedChips, inventory, journal, supplies } from '../forest/progression.js';
+import { harvestDuration } from '../game/play.js';
 import { classes, freshGuildKnowledge, guildCost } from '../game/classes.js';
 import { guildActivities, quizUrl, readMiniStepMessage } from '../game/ministep.js';
 import { buildings, territorySite, normalizePose, buildingLimit } from '../game/territory.js';
@@ -49,7 +50,7 @@ export function initInterface(game, world) {
   const markerInfo = [
     ...Object.values(sites).filter(site => site !== sites.warden && site !== sites.standingStone).map(site => ({ site, name: site.name, icon: site.icon })),
     { site: territorySite, name: territorySite.name, icon: 'hammer' },
-    ...resourceNodes.map(site => ({ site, name: site.kind === 'wood' ? 'Fallen wood' : 'Flint deposit', icon: 'hand' })),
+    ...resourceNodes.map(site => ({ site, name: resourceTypes[site.kind].name, icon: 'hammer' })),
     ...caches.map(site => ({ site, name: 'Trail cache', icon: 'bag' })),
     ...game.enemies.map(site => ({ site, name: site.stats.name, enemy: true })),
   ];
@@ -333,6 +334,7 @@ export function initInterface(game, world) {
     setPanel(`<h2 id="panel-title">Field Guide</h2>
       <p>Follow gold markers on the trail map. The white arrow shows your position and facing.</p>
       <h3>Explore the forest</h3><p>Move with <b>WASD</b>, arrow keys or the touch joystick. Interact with <b>E</b> or the hand button.</p>
+      <h3>Gather materials</h3><p>Approach a lumber tree or flint-bearing rock, then interact once to chop or mine. Moving cancels the action. After the gear quest, harvested sites regenerate.</p>
       <h3>Read the fight</h3><p>Face an enemy and strike with <b>Space</b> or the sword button. Move away or dodge with <b>Shift</b> when an orange warning ring appears.</p>
       <h3>Rest and resupply</h3><p>Recover at Rowan’s campfire or the far-bank waystone. Trail caches hold healing salves.</p>
       <h3>Train at the guild</h3><p>Explore and earn gold. Start a guild request to earn fresh Knowledge Points for a class change through MiniSTEP.</p>
@@ -342,7 +344,7 @@ export function initInterface(game, world) {
 
   function openBag() {
     const bag = inventory(game.progress);
-    const entries = [['Class', game.classStats.name], ['Gold', bag.gold], ['Fallen wood', bag.wood], ['Flint', bag.stone], ['Rune chips', bag.chips], ['Healing salves', bag.salve]];
+    const entries = [['Class', game.classStats.name], ['Gold', bag.gold], ['Lumber', bag.wood], ['Flint', bag.stone], ['Rune chips', bag.chips], ['Healing salves', bag.salve]];
     if (bag.kit) entries.push([game.classStats.kit, 'Equipped']);
     if (bag.brace) entries.push(['Bridge brace', 'Ready']);
     if (bag.seal) entries.push(['Heartwood Seal', 'Ready']);
@@ -371,7 +373,7 @@ export function initInterface(game, world) {
       if (canCraft(game.progress)) questDetail.textContent = 'Supplies collected. Return to the Embercamp workbench.';
       [...steps.children].forEach((dot, index) => { dot.className = index < game.stage || game.stage === 6 ? 'done' : index === game.stage ? 'active' : ''; });
       const bag = inventory(game.progress);
-      const checklist = game.stage === 1 ? [[bag.wood, supplies.wood, 'wood'], [bag.stone, supplies.stone, 'flint']]
+      const checklist = game.stage === 1 ? [[bag.wood, supplies.wood, 'lumber'], [bag.stone, supplies.stone, 'flint']]
         : game.stage === 3 ? [[collectedChips(game.progress), chipGoal, 'rune chips']] : [];
       requirements.innerHTML = checklist.map(([count, goal, name]) => `<span class="requirement${count >= goal ? ' met' : ''}">${Math.min(count, goal)}/${goal} ${name}</span>`).join('');
     }
@@ -396,9 +398,12 @@ export function initInterface(game, world) {
       region.textContent = lastRegion;
     }
     const warning = game.enemies.some(enemy => enemy.health > 0 && enemy.phase === 'windup' && distance(game.player, enemy) <= enemy.stats.reach + 0.7);
-    if (warning !== lastHint) {
-      lastHint = warning;
-      combatHint.textContent = warning ? 'Incoming strike · Dodge!' : '';
+    const hint = warning ? 'Incoming strike · Dodge!' : game.harvest
+      ? (game.harvest.node.kind === 'wood' ? 'Chopping' : 'Mining') + ' · ' + Math.min(100, Math.floor((1 - game.harvest.remaining / harvestDuration) * 100)) + '%'
+      : '';
+    if (hint !== lastHint) {
+      lastHint = hint;
+      combatHint.textContent = hint;
     }
     if (sincePaint > 0.055) {
       drawTrailMap(minimap, game);
@@ -411,7 +416,7 @@ export function initInterface(game, world) {
       const near = building ? site?.type === 'building' && site.slot === marker.slot : site && site.x === marker.x && (site.z === marker.z || marker === sites.bridge);
       const gone = building || marker === territorySite ? game.stage < 2 : marker.kind ? !game.isResourceAvailable(marker) : marker.id && game.progress.found.includes(marker.id);
       const range = distance(game.player, marker);
-      const lift = marker.labelHeight ?? (enemy ? marker.type === 'warden' ? 3.27 : 2.26 : marker === sites.bench ? 1.65 : 1.5);
+      const lift = marker.labelHeight ?? resourceTypes[marker.kind]?.labelHeight ?? (enemy ? marker.type === 'warden' ? 3.27 : 2.26 : marker === sites.bench ? 1.65 : 1.5);
       const point = world.project(marker === sites.bridge ? { ...marker, z: -4.5 } : marker, lift);
       const canShow = point.visible && !gone && (enemy ? marker.health > 0 && range < 9 : (near || (current && range < 19) || ((marker === sites.guild || marker === territorySite || building) && range < 19 && game.stage >= 2)));
       el.hidden = !canShow;
