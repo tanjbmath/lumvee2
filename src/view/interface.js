@@ -34,6 +34,7 @@ export function initInterface(game) {
   const questDetail = element('quest-detail');
   const requirements = element('requirements');
   const minimap = element('minimap');
+  const objectiveKey = element('objective-key');
   const interact = element('interact');
   const combatHint = element('combat-hint');
   const region = element('region');
@@ -206,6 +207,7 @@ export function initInterface(game) {
     const status = `${game.stage}:${game.progress.gathered.length}:${game.progress.defeated.length}`;
     if (status !== lastTrail) {
       lastTrail = status;
+      objectiveKey.hidden = game.stage === 6;
       const entry = journal[game.stage];
       questTitle.textContent = entry.title;
       questDetail.textContent = entry.detail;

@@ -99,7 +99,12 @@ export async function createWorld(container, game, scenery) {
   const glow = new THREE.PointLight('#ffaf52', 19, 10, 1.85);
   glow.position.copy(flame.position).y += 0.55;
   scene.add(glow);
-  const castLight = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#baf3fc',
+  const lightMap = glowTexture();
+  const beaconFlare = new THREE.Sprite(new THREE.SpriteMaterial({ map: lightMap, color: '#ffb256',
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  beaconFlare.position.copy(flame.position).y += 1.17;
+  scene.add(beaconFlare);
+  const castLight = new THREE.Sprite(new THREE.SpriteMaterial({ map: lightMap, color: '#baf3fc',
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   castLight.scale.setScalar(1.75);
   scene.add(castLight);
@@ -156,8 +161,13 @@ export async function createWorld(container, game, scenery) {
     for (const node of nodes) node.mesh.visible = !game.progress.gathered.includes(node.id);
     for (const chest of chests) chest.mesh.visible = !game.progress.found.includes(chest.id);
     for (const crossing of crossings) crossing.barricade.visible = game.stage < crossing.stage;
-    flame.visible = glow.visible = game.stage >= 6;
-    if (flame.visible) glow.intensity = 17 + Math.sin(elapsed * 13) * 2 + Math.sin(elapsed * 7) * 3;
+    flame.visible = glow.visible = beaconFlare.visible = game.stage >= 6;
+    if (flame.visible) {
+      const flicker = Math.sin(elapsed * 13) * 0.08 + Math.sin(elapsed * 7) * 0.14;
+      glow.intensity = 17 + flicker * 24;
+      beaconFlare.scale.setScalar(2.15 + flicker);
+      beaconFlare.material.opacity = 0.9 + flicker * 0.42;
+    }
     target.set(x, ground * 0.71, z - (mobile() ? 2.0 : 3.25));
     if (viewPoint.distanceTo(target) > 12) viewPoint.copy(target);
     else viewPoint.lerp(target, 1 - Math.exp(-dt * 9));
@@ -337,8 +347,8 @@ function glowTexture() {
   const context = canvas.getContext('2d');
   const glow = context.createRadialGradient(size / 2, size / 2, 0.8, size / 2, size / 2, size / 2);
   glow.addColorStop(0, '#fff');
-  glow.addColorStop(0.23, '#b1effa');
-  glow.addColorStop(1, '#5bb5f400');
+  glow.addColorStop(0.23, '#ffffffc4');
+  glow.addColorStop(1, '#ffffff00');
   context.fillStyle = glow;
   context.fillRect(0, 0, size, size);
   return new THREE.CanvasTexture(canvas);
