@@ -8,6 +8,7 @@ import { decodeProgress, freshProgress } from './forest/progression.js';
 import { Expedition } from './game/play.js';
 import { element, initInterface, tell } from './view/interface.js';
 import { createWorld } from './view/world.js';
+import { bindFloatingJoystick } from './view/joystick.js';
 
 const saveKey = 'lumvee-epochs:local-expedition';
 const keys = new Set();
@@ -86,37 +87,14 @@ async function start() {
 
 function bindInput(game, ui) {
   const joystick = element('joystick');
-  const knob = joystick.querySelector('i');
-  const vector = { x: 0, z: 0 };
-  let pointer;
-  function release(event) {
-    if (event && event.pointerId !== pointer) return;
-    if (pointer !== undefined && joystick.hasPointerCapture(pointer)) joystick.releasePointerCapture(pointer);
-    pointer = undefined;
-    vector.x = vector.z = 0;
-    knob.style.transform = '';
-  }
-  function steer(event) {
-    if (event.pointerId !== pointer) return;
-    const rect = joystick.getBoundingClientRect();
-    const x = event.clientX - rect.x - rect.width / 2;
-    const z = event.clientY - rect.y - rect.height / 2;
-    const radius = rect.width * 0.31;
-    const length = Math.max(radius, Math.hypot(x, z));
-    vector.x = x / length;
-    vector.z = z / length;
-    knob.style.transform = `translate(${vector.x * radius}px, ${vector.z * radius}px)`;
-  }
-  joystick.addEventListener('pointerdown', event => {
-    if (pointer !== undefined || ui.panel.open || event.button !== 0) return;
-    pointer = event.pointerId;
-    joystick.setPointerCapture(pointer);
-    steer(event);
+  const { vector, release } = bindFloatingJoystick({
+    world: element('world'),
+    joystick,
+    canStart: () => !ui.panel.open && getComputedStyle(joystick).display !== 'none',
   });
-  joystick.addEventListener('pointermove', steer);
-  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) joystick.addEventListener(event, release);
   const clear = () => { keys.clear(); release(); };
   window.addEventListener('blur', clear);
+  window.addEventListener('resize', clear);
   document.addEventListener('visibilitychange', clear);
   ui.panel.addEventListener('close', clear);
 

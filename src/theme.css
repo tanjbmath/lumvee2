@@ -147,7 +147,7 @@ dialog.quiz-panel { width: min(650px, calc(100vw - 18px)); padding: 16px; }
   .action { width: 49px; height: 49px; }
   .action.primary { width: 56px; height: 56px; }
   .action kbd, .desktop-controls { display: none; }
-  .joystick { display: grid; place-items: center; position: absolute; left: max(17px, env(safe-area-inset-left)); bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px)); width: 97px; aspect-ratio: 1; touch-action: none; border: 2px solid #c5d194aa; border-radius: 50%; background: #213b2f9c; box-shadow: 0 3px #182a22a0; }
+  .joystick { display: grid; place-items: center; position: absolute; left: max(17px, env(safe-area-inset-left)); bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px)); width: 97px; aspect-ratio: 1; pointer-events: none; border: 2px solid #c5d194aa; border-radius: 50%; background: #213b2f9c; box-shadow: 0 3px #182a22a0; }
   .joystick i { width: 41px; aspect-ratio: 1; border: 2px solid #dedda1; border-radius: 50%; background: #587252; pointer-events: none; }
   .toast { bottom: max(155px, calc(env(safe-area-inset-bottom) + 145px)); width: min(285px, calc(100vw - 38px)); }
   .combat-hint { top: 36%; }
