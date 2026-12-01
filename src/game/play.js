@@ -2,7 +2,7 @@ import { bridges, caches, districts, distance, encounters, isWalkable, resourceN
 import { canCraft, chipGoal, collectedChips, inventory, supplies, yieldPerNode } from '../forest/progression.js';
 import { creditGuildPractice, currentClass, freshGuildKnowledge, guildCost, isClass } from './classes.js';
 
-import { buildings, plots, territorySite, inHomestead, freshTerritory, canBuild, placedObjects, hasBuilding, resourceAvailable, gatherResource, normalizePose, withinTerritory, overlapsPlacement, footprintRadius, territoryBounds } from './territory.js';
+import { buildings, plots, territorySite, inHomestead, freshTerritory, canBuild, placedObjects, resourceAvailable, gatherResource, normalizePose, withinTerritory, overlapsPlacement, footprintRadius, territoryBounds } from './territory.js';
 
 export const enemyTypes = {
   sentry: { name: 'Moss Sentry', health: 70, speed: 2.7, aggro: 7, reach: 2.1, windup: 0.7, recovery: 1.05, damage: 17 },
@@ -78,19 +78,33 @@ export class Expedition {
   }
 
   refreshTerritoryObstacles() {
-    this.obstacles = [...this.staticObstacles, ...placedObjects(this.progress.territory)];
+    const placed = placedObjects(this.progress.territory);
+    this.obstacles = [...this.staticObstacles, ...placed];
+    this.buildingSites = placed.filter(item => item.action).map(item => ({
+      ...item, type: 'building', range: item.radius + 1.6, labelHeight: item.size + 0.25,
+    }));
   }
 
   get atHomestead() { return this.stage >= 2 && distance(this.player, territorySite) <= territorySite.range; }
 
+  atBuilding(kind) {
+    return this.stage >= 2 && this.buildingSites.some(site => site.kind === kind && distance(this.player, site) <= site.range);
+  }
+
   isResourceAvailable(node) { return resourceAvailable(this.progress, node); }
 
   canPurchase(kind) {
-    return this.atHomestead && canBuild(this.progress.territory, inventory(this.progress), kind);
+    if (!Object.hasOwn(buildings, kind)) return false;
+    const required = buildings[kind].requires;
+    return (required ? this.atBuilding(required) : this.atHomestead) && canBuild(this.progress.territory, inventory(this.progress), kind);
   }
 
   placementIssue(kind, rawPose, moving = null) {
-    if (!this.atHomestead || !Object.hasOwn(buildings, kind)) return 'Visit your homestead first.';
+    if (!Object.hasOwn(buildings, kind)) return 'Building unavailable.';
+    const required = buildings[kind].requires;
+    if (moving !== null ? !this.atHomestead : required ? !this.atBuilding(required) : !this.atHomestead) {
+      return moving === null && required ? 'Visit the workshop first.' : 'Visit the construction signpost first.';
+    }
     const placed = this.progress.territory.placed;
     if (moving === null ? !this.canPurchase(kind) : !placed.some(item => item.slot === moving && item.kind === kind)) return 'Building unavailable.';
     const pose = normalizePose(rawPose);
@@ -138,7 +152,7 @@ export class Expedition {
   }
 
   restAtHome() {
-    if (!this.atHomestead || !hasBuilding(this.progress.territory, 'cottage')) return false;
+    if (!this.atBuilding('cottage')) return false;
     this.player.health = this.maxHealth;
     this.tell('Home sweet home', 'Health restored.');
     return true;
@@ -167,14 +181,16 @@ export class Expedition {
       bridgeApproach,
       { ...sites.altar, action: 'Rest at the waystone', range: 2.8, type: 'altar' },
       { ...sites.beacon, action: this.stage === 6 ? 'Inspect beacon' : 'Kindle beacon', range: 3.6, type: 'beacon' },
-      ...(this.stage >= 2 ? [{ ...territorySite, action: 'Manage homestead', type: 'territory' }] : []),
+      ...(this.stage >= 2 ? [{ ...territorySite, action: 'Manage construction', type: 'territory' }, ...this.buildingSites] : []),
       ...resourceNodes.filter(node => this.isResourceAvailable(node)).map(node => ({ ...node,
         action: node.kind === 'wood' ? 'Gather wood' : 'Gather flint', range: 2.6, type: 'resource' })),
       ...caches.filter(cache => !this.progress.found.includes(cache.id)).map(cache => ({ ...cache,
         action: 'Open trail cache', range: 2.65, type: 'cache' })),
     ];
+    // Score functional buildings by distance to their accessible footprint, not their inaccessible center.
+    const proximity = site => Math.max(0, distance(site, this.player) - (site.type === 'building' ? site.radius : 0));
     return options.filter(site => (site.type !== 'bridge' || this.stage < 3) && distance(site, this.player) <= site.range)
-      .reduce((best, site) => !best || distance(site, this.player) < distance(best, this.player) ? site : best, null);
+      .reduce((best, site) => !best || proximity(site) < proximity(best) ? site : best, null);
   }
 
   interact() {
@@ -183,6 +199,10 @@ export class Expedition {
     switch (site.type) {
       case 'guild': return 'guild';
       case 'territory': return 'territory';
+      case 'building':
+        if (site.kind === 'cottage') this.restAtHome();
+        if (site.kind === 'workshop') return 'workshop';
+        break;
       case 'rowan':
         if (this.stage === 0) {
           this.progress.stage = 1;

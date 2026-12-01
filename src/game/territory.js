@@ -1,11 +1,11 @@
 // Forest homestead: legacy plots are retained only for migration and initial preview suggestions.
-export const territorySite = { name: 'My homestead', x: 11, z: 32, range: 4, icon: 'hammer', labelHeight: 2.6 };
+export const territorySite = { name: 'Construction signpost', x: 11, z: 32, range: 4, icon: 'hammer', labelHeight: 2.6 };
 export const plots = Array.from({ length: 6 }, (_, id) => ({
   id, x: 16 + (id % 3) * 7, z: 29 + Math.floor(id / 3) * 7,
 }));
 export const buildings = Object.freeze({
-  cottage: { name: 'Cottage', model: 'cabin', size: 4.8, radius: 2.35, wood: 6, stone: 2, unique: true, detail: 'Rest and restore health.' },
-  workshop: { name: 'Workshop', model: 'bench', size: 2.7, radius: 1.5, wood: 4, stone: 4, unique: true, detail: 'Unlocks fences and supply crates.' },
+  cottage: { name: 'Cottage', model: 'cabin', size: 4.8, radius: 2.35, wood: 6, stone: 2, unique: true, action: 'Rest at cottage', icon: 'heart', detail: 'Rest and restore health.' },
+  workshop: { name: 'Workshop', model: 'bench', size: 2.7, radius: 1.5, wood: 4, stone: 4, unique: true, action: 'Use workshop', icon: 'hammer', detail: 'Craft fences and supply crates.' },
   fence: { name: 'Wooden fence', model: 'fence', size: 3.1, radius: 1.65, wood: 2, stone: 0, requires: 'workshop', detail: 'Decorate your homestead.' },
   crate: { name: 'Supply crate', model: 'crate', size: 1.6, radius: 0.85, wood: 2, stone: 0, requires: 'workshop', detail: 'Decorative supplies.' },
 });

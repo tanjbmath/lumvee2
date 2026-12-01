@@ -2,7 +2,7 @@ import { caches, districts, distance, resourceNodes, sites } from '../forest/map
 import { canCraft, chipGoal, collectedChips, inventory, journal, supplies } from '../forest/progression.js';
 import { classes, freshGuildKnowledge, guildCost } from '../game/classes.js';
 import { guildActivities, quizUrl, readMiniStepMessage } from '../game/ministep.js';
-import { buildings, territorySite, hasBuilding, normalizePose, buildingLimit } from '../game/territory.js';
+import { buildings, territorySite, normalizePose, buildingLimit } from '../game/territory.js';
 import { drawTrailMap } from './terrain.js';
 
 const paths = {
@@ -53,13 +53,23 @@ export function initInterface(game, world) {
     ...caches.map(site => ({ site, name: 'Trail cache', icon: 'bag' })),
     ...game.enemies.map(site => ({ site, name: site.stats.name, enemy: true })),
   ];
-  for (const item of markerInfo) {
+  function addMarker(item) {
     item.el = document.createElement('div');
     item.el.className = 'marker';
     item.el.hidden = true;
     if (item.enemy) item.el.dataset.enemy = '';
     item.el.innerHTML = `${item.icon ? icon(item.icon) : ''}<span>${item.name}</span>${item.enemy ? '<i></i>' : ''}`;
     markers.append(item.el);
+    return item;
+  }
+  for (const item of markerInfo) addMarker(item);
+  let buildingMarkers = [];
+  let lastBuildingSites;
+  function syncBuildingMarkers() {
+    if (lastBuildingSites === game.buildingSites) return;
+    lastBuildingSites = game.buildingSites;
+    for (const item of buildingMarkers) item.el.remove();
+    buildingMarkers = game.buildingSites.map(site => addMarker({ site, name: site.name, icon: site.icon, building: true }));
   }
 
   element('attack').addEventListener('click', () => game.attack());
@@ -72,6 +82,7 @@ export function initInterface(game, world) {
     const result = game.interact();
     if (result === 'guild') openGuild();
     if (result === 'territory') openTerritory();
+    if (result === 'workshop') openWorkshop();
   }
 
   function setPanel(content, { wide = false, required = false } = {}) {
@@ -208,10 +219,10 @@ export function initInterface(game, world) {
   }
 
   function startPlacement(kind, moving = null) {
-    if (!game.atHomestead) return;
     const existing = game.progress.territory.placed.find(item => item.slot === moving);
-    if (moving === null ? !game.canPurchase(kind) : existing?.kind !== kind) return;
-    placement = { kind, moving, pose: existing ? normalizePose(existing) : game.suggestPlacement(kind) };
+    if (moving === null ? !game.canPurchase(kind) : !game.atHomestead || existing?.kind !== kind) return;
+    const source = moving === null && buildings[kind].requires ? 'workshop' : 'territory';
+    placement = { kind, moving, source, pose: existing ? normalizePose(existing) : game.suggestPlacement(kind) };
     root.dataset.placing = 'true';
     toolbar.hidden = false;
     toolbar.querySelector('#placement-name').textContent = (existing ? 'Move ' : 'Place ') + buildings[kind].name;
@@ -228,11 +239,13 @@ export function initInterface(game, world) {
   }
   function endPlacement() {
     releaseDrag();
+    const source = placement?.source;
     placement = null;
     toolbar.hidden = true;
     delete root.dataset.placing;
     world.setPlacement(null);
-    openTerritory();
+    if (source === 'workshop') openWorkshop();
+    else openTerritory();
   }
   rotate.addEventListener('input', () => {
     if (!placement) return;
@@ -281,25 +294,39 @@ export function initInterface(game, world) {
     refreshPlacement();
   });
 
-  function openTerritory() {
-    if (!game.atHomestead) return;
-    const state = game.progress.territory, bag = inventory(game.progress);
-    const choices = Object.entries(buildings).map(([kind,spec]) =>
+  function buildOptions(predicate) {
+    return Object.entries(buildings).filter(([, spec]) => predicate(spec)).map(([kind,spec]) =>
       '<button type="button" data-build="' + kind + '"' + (game.canPurchase(kind) ? '' : ' disabled') +
       '><strong>' + spec.name + '</strong><small>' + spec.wood + ' wood · ' + spec.stone + ' flint</small><span>' +
-      spec.detail + (spec.requires && !hasBuilding(state,spec.requires) ? ' Build a workshop first.' : '') + '</span></button>').join('');
-    const existing = state.placed.map(item => '<button type="button" data-move="' + item.slot + '"><strong>' +
-      buildings[item.kind].name + '</strong><small>Move / rotate</small></button>').join('');
-    setPanel('<h2 id="panel-title">My homestead</h2><p>Choose a building, drag it into place and rotate it. Confirm when the footprint is green.</p>' +
-      '<p><strong>' + bag.wood + ' wood · ' + bag.stone + ' flint · ' + state.placed.length + '/' + buildingLimit + ' buildings</strong></p>' +
-      '<div class="build-options">' + choices + '</div>' + (existing ? '<h3>My buildings</h3><div class="build-options">' + existing + '</div>' : '') +
-      (hasBuilding(state,'cottage') ? '<button class="salve" id="rest-home" type="button">Rest at cottage</button>' : ''));
+      spec.detail + '</span></button>').join('');
+  }
+  function materialSummary() {
+    const bag = inventory(game.progress);
+    return '<p><strong>' + bag.wood + ' wood · ' + bag.stone + ' flint · ' +
+      game.progress.territory.placed.length + '/' + buildingLimit + ' buildings</strong></p>';
+  }
+  function bindBuildOptions() {
     for (const button of panelBody.querySelectorAll('[data-build]')) button.addEventListener('click', () => startPlacement(button.dataset.build));
+  }
+  function openTerritory() {
+    if (!game.atHomestead) return;
+    const existing = game.progress.territory.placed.map(item => '<button type="button" data-move="' + item.slot + '"><strong>' +
+      buildings[item.kind].name + '</strong><small>Move / rotate</small></button>').join('');
+    setPanel('<h2 id="panel-title">Construction signpost</h2><p>Build a cottage or workshop, or rearrange your homestead. Walk up to a building to use it.</p>' +
+      materialSummary() + '<div class="build-options">' + buildOptions(spec => !spec.requires) + '</div>' +
+      (existing ? '<h3>Move or rotate buildings</h3><div class="build-options">' + existing + '</div>' : '') +
+      '<p>Visit your workshop to craft decorations.</p>');
+    bindBuildOptions();
     for (const button of panelBody.querySelectorAll('[data-move]')) button.addEventListener('click', () => {
-      const item = state.placed.find(item => item.slot === Number(button.dataset.move));
+      const item = game.progress.territory.placed.find(item => item.slot === Number(button.dataset.move));
       if (item) startPlacement(item.kind,item.slot);
     });
-    panelBody.querySelector('#rest-home')?.addEventListener('click', () => { game.restAtHome(); panel.close(); });
+  }
+  function openWorkshop() {
+    if (!game.atBuilding('workshop')) return;
+    setPanel('<h2 id="panel-title">Workshop</h2><p>Craft decorations for your homestead. Drag and rotate the item, then confirm its placement.</p>' +
+      materialSummary() + '<div class="build-options">' + buildOptions(spec => spec.requires === 'workshop') + '</div>');
+    bindBuildOptions();
   }
 
   function openGuide() {
@@ -309,7 +336,7 @@ export function initInterface(game, world) {
       <h3>Read the fight</h3><p>Face an enemy and strike with <b>Space</b> or the sword button. Move away or dodge with <b>Shift</b> when an orange warning ring appears.</p>
       <h3>Rest and resupply</h3><p>Recover at Rowan’s campfire or the far-bank waystone. Trail caches hold healing salves.</p>
       <h3>Train at the guild</h3><p>Explore and earn gold. Start a guild request to earn fresh Knowledge Points for a class change through MiniSTEP.</p>
-      <h3>Build a homestead</h3><p>After crafting your first gear, visit the banner southeast of camp. Choose a building, drag and rotate it, then confirm on a green footprint. Gathered resources return after 30 seconds.</p>
+      <h3>Build a homestead</h3><p>After crafting your first gear, visit the banner southeast of camp. Choose a building, drag and rotate it, then confirm on a green footprint. Gathered resources return after 30 seconds. Walk up to your cottage and interact to rest; use your workshop to craft decorations. The signpost is for construction and rearranging buildings.</p>
       <p>Trail and homestead progress save to this browser.</p>`);
   }
 
@@ -378,14 +405,15 @@ export function initInterface(game, world) {
       sincePaint = 0;
     }
     const objectives = game.objective();
-    for (const { site: marker, el, enemy, name } of markerInfo) {
+    syncBuildingMarkers();
+    for (const { site: marker, el, enemy, name, building } of [...markerInfo, ...buildingMarkers]) {
       const current = objectives.includes(marker);
-      const near = site && site.x === marker.x && (site.z === marker.z || marker === sites.bridge);
-      const gone = marker === territorySite ? game.stage < 2 : marker.kind ? !game.isResourceAvailable(marker) : marker.id && game.progress.found.includes(marker.id);
+      const near = building ? site?.type === 'building' && site.slot === marker.slot : site && site.x === marker.x && (site.z === marker.z || marker === sites.bridge);
+      const gone = building || marker === territorySite ? game.stage < 2 : marker.kind ? !game.isResourceAvailable(marker) : marker.id && game.progress.found.includes(marker.id);
       const range = distance(game.player, marker);
       const lift = marker.labelHeight ?? (enemy ? marker.type === 'warden' ? 3.27 : 2.26 : marker === sites.bench ? 1.65 : 1.5);
       const point = world.project(marker === sites.bridge ? { ...marker, z: -4.5 } : marker, lift);
-      const canShow = point.visible && !gone && (enemy ? marker.health > 0 && range < 9 : (near || (current && range < 19) || ((marker === sites.guild || marker === territorySite) && range < 19 && game.stage >= 2)));
+      const canShow = point.visible && !gone && (enemy ? marker.health > 0 && range < 9 : (near || (current && range < 19) || ((marker === sites.guild || marker === territorySite || building) && range < 19 && game.stage >= 2)));
       el.hidden = !canShow;
       if (!canShow) continue;
       el.classList.toggle('active', !enemy && (current || !!near));
