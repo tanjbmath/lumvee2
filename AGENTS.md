@@ -335,3 +335,54 @@ Every significant development decision should support these principles.
 - Do not continuously synchronise inactive child profiles.
 - Maintain architectural compatibility with potential future account integration across Lumvee, MiniSTEP and other games without unnecessarily coupling their gameplay data.
 - Keep Firebase projects independent at this stage; do not merge or migrate existing projects without explicit approval.
+
+## 23. Child-Friendly Gameplay Depth and Long-Term Direction
+
+The governing design principle is **rich in possibilities, simple in execution**. Lumvee: Epochs is a cooperative educational civilisation-building adventure RPG. Players should experience the satisfaction of developing a civilisation from modest beginnings through exploration, creativity, practical achievements and knowledge.
+
+### Interconnected gameplay pillars
+
+- Exploration: discover locations, hidden paths, caves, ruins, treasures, species and resources.
+- Monster hunting: provide varied encounters, rare drops, equipment progression, bosses and optional cooperative hunts.
+- Resource gathering: collect, harvest, chop, mine and fish where appropriate to the epoch.
+- Farming and animal care: grow crops, discover seeds, care for animals and collect useful produce; keep care forgiving and avoid punitive maintenance.
+- Crafting and invention: turn resources into useful tools, equipment, furniture, buildings, components and technologies.
+- Territory development: construct, expand, upgrade and decorate personal settlements; introduce useful NPC residents and their requests where appropriate.
+- Learning and research: use approved MiniSTEP activities to earn permanent Knowledge Points and research meaningful capabilities and technologies.
+- Social and cooperative play: invite friends, visit territories, help with activities, undertake cooperative expeditions and quests, and allow selected trading only with appropriate permissions and economic safeguards.
+
+These pillars must reinforce one another rather than become disconnected minigames. Activities must have meaningful practical, progression, discovery or creative value. Preserve multiple viable ways to play, and avoid excessive grinding or redundant resource systems.
+
+### Always provide meaningful choices
+
+- At each playable progression stage, offer multiple accessible objectives rather than a single compulsory quest chain. Completing a quest or milestone must open or coexist with further meaningful activities.
+- Support a range of optional objective lengths: instant actions (approximately 10–30 seconds), short activities (1–3 minutes), medium projects (5–15 minutes), longer projects across sessions, and major civilisation milestones.
+- These durations are design targets, not time limits or mandatory play schedules.
+- A child with only five minutes to play should be able to accomplish something meaningful and stop without penalty.
+- Maintain repeatable activities such as gathering, hunting, farming, exploration, learning and creative territory development after scripted quests are completed.
+- Provide clear, concise suggestions for what to do next without forcing an activity or overwhelming the player with simultaneous objectives.
+- Make repeat visits worthwhile through optional discoveries and dynamic events, such as travelling merchants, rare encounters, resident requests, treasure, festivals or cooperative rescue missions.
+- Events must be opportunities, not obligations. No compulsory daily login, streak pressure, punitive expiry, permanent loss of progression due to inactivity, or designs that pressure children to play continuously. Solo progression must remain achievable without waiting for friends.
+
+### Simplicity and accessibility
+
+- Introduce mechanics progressively through short interactions, visual cues and contextual guidance; do not expose all systems or lengthy tutorials at the beginning.
+- Prefer simple visual recipes, readable icons with clear meanings, short quest objectives and context-sensitive interactions over nested menus, complex crafting trees and dense statistics.
+- Keep controls consistent and easy for children on desktop and mobile. Prefer automatic targeting and a simple primary attack action where compatible with the combat design.
+- Keep core combat statistics understandable (such as health, attack and defence). Avoid unnecessary character statistics, complex class restrictions and additional currencies. Gold, Knowledge Points and material inventories should be sufficient for the core economy unless a clearly justified change is approved.
+- Present research and mastery as approachable discoverable skills and inventions while preserving the existing Knowledge Point and mastery requirements.
+- Prefer forgiving mechanics over punishing survival systems; ordinary activities must remain accessible regardless of the player's learning progress.
+- Validate each feature for clarity, readability, touch usability, meaningful feedback and age-appropriate cognitive load. Complexity should be in the underlying interactions and possibilities, not the interface.
+
+### Meaningful education and epoch progression
+
+- Education must expand civilisation capabilities by unlocking researched skills, tools, buildings, inventions and technologies. Preserve the existing KP reward, permanence, access and anti-abuse rules.
+- Do not require a quiz for every ordinary action, attack, gathering interaction or movement. Learning should complement the adventure rather than continually interrupt it.
+- Each epoch must introduce distinctive gameplay possibilities, not merely reskin existing locations or increase enemy statistics. Earlier worlds, useful materials, unlocked skills and progression must remain accessible and relevant.
+- Planned examples: Forest Epoch — gathering, hunting, basic tools, farming and shelters; Medieval Epoch — blacksmithing, livestock, markets, mining and settlement construction; Modern Epoch — electricity, machines, vehicles, production and scientific inventions; Space Epoch — spacecraft, planetary expeditions, alien resources and colonies.
+- These epoch examples and activity pillars establish the approved long-term design direction, subject to asset availability, technical feasibility and incremental balancing. They do not require all features to be implemented in the next development phase.
+- Preserve the existing asset-first, data preservation, security, performance, cost sustainability and cooperative architecture rules. Build and verify small, coherent gameplay increments before adding further systems.
+
+### Feature acceptance criteria
+
+For each substantial gameplay addition, verify that it is understandable to a child, provides meaningful choices or progression, connects to the established gameplay loop, does not invalidate earlier content, remains accessible to solo players where relevant, avoids unnecessary interface complexity, and does not introduce avoidable recurring operating costs or pressure to play.
