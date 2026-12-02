@@ -223,10 +223,16 @@ function chooseCitizen(person) {
   if (selected) clearDistrict();
   citizen = person;
   sawTap = true;
+  const changed = village.tapCitizen(person);
   el('citizen-name').textContent = person.name;
   updateCitizen();
   citizenInfo.hidden = false;
   view.followCitizen(person);
+  if (changed) {
+    chime([392,523]);
+    void save();
+  }
+  updateStats();
 }
 
 function updateCitizen() {
@@ -627,7 +633,7 @@ function openGuide() {
     <h2 id="dialog-title">Rowan’s village guide</h2>
     <div class="guide-steps">
       <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
-      <div>${symbol('eye')} <span>Tap a citizen to see what they’re doing and follow them up close.</span></div>
+      <div>${symbol('eye')} <span>Tap a citizen to wake them if resting, see what they’re doing and follow them up close.</span></div>
       <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
       <div>${symbol('shop')} <span>When Coppercross fills its storage, a cart comes automatically if the market is active. Tap the crate badge to call it immediately. The badge disappears once the cart is called. Gold arrives when the loaded cart leaves.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>

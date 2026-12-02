@@ -66,6 +66,7 @@ This document supersedes the original adventure-RPG direction. The approved dest
 ## 5. Controls, Activity and Observation
 
 - Full-screen 3D world with intuitive desktop and touch camera pan, orbit and zoom. Distinguish taps from camera drags/pinches; no mandatory joystick or avatar controls.
+- Tapping a visible citizen also restores their district's activity, wakes that citizen if resting, and follows them with the camera. Do not interrupt ongoing work, healthcare recovery or restart a wake animation on repeated taps.
 - Tapping within a sector restores its activity and wakes/restimulates its citizens. A small number of occasional taps should suffice; cap activity and provide no advantage for spamming at full activity.
 - Activity gradually declines after a period without interaction. Some citizens visibly sit, rest or sleep with floating Zzz symbols; tapping wakes them with playful animations. Passive output remains available at a reduced rate. Activity and stress are separate: tapping does not erase welfare bottlenecks.
 - No punitive inactivity, forced check-ins, compulsory streaks, irreversible damage or offline crises. Exact activity durations, decay curves, idle production and optional offline progress limits must be tuned through playtesting rather than fixed now.
