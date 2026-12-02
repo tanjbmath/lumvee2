@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
+import { createUpgradeAssetLoader } from './upgrade-assets.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
 import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
@@ -85,6 +86,7 @@ export async function createSettlementView(container, state, village) {
     'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone',
   ]);
   const loader = new GLTFLoader();
+  const loadUpgradeAsset = createUpgradeAssetLoader(loader);
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
   addInstances(scene, decor, assets);
@@ -757,7 +759,7 @@ export async function createSettlementView(container, state, village) {
   function reveal(pose) {
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
-  return { render, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { loadUpgradeAsset, render, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, setSelection, setPreview, touchesPreview, reveal };
 }
 
