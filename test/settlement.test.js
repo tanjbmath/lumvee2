@@ -176,7 +176,7 @@ test('the expanded map migrates existing saves with their placements, citizens a
   }];
   legacy.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(legacy));
-  assert.equal(restored.version,6);
+  assert.equal(restored.version,7);
   assert.equal(restored.time,legacy.time);
   assert.equal(restored.gold,legacy.gold);
   assert.deepEqual(restored.buildings.slice(0,legacy.buildings.length),legacy.buildings);
@@ -247,7 +247,7 @@ test('seven-district saves add Willowrest without replacing paid work or resetti
   prior.citizens = [{ id:'moss', x:-12,z:-7,facing:.4,phase:'carry',elapsed:4,duration:0,round:3 }];
   prior.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(prior));
-  assert.equal(restored.version,6);
+  assert.equal(restored.version,7);
   assert.equal(restored.gold,prior.gold);
   assert.equal(restored.time,prior.time);
   assert.equal(restored.forestMilestoneFloor,prior.forestMilestoneFloor);
@@ -547,4 +547,38 @@ test('existing landmarks keep their saved placements and can be moved onto extra
   assert.match(placementProblem(landmark,occupied(state),state.ownedPlots),/extra plot/);
   state.ownedPlots.push('eastgate');
   assert.equal(storeBuildSites(state,'trailStone')[0].sector,'eastgate');
+});
+
+test('recruitment is a paid, permanent surprise outcome with a real workplace and no duplicate worker', () => {
+  const state = ample();
+  const first = settleLesson(state,request('industry','build-first'),result,() => 0);
+  assert.equal(first.pose.kind,'sawmill');
+  first.elapsed = first.duration;
+  stepSettlement(state,0);
+  state.gold = 2000;
+  state.districts.industry.resource = 400;
+  const village = createCitizens(state,noIllness);
+  const originalCount = village.people.length;
+  const gold = state.gold;
+  const reward = settleLesson(state,request('industry','hire-first'),result,() => 0);
+  assert.deepEqual(reward,{type:'recruitment',sector:'industry'});
+  assert.equal(state.recruits.industry,first.pose.id);
+  assert.ok(state.gold < gold);
+  assert.equal(state.jobs.length,0);
+  assert.equal(state.districts.industry.level,3);
+  assert.ok(state.discoveries.includes('workforce-industry'));
+  assert.equal(settleLesson(state,request('industry','hire-first'),result,() => assert.fail('Duplicate roll')),null);
+  village.rebuild();
+  village.rebuild();
+  assert.equal(village.people.length,originalCount+1);
+  const phases = tick(state,village,60);
+  assert.ok(phases['recruit-industry'].has('inside'));
+  assert.ok(phases['recruit-industry'].has('exit'));
+  village.snapshot();
+  const restored = decodeSettlement(JSON.stringify(state));
+  const loaded = createCitizens(restored,noIllness);
+  assert.equal(loaded.people.filter(p=>p.id==='recruit-industry').length,1);
+  assert.equal(loaded.details(loaded.people.find(p=>p.id==='recruit-industry')).occupation,'Artisan');
+  restored.recruits.industry = 'invalid';
+  assert.throws(()=>decodeSettlement(JSON.stringify(restored)));
 });

@@ -673,7 +673,12 @@ async function completeLesson(event) {
         village.rebuild();
         dialog.close();
         chime([392,493,659]);
-        notice('A crew is on the way. Watch what takes shape!', 4800);
+        if (job.type === 'recruitment') {
+          progress = forestProgress(state);
+          const newcomer = village.people.find(person => person.id === `recruit-${job.sector}`);
+          if (newcomer) view.lookAt(newcomer.x,newcomer.z,true);
+          notice('Someone new has arrived. Watch the village!',4800);
+        } else notice('A crew is on the way. Watch what takes shape!', 4800);
       } else el('quiz-status').textContent = 'The district is busy. Your resources are ready for a future challenge.';
     } catch {
       el('quiz-status').textContent = 'Alderbrook could not settle this challenge. Try again when the village is ready.';
