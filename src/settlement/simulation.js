@@ -8,6 +8,7 @@ import { developmentWeights, recruitmentChance } from './rarity.js';
 import { newCow, pastureOf, stepCow, validFarmExtras } from './husbandry.js';
 import { barrowReward, planBarrow } from './logistics.js';
 import { sawReward } from './carpentry.js';
+import { fishingReward, fishingPlan } from './fishing.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
@@ -416,6 +417,17 @@ export function settleLesson(state, request, result, random = Math.random) {
     state.districts[sector].level++;
     state.discoveries.push(sawReward);
     return {type:'equipment',sector};
+  }
+  if(sector==='agriculture' && state.recruits.agriculture && state.buildings.some(p=>p.kind==='granary'&&p.sector===sector)
+    && !state.discoveries.includes(fishingReward) && options[0]?.kind!=='pasture'
+    && random()<recruitmentChance(result) && fishingPlan(occupied(state),state.ownedPlots)){
+    state.gold-=Math.floor(cost.gold*discount);
+    state.districts[sector].resource-=Math.floor(cost.resource*discount);
+    state.lessons.push({id,activity});
+    state.nextId++;
+    state.districts[sector].level++;
+    state.discoveries.push(fishingReward);
+    return {type:'fishing',sector};
   }
   // Explicit rarity tiers, rather than model size, determine the weighted draw.
   // The existing placement and township gates are applied before the draw.

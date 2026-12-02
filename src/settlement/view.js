@@ -7,6 +7,7 @@ import { smithYard } from './smithing.js';
 import { barrowAttached, barrowMoving, barrowLoaded, barrowPose, barrowScale } from './logistics.js';
 import { splitBarrowGeometry, gripArm } from './wheelbarrow-rig.js';
 import { sawReward, sawAssets, sawStation, sawStroke, sawCutProgress } from './carpentry.js';
+import { fishingReward, fishingAssets, fishingWithRod, fishingMotion, waterHeight } from './fishing.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
 import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
@@ -263,6 +264,81 @@ export async function createSettlementView(container, state, village) {
     }
     station.group.updateWorldMatrix(true,true);
     return station;
+  }
+  let fishing=null;
+  const fishTip=new THREE.Vector3(), floatPoint=new THREE.Vector3(), handlePoint=new THREE.Vector3();
+  function renderFishing(actor,dt,effects){
+    const person=actor.person,plan=village.fishPlan;
+    if(!fishing || !plan)return;
+    const {rig,rod,tip,grip,support,reel,line,float,fish,mixer,barrel}=fishing;
+    const active=fishingWithRod.includes(person.phase),packing=person.phase==='fishPack';
+    rig.visible=active;line.visible=active;float.visible=active;
+    fish.visible=person.phase==='fishReel'||(packing&&person.elapsed<.62);
+    barrel.visible=packing&&person.elapsed<.62;
+    if(!active&&!packing)return;
+    const motion=fishingMotion(person.phase,person.elapsed,person.duration);
+    const angle=person.facing, s=Math.sin(angle), c=Math.cos(angle);
+    rig.position.set(person.x+s*.42+c*.14,walkingHeight(person.x,person.z)+.87,person.z+c*.42-s*.14);
+    rig.rotation.set(0,angle,0);
+    rod.rotation.x=motion.pitch;
+    reel.rotation.x=motion.reel;
+    rig.updateWorldMatrix(true,true);
+    tip.getWorldPosition(fishTip);
+    floatPoint.set(plan.bank.x+(plan.water.x-plan.bank.x)*motion.reach,
+      waterHeight+motion.height,plan.bank.z+(plan.water.z-plan.bank.z)*motion.reach);
+    if(active){
+      float.position.copy(floatPoint);float.position.y-=.065;
+      const coords=line.geometry.getAttribute('position');
+      coords.setXYZ(0,fishTip.x,fishTip.y,fishTip.z);
+      coords.setXYZ(1,(fishTip.x+floatPoint.x)/2,(fishTip.y+floatPoint.y)/2-.10,(fishTip.z+floatPoint.z)/2);
+      coords.setXYZ(2,floatPoint.x,floatPoint.y,floatPoint.z);
+      coords.needsUpdate=true;
+      grip.getWorldPosition(handlePoint);gripArm(actor.grips[0].slot,actor.grips[0].joints,handlePoint);
+      support.getWorldPosition(handlePoint);gripArm(actor.grips[1].slot,actor.grips[1].joints,handlePoint);
+    }
+    if(fish.visible){
+      if(packing){
+        fish.position.set(person.x+s*.55,walkingHeight(person.x,person.z)+.35,person.z+c*.55);
+      }else fish.position.copy(floatPoint);
+      fish.rotation.set(0,angle,Math.sin(person.elapsed*13)*.28);
+      mixer.update(dt);
+    }
+    if(barrel.visible){
+      barrel.position.set(person.x+s*.55-c*.28,walkingHeight(person.x,person.z),person.z+c*.55+s*.28);
+      barrel.rotation.y=angle;
+    }
+    const key=`${person.id}-fish-${person.round}-${person.phase}`;
+    if(person.phase==='fishReel'){
+      effects.add(key);
+      if(dt&&!lastEffect.has(key))particles.emit(new THREE.Vector3(plan.water.x,waterHeight+.04,plan.water.z),'#b6efff',9);
+    }
+  }
+  function prepareFishing(){
+    if(!state.discoveries.includes(fishingReward))return;
+    for(const name of fishingAssets)wantExtra(name);
+    if(fishing||!fishingAssets.every(name=>extras.has(name)))return;
+    const rig=new THREE.Group();scene.add(rig);
+    // Preserve the original rod and reel, replacing only its static hanging
+    // line with a dynamic line attached to the authored rod tip.
+    const rod=extras.get('fishingRod').scene.clone(true);rod.scale.setScalar(.66);rig.add(rod);
+    rod.getObjectByName('fishing_rod_line').visible=false;
+    const reel=rod.getObjectByName('fishing_rod_reelhandle');
+    const tip=new THREE.Object3D(),grip=new THREE.Object3D(),support=new THREE.Object3D();
+    tip.position.set(0,2.1714325,.96443367);
+    grip.position.set(0,.08,0);support.position.set(0,.39,.12);
+    rod.add(tip,grip,support);
+    const line=new THREE.Line(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(9),3)),
+      new THREE.LineBasicMaterial({color:'#e5dcc0',transparent:true,opacity:.83}));
+    line.frustumCulled=false;scene.add(line);
+    const float=extraObject('fishingFloat',.19,scene);
+    const fish=extraObject('riverFish',.58,scene);
+    const mixer=new THREE.AnimationMixer(fish);
+    mixer.clipAction(extras.get('riverFish').animations.find(c=>c.name==='Armature|Swim')).play();
+    const barrel=extraObject('fishBarrel',.62,scene);
+    fishing={rig,rod,tip,grip,support,reel,line,float,fish,mixer,barrel};
+  }
+  function hideFishing(){
+    if(fishing)for(const name of ['rig','line','float','fish','barrel'])fishing[name].visible=false;
   }
   let barrow=null;
   const gripTarget=new THREE.Vector3();
@@ -726,6 +802,7 @@ export async function createSettlementView(container, state, village) {
     const artisan=village.people.find(person=>person.id==='recruit-industry');
     if(smithEntry?.ore){smithEntry.ore.visible=artisan?.phase==='smithStrike'||(artisan?.phase==='smithPick'&&artisan.elapsed<.62);}
     const carpentry=updateCarpentry();
+    prepareFishing();hideFishing();
     const effects = new Set();
     const indoors = new Map();
     for (const actor of people) {
@@ -751,6 +828,11 @@ export async function createSettlementView(container, state, village) {
         mesh.position.y-=.18/actor.group.scale.x;mesh.rotation.x=Math.PI/2;
         actor.hand.add(mesh);actor.tools.set('carrotHarvest',mesh);
       }
+      if(person.id==='recruit-agriculture'&&extras.has('fishBarrel')&&!actor.tools.has('fishBarrel')){
+        const mesh=assetObject(extras.get('fishBarrel'),.62/actor.group.scale.x);
+        mesh.position.y-=.18/actor.group.scale.x;mesh.rotation.x=Math.PI/2;
+        actor.hand.add(mesh);actor.tools.set('fishBarrel',mesh);
+      }
       const shownTool=tool==='sack' && person.role==='farm' && person.placeId===state.cropField
         && actor.tools.has('carrotHarvest')?'carrotHarvest':tool;
       for (const [kind, item] of actor.tools) item.visible = shownTool === kind;
@@ -768,6 +850,7 @@ export async function createSettlementView(container, state, village) {
       }
       actor.mixer.update(dt);
       if (carry) actor.lockCarry();
+      if(person.id==='recruit-agriculture')renderFishing(actor,dt,effects);
       if(person.phase==='saw' && carpentry?.saw.visible){
         for(const [i,anchor] of [carpentry.handle,carpentry.support].entries()){
           anchor.getWorldPosition(gripTarget);
@@ -1111,6 +1194,7 @@ function makeActor(scene, person, assets) {
   // The authored idle provides torso motion while the saw's procedural
   // reciprocal stroke drives both arms through their actual hand slots.
   clips.saw=mixer.clipAction(clips.idle.getClip().clone());
+  clips.fish=mixer.clipAction(clips.idle.getClip().clone());
   const grips=['r','l'].map(side=>({
     slot:group.getObjectByName('handslot'+side)??group.getObjectByName('handslot.'+side),
     joints:['lowerarm','upperarm'].map(name=>group.getObjectByName(name+side)??group.getObjectByName(name+'.'+side)),

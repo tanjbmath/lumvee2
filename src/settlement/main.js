@@ -683,6 +683,10 @@ async function completeLesson(event) {
           const field=state.buildings.find(pose=>pose.id===job.field);
           if(field) view.lookAt(field.x,field.z,true);
           notice('New seeds have arrived. Watch the farmers!',4800);
+        } else if(job.type==='fishing'){
+          progress=forestProgress(state);
+          if(village.fishPlan)view.lookAt(village.fishPlan.bank.x,village.fishPlan.bank.z,true);
+          notice('New equipment has arrived by the river. Watch the farmers!',4800);
         } else if(job.type==='equipment'){
           progress=forestProgress(state);
           const place=state.buildings.find(p=>p.kind==='joinery');

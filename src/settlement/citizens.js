@@ -7,6 +7,7 @@ import { pastureOf } from './husbandry.js';
 import { smithYard, smithPoint, smithPhases, smithLocalPhases, smithPayload } from './smithing.js';
 import { barrowReward, barrowPhases, barrowMoving, planBarrow } from './logistics.js';
 import { sawReward, sawPhases } from './carpentry.js';
+import { fishingReward, fishingPhases, fishingAtBank, fishingWithRod, fishingWithCargo, fishingPlan } from './fishing.js';
 
 export const roster = [
   { id: 'moss', name: 'Moss', role: 'chop', sector: 'industry', model: 'hero', tint: '#ffe0ac', x: -15, z: -8.3, speed: 2.2 },
@@ -49,7 +50,7 @@ const illnessEligible = new Set(['idle','travel','work','door','rest','social'])
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
   'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
   'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft',
-  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...patientPhases]);
+  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...fishingPhases, ...patientPhases]);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
@@ -65,6 +66,8 @@ const outwardTasks = {
   story: 'Walking to the pavilion', joiner: 'Heading to the workbench',
 };
 const actions = {
+  fishTravel:'Walking to the river', fishCast:'Casting the fishing line', fishWait:'Watching the float',
+  fishReel:'Reeling in a fish', fishPack:'Packing the catch', fishCarry:'Carrying fish to the granary', fishDrop:'Delivering the catch',
   saw:'Sawing timber into planks', sawPick:'Collecting the cut timber',
   barrowFetch:'Carrying timber to the wheelbarrow', barrowLoad:'Loading timber',
   barrowPush:'Pushing the loaded wheelbarrow', barrowUnload:'Unloading timber at the workshop',
@@ -89,6 +92,7 @@ const actions = {
 function validRecord(record) {
   return record && phases.has(record.phase) && [record.x, record.z, record.facing, record.elapsed, record.duration].every(Number.isFinite)
     && record.elapsed >= 0 && record.duration >= 0 && Number.isSafeInteger(record.round) && record.round >= 0
+    && (record.farmTurns == null || (Number.isSafeInteger(record.farmTurns) && record.farmTurns >= 0 && record.farmTurns <= 1))
     && (record.joinerCycles == null || (Number.isSafeInteger(record.joinerCycles) && record.joinerCycles >= 0))
     && (record.row == null || (Number.isInteger(record.row) && record.row >= 0 && record.row < 6))
     && (record.placeId == null || typeof record.placeId === 'string')
@@ -103,11 +107,14 @@ export function createCitizens(state, random = Math.random) {
   let bonuses = townBonuses(state);
   const getBarrowPlan=()=>state.discoveries.includes(barrowReward)?planBarrow(occupied(state),state.ownedPlots):null;
   let barrowPlan=getBarrowPlan();
+  const getFishingPlan=()=>state.discoveries.includes(fishingReward)?fishingPlan(occupied(state),state.ownedPlots,nav):null;
+  let fishPlan=getFishingPlan();
   function citizenFrom(person, fallback) {
     const saved = Array.isArray(state.citizens) && state.citizens.find(record => record?.id === person.id);
     const hasPlace = (!interiorPhases.has(saved?.phase) || state.buildings.some(pose => pose.id === saved.placeId))
       && (!barrowPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(barrowReward)))
-      && (!sawPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(sawReward) && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery')));
+      && (!sawPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(sawReward) && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery')))
+      && (!fishingPhases.includes(saved?.phase) || (person.id==='recruit-agriculture' && state.discoveries.includes(fishingReward) && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='granary')));
     const start = hasPlace && validRecord(saved) ? saved : fallback;
     return { ...person, ...start, wellUntil: start.wellUntil ?? state.time + care.grace,
       careSlot: patientPhases.has(start.phase) ? start.careSlot : null, path: null, moving: false };
@@ -154,8 +161,8 @@ export function createCitizens(state, random = Math.random) {
   };
 
   function snapshot() {
-    state.citizens = people.map(({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles }) =>
-      ({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles }));
+    state.citizens = people.map(({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles, farmTurns }) =>
+      ({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles, farmTurns }));
   }
   function face(person, target) {
     person.facing = Math.atan2(target.x - person.x, target.z - person.z);
@@ -328,6 +335,10 @@ export function createCitizens(state, random = Math.random) {
           phase(person,'careSupplies');
         } else if (dueForRest(person) || isBuilder) {
           phase(person, 'rest');
+        } else if (person.id==='recruit-agriculture' && fishPlan && person.farmTurns===1) {
+          person.farmTurns=0;
+          person.placeId=fishPlan.granaryId;
+          phase(person,'fishTravel');
         } else if (person.id === 'poppy' && state.cow && pastureOf(state) && person.round % 3 === 0) {
           person.placeId=pastureOf(state).id;
           phase(person,'feedTravel');
@@ -356,6 +367,7 @@ export function createCitizens(state, random = Math.random) {
               && other.placeId === person.recruitSite && other.row === t.row)) break;
             person.placeId = t.field.id;
             person.row = t.row;
+            if(person.id==='recruit-agriculture'&&fishPlan)person.farmTurns=1;
           }
           phase(person, 'travel');
         }
@@ -437,6 +449,36 @@ export function createCitizens(state, random = Math.random) {
       case 'smithDrop':
         if(ready){deliver(state,person.sector);finish(person);}
         break;
+      case 'fishTravel':
+      case 'fishCast':
+      case 'fishWait':
+      case 'fishReel':
+      case 'fishPack':
+      case 'fishCarry':
+      case 'fishDrop': {
+        if(!namedPlace || namedPlace.kind!=='granary'){finish(person);break;}
+        // A packed catch still reaches storage if the bank becomes unavailable.
+        if(person.phase==='fishCarry'){
+          if(move(person,entrance(namedPlace),dt)){face(person,namedPlace);phase(person,'fishDrop',1);}
+          break;
+        }
+        if(person.phase==='fishDrop'){
+          if(ready){deliver(state,person.sector);finish(person);}
+          break;
+        }
+        if(!fishPlan){finish(person);break;}
+        if(person.phase==='fishTravel'){
+          if(move(person,fishPlan.bank,dt)){face(person,fishPlan.water);phase(person,'fishCast',1.2);}
+        }else if(distance(person,fishPlan.bank)>.035){
+          phase(person,'fishTravel');
+        }else if(ready){
+          if(person.phase==='fishCast')phase(person,'fishWait',5.4);
+          else if(person.phase==='fishWait')phase(person,'fishReel',1.8);
+          else if(person.phase==='fishReel')phase(person,'fishPack',1.2);
+          else phase(person,'fishCarry');
+        }
+        break;
+      }
       case 'feedTravel':
         if (!namedPlace || !state.cow) {finish(person);break;}
         if (move(person,entrance(namedPlace),dt)) {
@@ -673,11 +715,20 @@ export function createCitizens(state, random = Math.random) {
     nav = makeNavigation(occupied(state),state.ownedPlots);
     bonuses = townBonuses(state);
     barrowPlan=getBarrowPlan();
+    fishPlan=getFishingPlan();
     welcomeTownshipCitizens();
     welcomeRecruits();
     for (const person of people) {
       person.path = null;
-      if(barrowPhases.includes(person.phase)){
+      if(fishingPhases.includes(person.phase)){
+        Object.assign(person,nav.project(person));
+        if(person.phase==='fishDrop'&&movedId===person.placeId)phase(person,'fishCarry');
+        else if(fishingAtBank.includes(person.phase)&&(!fishPlan||distance(person,fishPlan.bank)>.035)){
+          if(person.phase==='fishPack')phase(person,'fishCarry');
+          else if(fishPlan)phase(person,'fishTravel');
+          else finish(person);
+        }
+      } else if(barrowPhases.includes(person.phase)){
         // Paused design relocation can invalidate a loading/unloading anchor.
         // Preserve whether delivery was completed; never credit the same load again.
         if(movedId || !barrowPlan || (barrowMoving.includes(person.phase) && !barrowPlan.nav.clear(person))){
@@ -714,13 +765,17 @@ export function createCitizens(state, random = Math.random) {
   }
   function visual(person) {
     const { phase: mode, elapsed: time, role } = person;
-    const carry = (mode==='sawPick'&&time>.62) || mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
+    const carry = fishingWithCargo(mode,time) || (mode==='sawPick'&&time>.62) || mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
       || mode === 'leaveField' || (mode === 'drop' && time < 0.55)
       || (['pick','harvest'].includes(mode) && time > 0.62);
     const payload = { chop: 'wood', joiner: 'wood', mine: 'flint', farm: 'sack', builder: 'crate', trade: 'crate' }[role];
     let motion = person.moving ? (role === 'builder' && !carry ? 'run' : 'walk') : 'idle';
     let tool = carry ? payload : null;
     if (mode === 'work') { motion = role; tool = role === 'chop' ? 'tool' : 'pickaxe'; }
+    if(fishingWithRod.includes(mode)){motion='fish';tool='fishingRod';}
+    if(mode==='fishPack')motion='pick';
+    if(mode==='fishDrop')motion='drop';
+    if(fishingWithCargo(mode,time))tool='fishBarrel';
     if(mode==='saw'){motion='saw';tool='handSaw';}
     if(mode==='sawPick'){motion='pick';tool=time>.62?'wood':null;}
     if (mode === 'build' || mode === 'craft') { motion = 'hammer'; tool = 'mallet'; }
@@ -791,7 +846,7 @@ export function createCitizens(state, random = Math.random) {
       case 'tendReturn': activity = `Returning to ${placeName ?? 'the nursery'}`; break;
       case 'sleep': activity = person.resume === 'rise' ? 'Sleeping' : 'Resting'; break;
     }
-    return { occupation: smithPhases.includes(mode) ? 'Blacksmith' : person.recruitSite ? recruitSpecs[person.sector].occupation : occupations[role], district, activity: activity ?? actions.idle };
+    return { occupation: fishingPhases.includes(mode) ? 'Fisher' : smithPhases.includes(mode) ? 'Blacksmith' : person.recruitSite ? recruitSpecs[person.sector].occupation : occupations[role], district, activity: activity ?? actions.idle };
   }
   function followPoint(person) {
     const place = (person.phase === 'inside' || person.phase === 'standby') && byId(person.placeId);
@@ -802,5 +857,5 @@ export function createCitizens(state, random = Math.random) {
       if (person.sector === sector && person.phase === 'sleep') phase(person, 'wake', 0.95);
     }
   };
-  return { people, step, snapshot, rebuild, visual, details, followPoint, wakeDistrict, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;} };
+  return { people, step, snapshot, rebuild, visual, details, followPoint, wakeDistrict, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
 }

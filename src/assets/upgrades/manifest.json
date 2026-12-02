@@ -602,6 +602,80 @@
       "bytes": 56206,
       "use": "carpentry output and stacked stock",
       "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "fishBarrel",
+      "file": "fishBarrel.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/resource-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/resource-bits-1.0/Assets/gltf/Food_Barrel_Fish.gltf",
+        "blob": "8fc4ac8127a99018f41370dd8f6890290b03fa24",
+        "dependencies": [
+          {
+            "file": "Food_Barrel_Fish.bin",
+            "blob": "016b92abea9d726824fa7758c9aeff94a491a08a"
+          },
+          {
+            "file": "resource_bits_texture.png",
+            "blob": "b0e6fab6acb6af12a5eb81c50e9a125b39ca8c80"
+          }
+        ]
+      },
+      "sha": "ca3d87da23a367b6d2d4cee55fc2e5c1f34cf98e",
+      "bytes": 137481,
+      "use": "packed catch and delivery",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "fishingFloat",
+      "file": "fishingFloat.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/rpg-tools-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/rpg-tools-bits-1.0/Assets/gltf/fishing_floater.gltf",
+        "blob": "c55f13a3c64fed780f367fa5ddfd960467994e7c",
+        "dependencies": [
+          {
+            "file": "fishing_floater.bin",
+            "blob": "3f462280f7a8a97628d9a5d893b6154c17431a9f"
+          },
+          {
+            "file": "tools_bits_texture.png",
+            "blob": "58cf2b3fa0eabf381a66f8f1c99b8313317f4007"
+          }
+        ]
+      },
+      "sha": "160d96ad7d0ac21fa35119a68fc66fc01d1cb71d",
+      "bytes": 60402,
+      "use": "cast and bobbing float",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "riverFish",
+      "file": "riverFish.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/animatedfish.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/fish_pack/Fish1.glb",
+        "blob": "e8aa413678c052df80fb84908754a637c428ad4f"
+      },
+      "sha": "e8aa413678c052df80fb84908754a637c428ad4f",
+      "bytes": 70268,
+      "use": "animated catch",
+      "modifications": "Unchanged from pinned GLB archive.",
+      "requiredClips": [
+        "Armature|Swim"
+      ]
     }
   ]
 }
