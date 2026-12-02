@@ -1,5 +1,6 @@
 import { buildings, clamp, expansionBuildings, sectors, startingBuildings, tuning } from './definitions.js';
 import { placementProblem } from './layout.js';
+import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
@@ -16,7 +17,7 @@ export function newSettlement() {
     version: 2, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
     districts: sectorMap(() => newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
-    jobs: [], discoveries: [], lessons: [], nextId: 1, citizens: null, crops: {}, felledAt: null,
+    jobs: [], discoveries: [], lessons: [], nextId: 1, citizens: null, crops: {}, felledAt: null, forestMilestoneFloor: 0,
   };
 }
 
@@ -55,6 +56,9 @@ export function decodeSettlement(raw) {
   }
   state.crops ??= {};
   state.felledAt ??= null;
+  if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
+    state.forestMilestoneFloor = existingMilestone(state);
+  }
   return state;
 }
 
@@ -145,26 +149,30 @@ export function occupied(state) {
 
 function developmentOptions(state, sector) {
   const builds = occupied(state);
-  const { plots, extraPlots, developments } = sectors[sector];
-  return developments.flatMap(kind => {
-    const discoveries = builds.filter(item => item.id.startsWith('building-') && item.kind === kind && item.sector === sector).length;
-    const repeating = state.districts[sector].level > developments.length && discoveries === 1;
-    if (discoveries && !repeating) return [];
-    const id = `building-${state.nextId}`;
-    for (const [x, z] of repeating ? [...extraPlots,...plots] : [...plots,...extraPlots]) {
+  const { plots, extraPlots, developments, mature, bounds } = sectors[sector];
+  const catalog = forestProgress(state).stageIndex >= townshipMilestone ? [...developments,mature] : developments;
+  const count = kind => builds.filter(item => item.id.startsWith('building-') && item.kind === kind && item.sector === sector).length;
+  const id = `building-${state.nextId}`;
+  function placement(kind, preferred) {
+    for (const [x, z] of preferred) {
       const pose = { id, kind, sector, x, z, angle: 0, level: 1 };
-      if (!placementProblem(pose, builds)) return [pose];
+      if (!placementProblem(pose, builds)) return pose;
     }
     // Custom layouts can leave valid room between the default plots.
-    const [left, right, top, bottom] = sectors[sector].bounds;
+    const [left, right, top, bottom] = bounds;
     for (let z = bottom - 2; z > top + 1; z -= 1.6) {
       for (let x = left + 2; x < right - 1; x += 1.6) {
         const pose = { id, kind, sector, x, z, angle: 0, level: 1 };
-        if (!placementProblem(pose, builds)) return [pose];
+        if (!placementProblem(pose, builds)) return pose;
       }
     }
-    return [];
-  });
+    return null;
+  }
+
+  const unique = catalog.filter(kind=>count(kind) === 0)
+    .map(kind=>placement(kind,kind === mature ? [...extraPlots,...plots] : [...plots,...extraPlots])).filter(Boolean);
+  if (unique.length || state.districts[sector].level <= developments.length) return unique;
+  return developments.filter(kind=>count(kind) === 1).map(kind=>placement(kind,[...extraPlots,...plots])).filter(Boolean);
 }
 
 export function settleLesson(state, request, result, random = Math.random) {
@@ -203,9 +211,5 @@ export function settleLesson(state, request, result, random = Math.random) {
 }
 
 export function settlementMilestone(state) {
-  const level = Math.min(...originalIds.map(id => state.districts[id].level));
-  if (level >= 4 && state.discoveries.length >= 10) return 'Thriving town';
-  if (level >= 3) return 'Growing township';
-  if (level >= 2) return 'Woodland village';
-  return 'First settlement';
+  return forestProgress(state).stage.title;
 }

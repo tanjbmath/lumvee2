@@ -4,46 +4,46 @@ export const sectors = {
     bounds: [-21, -2.2, -26.5, -2.55], badge: [-14, -12],
     plots: [[-6, -12], [-17.5, -6], [-17.4, -13.4], [-7.1, -7.6], [-12, -13.8], [-5.08, -8.4]],
     extraPlots: [[-8,-22.2],[-16.3,-22.6],[-17.3,-15.8]],
-    developments: ['sawmill', 'forge', 'mine'],
+    developments: ['sawmill', 'forge', 'mine'], mature: 'joinery',
   },
   residential: {
     name: 'Hearthside', short: 'Homes', currency: 'Community', icon: 'home', color: '#eac480',
     bounds: [2.2, 26.5, -22.5, -2.55], badge: [9.8, -13.8],
     plots: [[14.6, -12.8], [17.3, -6.3], [4.8, -13.2], [11.7, -5.8], [18, -13.4]],
     extraPlots: [[21.2, -17.8], [10.8, -18.4]],
-    developments: ['cottageRed', 'cottageBlue', 'well'],
+    developments: ['cottageRed', 'cottageBlue', 'well'], mature: 'guestHouse',
   },
   agriculture: {
     name: 'Sunmeadow', short: 'Farms', currency: 'Growth', icon: 'wheat', color: '#c5da84',
     bounds: [-21, -2.2, 2.55, 22.5], badge: [-13, 4],
     plots: [[-5.6, 12.5], [-16.6, 12.9], [-17.7, 6.3], [-10.5, 13.8], [-4.8, 6]],
     extraPlots: [[-15.5, 18.4], [-7.2, 18.5]],
-    developments: ['mill', 'secondField', 'farmWell'],
+    developments: ['mill', 'secondField', 'farmWell'], mature: 'granary',
   },
   entertainment: {
     name: 'Lantern Green', short: 'Recreation', currency: 'Joy', icon: 'music', color: '#e9b0c9',
     bounds: [2.2, 26.5, 2.55, 22.5], badge: [13.5, 4.2],
     plots: [[5.6, 11], [15.5, 12.3], [16.4, 6.8], [7, 5.6], [10.5, 13.7]],
     extraPlots: [[21.3, 14], [11.5, 18.6]],
-    developments: ['market', 'festivalTent', 'lodge'],
+    developments: ['market', 'festivalTent', 'lodge'], mature: 'storyPavilion',
   },
   education: {
     name: 'Owlcrest', short: 'Education & research', currency: 'Knowledge', icon: 'guide', color: '#b6cfef',
     bounds: [2.2, 26.5, -45, -27.2], badge: [12, -33.5], supply: [17, -24.6],
     plots: [[19.5, -35.8], [7, -39.8], [12.4, -42], [22, -41.3]],
-    extraPlots: [[10.1, -32.7], [23.1, -30.6]], developments: ['studyTower', 'readingRoom', 'school'],
+    extraPlots: [[10.1, -32.7], [23.1, -30.6]], developments: ['studyTower', 'readingRoom', 'school'], mature: 'mapmakersTower',
   },
   commerce: {
     name: 'Coppercross', short: 'Commerce', currency: 'Commerce', icon: 'shop', color: '#f2c486',
     bounds: [31.1, 53.5, -22.5, -2.55], badge: [39.2, -11.3], supply: [40, -1.5],
     plots: [[46.2, -8.5], [46.3, -16.3], [36, -16.7], [50, -13]],
-    extraPlots: [[50, -6], [41.4, -19]], developments: ['greenMarket', 'tradersHall', 'tradeStall'],
+    extraPlots: [[50, -6], [41.4, -19]], developments: ['greenMarket', 'tradersHall', 'tradeStall'], mature: 'exchange',
   },
   environment: {
     name: 'Fernbank', short: 'Environment', currency: 'Nature', icon: 'sprout', color: '#a7d7a5',
     bounds: [31.1, 53.5, 2.55, 22.5], badge: [38.8, 7.25], supply: [40, 1.5],
     plots: [[46, 9.3], [38, 17.3], [47.5, 18.1], [34.6, 10.3]],
-    extraPlots: [[49.7, 6.4], [48, 13.2]], developments: ['greenWell', 'rangersLodge', 'nursery'],
+    extraPlots: [[49.7, 6.4], [48, 13.2]], developments: ['greenWell', 'rangersLodge', 'nursery'], mature: 'orchard',
   },
 };
 
@@ -72,6 +72,13 @@ export const buildings = {
   nursery: { name: 'Fernbank Nursery', model: 'tent', size: 4.5, width: 4.5, depth: 4.5, style: 'fair' },
   greenWell: { name: 'Springwell', model: 'greenWell', size: 2.9, width: 2.55, depth: 2.8, style: 'frame' },
   rangersLodge: { name: 'Rangers’ Lodge', model: 'cabin', size: 5.2, width: 4.5, depth: 4.7, style: 'frame', indoor: true },
+  joinery: { name: 'Timberworks Joinery', model: 'joinery', size: 5.85, width: 5.0, depth: 4.35, style: 'work', indoor: true },
+  guestHouse: { name: 'Honeyroof Guesthouse', model: 'guestHouse', size: 5.4, width: 4.0, depth: 4.65, style: 'frame', indoor: true },
+  granary: { name: 'Sunmeadow Granary', model: 'granary', size: 5.9, width: 5.0, depth: 5.7, style: 'frame', indoor: true },
+  storyPavilion: { name: 'Storytellers’ Pavilion', model: 'tent', size: 4.8, width: 5.3, depth: 4.9, style: 'fair' },
+  mapmakersTower: { name: 'Mapmakers’ Tower', model: 'mapmakersTower', size: 7.2, width: 4.45, depth: 4.45, style: 'frame', indoor: true },
+  exchange: { name: 'Coppercross Exchange', model: 'exchange', size: 6.0, width: 5.65, depth: 4.25, style: 'fair' },
+  orchard: { name: 'Fernbank Orchard', model: 'treeSmall', size: 3.0, width: 6.2, depth: 5.45, style: 'orchard' },
   lodge: { name: 'Firefly Lodge', model: 'lodge', size: 6.5, width: 5.5, depth: 6, style: 'frame', indoor: true },
 };
 
@@ -109,18 +116,20 @@ export const workSites = {
   tradeCrates: { x: 32.9, z: -4.25, radius: .62 },
 };
 
+export const orchardTrees = [[-1.65,-.85],[0,-1.1],[1.65,-.85],[-1.0,1.08],[1.0,1.08]];
+
 export const tuning = {
   dayLength: 150,
   recovery: 100,
-  activityRest: 18,
-  activityDecay: 1.9,
+  activityRest: 27,
+  activityDecay: 1.6,
   passive: 0.43,
   baseGold: 44,
   baseResource: 18,
   goldStep: 9,
   resourceStep: 5,
   scores: { easy: 1, medium: 1.2, hard: 1.45 },
-  construction: { frame: 25, field: 19, mill: 30, fair: 24, work: 26 },
+  construction: { frame: 25, field: 19, mill: 30, fair: 24, work: 26, orchard: 22 },
 };
 
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));

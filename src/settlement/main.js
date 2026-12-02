@@ -6,8 +6,9 @@ import { fillSymbols, symbol } from './icons.js';
 import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
+import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
-import { canUpgrade, energize, languages, occupied, settleLesson, settlementMilestone, stepSettlement, upgradeCost } from './simulation.js';
+import { canUpgrade, energize, languages, occupied, settleLesson, stepSettlement, upgradeCost } from './simulation.js';
 import { createSettlementView } from './view.js';
 
 const el = id => document.getElementById(id);
@@ -18,11 +19,13 @@ const world = el('settlement-world');
 const root = el('settlement');
 const dialog = el('game-dialog');
 const districtInfo = el('district-info');
+const citizenInfo = el('citizen-info');
 const layoutPanel = el('layout-panel');
 const markerLayer = el('district-labels');
-let selected = null, design = false, draft = null, draftIssue = '';
+let selected = null, citizen = null, design = false, draft = null, draftIssue = '';
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
 let pendingSave = null;
+let layoutUndo = null;
 
 fillSymbols();
 const storage = settlementStorage(message => {
@@ -34,6 +37,7 @@ const storage = settlementStorage(message => {
 });
 const { state } = storage;
 const village = createCitizens(state);
+let progress = forestProgress(state);
 let view;
 
 const districtMarkers = Object.entries(sectors).map(([id,spec]) => {
@@ -64,14 +68,17 @@ const districtMarkers = Object.entries(sectors).map(([id,spec]) => {
 });
 const sectorButtons = Object.fromEntries(districtMarkers.map(({id,button}) => [id,button]));
 
-const rests = village.people.map(() => {
+const rests = [];
+function restTag(index) {
+  if (rests[index]) return rests[index];
   const tag = document.createElement('span');
   tag.className = 'sleep-tag';
   tag.hidden = true;
   tag.textContent = 'Zzz';
   el('activity-effects').append(tag);
+  rests[index] = tag;
   return tag;
-});
+}
 
 function notice(message, duration = 3300) {
   el('notice-text').textContent = message;
@@ -103,21 +110,23 @@ function save() {
   return pendingSave;
 }
 
+function wakeDistrict(id) {
+  sawTap = true;
+  if (!energize(state,id)) return;
+  village.wakeDistrict(id);
+  const pin = sectorButtons[id];
+  pin.classList.remove('pin-flash');
+  requestAnimationFrame(() => pin.classList.add('pin-flash'));
+  chime([392,523]);
+  void save();
+}
+
 function chooseDistrict(id) {
   if (design && draft) return;
+  clearCitizen(false);
   selected = id;
   view.setSelection(selected,design);
-  if (!design) {
-    sawTap = true;
-    if (energize(state,id)) {
-      village.wakeDistrict(id);
-      const pin = sectorButtons[id];
-      pin.classList.remove('pin-flash');
-      requestAnimationFrame(() => pin.classList.add('pin-flash'));
-      chime([392,523]);
-      void save();
-    }
-  }
+  if (!design) wakeDistrict(id);
   updateSelection();
 }
 
@@ -125,6 +134,47 @@ function clearDistrict() {
   selected = null;
   view.setSelection(null,design);
   updateSelection();
+}
+
+function clearCitizen(restore = true) {
+  if (!citizen) return;
+  citizen = null;
+  citizenInfo.hidden = true;
+  view.stopFollowing(restore);
+}
+
+function chooseCitizen(person) {
+  if (selected) clearDistrict();
+  citizen = person;
+  sawTap = true;
+  el('citizen-name').textContent = person.name;
+  updateCitizen();
+  citizenInfo.hidden = false;
+  view.followCitizen(person);
+}
+
+function updateCitizen() {
+  if (!citizen) return;
+  const { occupation,district,activity } = village.details(citizen);
+  const subtitle = `${occupation} · ${district.name}`;
+  if (el('citizen-role').textContent !== subtitle) {
+    el('citizen-role').textContent = subtitle;
+    el('citizen-icon').innerHTML = symbol(district.icon);
+    citizenInfo.style.setProperty('--district',district.color);
+  }
+  const task = el('citizen-activity');
+  if (task.textContent !== activity) task.textContent = activity;
+}
+
+function jumpToDistrict(id) {
+  clearCitizen(false);
+  if (design) chooseDistrict(id);
+  else {
+    if (selected) clearDistrict();
+    wakeDistrict(id);
+  }
+  const [x,z] = sectors[id].badge;
+  view.lookAt(x,z + 2.2,true);
 }
 
 function updateSelection() {
@@ -149,6 +199,8 @@ function updateSelection() {
 }
 
 function setDesign(enabled) {
+  if (enabled) clearCitizen();
+  else layoutUndo = null;
   design = enabled;
   if (!design) cancelDraft(false);
   districtInfo.hidden = true;
@@ -197,6 +249,14 @@ function drawLayout() {
   }
   if (items.length) content.append(list);
   else content.innerHTML = '<p class="placement-hint">This district’s buildings are under construction.</p>';
+  if (layoutUndo) {
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'text-btn layout-undo';
+    undo.textContent = 'Undo last move';
+    undo.addEventListener('click',undoLastMove);
+    content.append(undo);
+  }
 }
 
 function startPlacement(pose) {
@@ -228,11 +288,26 @@ function commitPlacement() {
   if (!draft || draftIssue) return;
   const { id, x, z, angle } = draft;
   const item = state.buildings.find(pose => pose.id === id);
-  Object.assign(item,{ x, z, angle });
-  village.rebuild(id);
+  if (item.x !== x || item.z !== z || item.angle !== angle) {
+    layoutUndo = { ...item };
+    Object.assign(item,{ x, z, angle });
+    village.rebuild(id);
+    void save();
+    chime([440,588]);
+  }
   cancelDraft();
+}
+
+function undoLastMove() {
+  if (!design || !layoutUndo) return;
+  const previous = layoutUndo;
+  const item = state.buildings.find(pose=>pose.id === previous.id);
+  Object.assign(item,{ x:previous.x, z:previous.z, angle:previous.angle });
+  layoutUndo = null;
+  village.rebuild(item.id);
+  view.lookAt(item.x,item.z + 1.9,true);
+  chooseDistrict(item.sector);
   void save();
-  chime([440,588]);
 }
 
 function setDialog(html, embedded = false) {
@@ -257,9 +332,7 @@ function openDistricts() {
   for (const item of dialog.querySelectorAll('[data-district]')) item.addEventListener('click', () => {
     const id = item.dataset.district;
     dialog.close();
-    chooseDistrict(id);
-    const [x,z] = sectors[id].badge;
-    view.lookAt(x,z + 2.2,true);
+    jumpToDistrict(id);
   });
 }
 
@@ -269,7 +342,8 @@ function openGuide() {
   setDialog(`
     <h2 id="dialog-title">Rowan’s village guide</h2>
     <div class="guide-steps">
-      <div>${symbol('bolt')} <span>Tap a district when it slows down. Citizens work on their own and bring back goods.</span></div>
+      <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
+      <div>${symbol('eye')} <span>Tap a citizen to see what they’re doing and follow them up close.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode to pause the village and rearrange buildings.</span></div>
       <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
@@ -283,6 +357,20 @@ function openGuide() {
   });
 }
 
+function openMilestones() {
+  setDialog(`
+    <h2 id="dialog-title">Village milestones</h2>
+    <div class="milestone-current">
+      <span data-symbol="leaf"></span>
+      <div><small>Forest Epoch</small><strong>${progress.stage.title}</strong></div>
+    </div>
+    ${progress.ready ? '<p>Alderbrook has met the milestones for a new epoch. You can keep growing and arranging it at your pace.</p>' :
+      `<h3 class="milestone-next">${progress.next.title}</h3>
+      <ul class="milestone-goals">${progress.goals.map(({label,current,target})=>`
+        <li><span>${label}</span><strong>${count(Math.min(current,target))} / ${count(target)}</strong>${current >= target ? symbol('check') : ''}</li>`).join('')}</ul>`}`);
+  fillSymbols(el('dialog-content'));
+}
+
 function openAdvisor() {
   const topic = adviceTopic(state) ?? 'welcome';
   advisorPrevious = advise(topic,state.language,advisorPrevious);
@@ -292,9 +380,7 @@ function openAdvisor() {
   bind('rowan-action',() => {
     if (topic === 'welcome') { openGuide(); return; }
     dialog.close();
-    chooseDistrict(topic);
-    const [x,z] = sectors[topic].badge;
-    view.lookAt(x,z + 2,true);
+    jumpToDistrict(topic);
   });
 }
 
@@ -357,12 +443,13 @@ async function completeLesson(event) {
 }
 
 function updateStats() {
+  updateCitizen();
   el('gold').textContent = count(state.gold);
   el('day').textContent = `Day ${Math.floor(state.time / tuning.dayLength) + 1}`;
   const night = state.time % tuning.dayLength > tuning.dayLength * .59;
   const dayIcon = el('day-icon'), daySymbol = night ? 'moon' : 'sun';
   if (dayIcon.dataset.symbol !== daySymbol) { dayIcon.dataset.symbol = daySymbol; dayIcon.innerHTML = symbol(daySymbol); }
-  el('milestone').textContent = settlementMilestone(state);
+  el('milestone').textContent = progress.stage.title;
   for (const { id,button,challenge } of districtMarkers) {
     const eligible = canUpgrade(state,id);
     button.classList.toggle('eligible',eligible);
@@ -372,7 +459,7 @@ function updateStats() {
   }
   if (!design || activeTopic === undefined) activeTopic = adviceTopic(state);
   el('advisor').hidden = design || !(activeTopic || state.hasSeenGuide || sawTap);
-  el('starter-tip').hidden = state.hasSeenGuide || sawTap || design;
+  el('starter-tip').hidden = state.hasSeenGuide || sawTap || design || progress.projects > 0;
   if (design || !selected || districtInfo.hidden) return;
   const district = state.districts[selected], spec = sectors[selected];
   const cost = upgradeCost(state,selected);
@@ -395,8 +482,11 @@ function viewLabels() {
     if (!holder.hidden) holder.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
   }
   village.people.forEach((person,i) => {
-    const tag = rests[i];
-    if (!village.visual(person).sleeping) { tag.hidden = true; return; }
+    if (!village.visual(person).sleeping) {
+      if (rests[i]) rests[i].hidden = true;
+      return;
+    }
+    const tag = restTag(i);
     const p = view.project(person.x,person.z,1.45 + Math.sin(state.time * 1.7 + i) * .12);
     tag.hidden = !p.visible;
     if (!tag.hidden) tag.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
@@ -425,15 +515,28 @@ async function start() {
       return true;
     },
     placeDraft: (x,y) => moveDraftTo(x,y,dragOffset),
-    tap(x,y) {
+    pan(dx,dy,single) {
+      if (citizen && !single) return;
+      clearCitizen(false);
+      view.pan(dx,dy);
+    },
+    tap(x,y,type) {
       if (design && draft) return moveDraftTo(x,y);
+      const person = !design && view.citizenAt(x,y,type !== 'mouse');
+      if (person) {
+        chooseCitizen(person);
+        return;
+      }
       const point = view.groundPoint(x,y);
       const district = sectorAt(point.x,point.z);
-      if (district) chooseDistrict(district);
+      if (!district) return;
+      if (design) chooseDistrict(district);
+      else wakeDistrict(district);
     },
   });
 
   bind('design',() => setDesign(!design));
+  bind('village-progress',openMilestones);
   bind('exit-design',() => setDesign(false));
   bind('guide',openGuide);
   bind('districts',openDistricts);
@@ -441,7 +544,11 @@ async function start() {
   bind('close-dialog',() => dialog.close());
   bind('zoom-in',() => view.zoom(.81));
   bind('zoom-out',() => view.zoom(1.24));
-  bind('center-camera',() => view.resetCamera());
+  bind('close-citizen',() => clearCitizen());
+  bind('center-camera',() => {
+    clearCitizen(false);
+    view.resetCamera();
+  });
   bind('hide-hud',() => {
     root.classList.add('hud-hidden');
     el('show-hud').hidden = false;
@@ -474,6 +581,7 @@ async function start() {
     if (dialog.open || event.key !== 'Escape') return;
     if (draft) cancelDraft();
     else if (design) setDesign(false);
+    else if (citizen) clearCitizen();
     else clearDistrict();
   });
 
@@ -487,9 +595,14 @@ async function start() {
         village.step(dt);
         const completed = stepSettlement(state,dt);
         if (completed.length) {
+          const previous = progress;
+          progress = forestProgress(state);
           village.rebuild();
           for (const job of completed) view.reveal(job.pose);
-          notice(completed.length > 1 ? 'The crews have finished their projects!' : `${buildings[completed[0].pose.kind].name} is ready!`,4800);
+          let message = completed.length > 1 ? 'The crews have finished their projects!' : `${buildings[completed[0].pose.kind].name} is ready!`;
+          if (progress.ready && !previous.ready) message = 'Alderbrook has met its Forest milestones.';
+          else if (progress.stageIndex > previous.stageIndex) message += ` Alderbrook is now a ${progress.stage.title.toLowerCase()}.`;
+          notice(message,4800);
           chime([440,554,659,880]);
           void save();
         }

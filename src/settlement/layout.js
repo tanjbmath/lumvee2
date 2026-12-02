@@ -45,9 +45,10 @@ function containsPoint(box, point, radius = 0) {
   return box.axes.every(([x, z], i) => Math.abs((point.x - box.x) * x + (point.z - box.z) * z) < box.half[i] + radius);
 }
 
-export function entrance(pose, offset = 0.78) {
+export function entrance(pose, offset = 0.78, side = 0) {
   const reach = buildings[pose.kind].depth / 2 + offset;
-  return { x: pose.x + Math.sin(pose.angle) * reach, z: pose.z + Math.cos(pose.angle) * reach };
+  const s = Math.sin(pose.angle), c = Math.cos(pose.angle);
+  return { x: pose.x + s * reach + c * side, z: pose.z + c * reach - s * side };
 }
 
 

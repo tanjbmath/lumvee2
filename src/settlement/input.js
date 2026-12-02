@@ -1,9 +1,9 @@
 const dragThreshold = 4;
 
-export function bindWorldInput(world, view, { markerLayer, dragDraft, placeDraft, tap }) {
+export function bindWorldInput(world, view, { markerLayer, dragDraft, placeDraft, pan, tap }) {
   const pointers = new Map();
   let mode = null, pending = null, pair = null, draftPoint = null;
-  let dx = 0, dy = 0, yaw = 0, pitch = 0, scale = 1, zoomAnchor = null;
+  let dx = 0, dy = 0, yaw = 0, pitch = 0, scale = 1, zoomAnchor = null, singlePan = false;
 
   function midpoint() {
     const [a,b] = pointers.values();
@@ -14,12 +14,13 @@ export function bindWorldInput(world, view, { markerLayer, dragDraft, placeDraft
   }
 
   function flush() {
-    if (dx || dy) view.pan(dx,dy);
+    if (dx || dy) pan(dx,dy,singlePan);
     if (yaw || pitch) view.orbit(yaw,pitch);
     if (scale !== 1) view.zoom(scale,zoomAnchor);
     if (draftPoint) placeDraft(draftPoint.x,draftPoint.y);
     dx = dy = yaw = pitch = 0;
     scale = 1;
+    singlePan = false;
     zoomAnchor = draftPoint = null;
   }
 
@@ -74,6 +75,7 @@ export function bindWorldInput(world, view, { markerLayer, dragDraft, placeDraft
     } else {
       dx += x - from.x;
       dy += y - from.y;
+      singlePan = true;
     }
     world.classList.add('dragging');
   });
@@ -96,7 +98,7 @@ export function bindWorldInput(world, view, { markerLayer, dragDraft, placeDraft
     if (wasTap) {
       flush();
       if (pointer.marker) pointer.marker.click();
-      else tap(event.clientX,event.clientY);
+      else tap(event.clientX,event.clientY,event.pointerType);
     }
   }
 
@@ -113,7 +115,7 @@ export function bindWorldInput(world, view, { markerLayer, dragDraft, placeDraft
     if (!scroll) return;
     event.preventDefault();
     if (event.shiftKey) view.orbit(...scroll);
-    else view.pan(...scroll);
+    else pan(...scroll,true);
   });
 
   return { flush, active: () => mode != null && mode !== 'pending' };

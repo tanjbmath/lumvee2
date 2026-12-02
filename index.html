@@ -9,7 +9,7 @@
   </head>
   <body>
     <main id="settlement" aria-label="Lumvee: Epochs civilisation simulator">
-      <div id="settlement-world" tabindex="0" aria-label="Alderbrook. Drag to pan, scroll to zoom, or use the district buttons to explore."></div>
+      <div id="settlement-world" tabindex="0" aria-label="Alderbrook. Drag to pan, select a district icon for details, or tap a citizen to follow them."></div>
       <div class="edge-shade" aria-hidden="true"></div>
       <div id="district-labels" class="district-labels"></div>
       <div id="activity-effects" class="activity-effects" aria-hidden="true"></div>
@@ -41,6 +41,14 @@
       <button id="show-hud" class="hud-button reveal-hud" type="button" title="Show HUD" aria-label="Show HUD" data-symbol="eye" hidden></button>
 
       <section id="district-info" class="district-info hud" aria-label="Selected district" hidden></section>
+      <section id="citizen-info" class="citizen-info hud" aria-labelledby="citizen-name" hidden>
+        <div class="panel-top">
+          <span class="pin-icon" id="citizen-icon"></span>
+          <div><strong id="citizen-name"></strong><span id="citizen-role"></span></div>
+          <button id="close-citizen" class="panel-dismiss" type="button" aria-label="Stop following" title="Stop following" data-symbol="close"></button>
+        </div>
+        <p id="citizen-activity" class="citizen-activity" aria-live="polite" aria-atomic="true"></p>
+      </section>
       <section id="layout-panel" class="layout-panel hud" aria-label="Building layout" hidden>
         <div class="panel-top"><span data-symbol="design"></span><div><strong>Design mode</strong><span>Settlement paused</span></div>
           <button type="button" class="text-btn" id="exit-design">Resume</button>
@@ -48,12 +56,12 @@
         <div id="layout-content"></div>
       </section>
       <div class="bottom-bar hud">
-        <div class="village-time">
+        <button class="village-time" id="village-progress" type="button" aria-label="Village milestones" aria-haspopup="dialog">
           <span id="day-icon" data-symbol="sun"></span>
-          <div><strong id="day">Day 1</strong><span id="milestone">First settlement</span></div>
-        </div>
+          <span class="village-time-copy"><strong id="day">Day 1</strong><span id="milestone">First settlement</span></span>
+        </button>
         <button id="advisor" class="advisor" type="button" aria-label="Talk to Rowan" title="Talk to Rowan" hidden><span data-symbol="chat"></span><span>Rowan</span></button>
-        <div id="starter-tip" class="starter-tip"><span data-symbol="spark"></span> Tap a district to wake its citizens</div>
+        <div id="starter-tip" class="starter-tip"><span data-symbol="spark"></span> Tap a district icon or a citizen</div>
         <div id="save-label" class="save-label" title="Saved on this device"><span data-symbol="check"></span><span>Local save</span></div>
       </div>
 

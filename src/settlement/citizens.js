@@ -1,4 +1,4 @@
-import { buildings, distance, sectors, workSites as sites } from './definitions.js';
+import { buildings, distance, orchardTrees, sectors, workSites as sites } from './definitions.js';
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
 import { deliver, occupied } from './simulation.js';
 
@@ -20,6 +20,13 @@ export const roster = [
   { id: 'hazel', name: 'Hazel', role: 'builder', sector: 'industry', model: 'hero', tint: '#c8dfac', depot: 'shop', x: -10.7, z: -7.1, speed: 2.61 },
 ];
 
+const townshipRoster = [
+  { id: 'lark', name: 'Lark', role: 'story', sector: 'entertainment', model: 'keeper', tint: '#ffd4b1',
+    speed: 1.96, workplace: 'storyPavilion' },
+  { id: 'wren', name: 'Wren', role: 'joiner', sector: 'industry', model: 'hero', tint: '#ebd593',
+    speed: 2.15, workplace: 'joinery' },
+];
+
 export const animations = {
   idle: 'Idle', walk: 'Walking_A', run: 'Running_A', chop: '1H_Melee_Attack_Chop', mine: '2H_Melee_Attack_Chop',
   hammer: '1H_Melee_Attack_Chop', till: '2H_Melee_Attack_Chop',
@@ -29,11 +36,31 @@ export const animations = {
 };
 
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
-  'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build','standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn']);
+  'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
+  'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft']);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
 const interiorPhases = new Set(['enter','inside','exit','standby','dispatch','returnInside']);
+const occupations = {
+  chop: 'Woodcutter', mine: 'Miner', farm: 'Farmer', home: 'Resident', play: 'Villager',
+  study: 'Student', trade: 'Trader', tend: 'Gardener', builder: 'Builder', story: 'Storyteller', joiner: 'Joiner',
+};
+const goods = { chop: 'timber', mine: 'stone', farm: 'crops', trade: 'trading crates', builder: 'building supplies' };
+const outwardTasks = {
+  chop: 'Heading to the timber grove', mine: 'Heading to the stone deposit', farm: 'Walking to the crop rows',
+  trade: 'Going to collect trading crates', tend: 'Walking to the saplings', play: 'Heading to meet friends',
+  story: 'Walking to the pavilion', joiner: 'Heading to the workbench',
+};
+const actions = {
+  idle: 'Getting ready for the next task', farmApproach: 'Walking to a crop row',
+  till: 'Preparing the soil', plant: 'Planting seeds', water: 'Watering the crop row',
+  grow: 'Checking the growing crops', harvest: 'Harvesting crops', leaveField: 'Carrying crops out of the field',
+  tend: 'Watering the saplings', social: 'Spending time with friends', rest: 'Finding a spot to rest',
+  sitDown: 'Sitting down to rest', lieDown: 'Lying down to sleep', wake: 'Getting up',
+  prepare: 'Heading to collect building supplies', dispatch: 'Leaving for a building job',
+  return: 'Returning to the crew’s base', standby: 'Waiting for a building job', craft: 'Working timber at the bench',
+};
 
 function validRecord(record) {
   return record && phases.has(record.phase) && [record.x, record.z, record.facing, record.elapsed, record.duration].every(Number.isFinite)
@@ -45,13 +72,31 @@ function validRecord(record) {
 
 export function createCitizens(state) {
   let nav = makeNavigation(occupied(state));
-  const people = roster.map((person, i) => {
+  function citizenFrom(person, fallback) {
     const saved = Array.isArray(state.citizens) && state.citizens.find(record => record?.id === person.id);
     const hasPlace = !interiorPhases.has(saved?.phase) || state.buildings.some(pose => pose.id === saved.placeId);
-    const start = hasPlace && validRecord(saved) ? saved : { x: person.x, z: person.z, facing: 0, phase: person.depot ? 'standby' : 'idle', elapsed: 0, duration: 0.25 + i * 0.37, round: 0, placeId: person.depot };
+    const start = hasPlace && validRecord(saved) ? saved : fallback;
     return { ...person, ...start, path: null, moving: false };
-  });
+  }
+  const people = roster.map((person,i) => citizenFrom(person,{
+    x: person.x, z: person.z, facing: 0, phase: person.depot ? 'standby' : 'idle',
+    elapsed: 0, duration: .25 + i * .37, round: 0, placeId: person.depot,
+  }));
   const byId = id => state.buildings.find(building => building.id === id);
+  const workplace = person => state.buildings.find(pose => pose.kind === person.workplace);
+  function welcomeTownshipCitizens() {
+    for (const person of townshipRoster) {
+      if (people.some(current=>current.id === person.id)) continue;
+      const place = workplace(person);
+      if (!place) continue;
+      const indoor = buildings[place.kind].indoor;
+      people.push(citizenFrom(person,{
+        ...entrance(place,indoor ? -.9 : 1.1), facing: place.angle,
+        phase: indoor ? 'exit' : 'idle', elapsed: 0, duration: 1.35, round: 0, placeId: place.id,
+      }));
+    }
+  }
+  welcomeTownshipCitizens();
   const activeProject = person => {
     const available = state.jobs.filter(job => !people.some(other => other !== person && other.projectId === job.id));
     const principal = people.find(other => other.id === 'ash');
@@ -114,6 +159,7 @@ export function createCitizens(state) {
     return !person.moving;
   }
   const pausePoint = person => {
+    if (person.workplace) return entrance(workplace(person),1.8);
     const [x, z] = { chop: [-13.7, -3.4], mine: [-12.1, -3.25], farm: person.id === 'poppy' ? [-5.8, 4.8] : [-7.8, 5.7],
       home: person.id === 'briar' ? [4.3, -3.8] : [10.3, -3.5], play: person.id === 'pip' ? [10, 3.7] : [16.3, 3.95], builder: [-5, -1.9],
       study: [11.6,-28.1], trade: [36.4,-2.9], tend: [34.1,12.0] }[person.role];
@@ -178,6 +224,9 @@ export function createCitizens(state) {
           phase(person, 'prepare');
         } else if (dueForRest(person) || isBuilder) {
           phase(person, 'rest');
+        } else if (person.workplace) {
+          person.placeId = workplace(person).id;
+          phase(person,'travel');
         } else if (role === 'study' || role === 'trade' || role === 'tend') {
           person.placeId = loops(local,person.round).id;
           phase(person,role === 'study' ? 'door' : 'travel');
@@ -196,7 +245,24 @@ export function createCitizens(state) {
         }
         break;
       case 'travel': {
+        if (person.workplace) {
+          const joiner = role === 'joiner';
+          const front = entrance(namedPlace,.78,joiner ? 1.34 : 0);
+          if (move(person,front,dt)) {
+            face(person,joiner ? entrance(namedPlace,-.08,1.34) : entrance(namedPlace,2.9));
+            phase(person,role === 'story' ? 'social' : 'craft',role === 'story' ? 7.1 : 5.4);
+          }
+          break;
+        }
         if (role === 'trade' || role === 'tend') {
+          if (role === 'tend' && namedPlace.kind === 'orchard') {
+            const [treeX,treeZ] = orchardTrees.at(-1);
+            if (move(person,entrance(namedPlace,.78,treeX),dt)) {
+              face(person,entrance(namedPlace,treeZ - buildings.orchard.depth/2,treeX));
+              phase(person,'tend',2.3);
+            }
+            break;
+          }
           const station = role === 'trade' ? sites.tradeCrates : sites.saplings;
           const approach = { x: station.x + (role === 'trade' ? 1.28 : 1.7), z: station.z };
           if (move(person,approach,dt)) {
@@ -205,13 +271,18 @@ export function createCitizens(state) {
           }
           break;
         }
-        const destination = role === 'play'
-          ? (venue.id === 'green' ? { x: sites.fire.x + (person.id === 'pip' ? -1.5 : 1.5), z: sites.fire.z - 0.45 } : entrance(venue))
-          : site;
+        let destination = site;
+        if (role === 'play') {
+          const side = person.id === 'pip' ? -1 : 1;
+          if (venue.id === 'green') destination = { x:sites.fire.x + side*1.5, z:sites.fire.z - .45 };
+          else if (venue.kind === 'storyPavilion') destination = entrance(venue,2.5,side*1.2);
+          else destination = entrance(venue);
+        }
         if (!move(person, destination, dt)) break;
         if (role === 'farm') phase(person,'farmApproach');
         else {
-          face(person,role === 'play' ? (venue.id === 'green' ? sites.fire : venue) : sites[role]);
+            const place = venue?.kind === 'storyPavilion' ? entrance(venue) : venue;
+            face(person,role === 'play' ? (venue.id === 'green' ? sites.fire : place) : sites[role]);
           phase(person,role === 'play' ? 'social' : 'work',role === 'play' ? 5.2 : 4.95);
         }
         break;
@@ -292,6 +363,12 @@ export function createCitizens(state) {
       case 'build':
         if (ready) phase(person, 'prepare');
         break;
+      case 'craft':
+        if (ready) {
+          deliver(state,person.sector);
+          phase(person,'door');
+        }
+        break;
       case 'door':
         if (!namedPlace) { finish(person); break; }
         if (move(person, entrance(namedPlace), dt)) phase(person, 'enter');
@@ -340,6 +417,7 @@ export function createCitizens(state) {
   }
   function rebuild(movedId) {
     nav = makeNavigation(occupied(state));
+    welcomeTownshipCitizens();
     for (const person of people) {
       person.path = null;
       if (movedId && movedId === person.placeId && interiorPhases.has(person.phase)) {
@@ -350,6 +428,9 @@ export function createCitizens(state) {
         Object.assign(person,table(person).fieldWork);
       } else if (!interiorPhases.has(person.phase) && !fieldPhases.has(person.phase)) {
         Object.assign(person,nav.project(person));
+        if (movedId && movedId === person.placeId && ['craft','social','tend'].includes(person.phase)) {
+          phase(person,'travel');
+        }
       }
     }
   }
@@ -361,7 +442,7 @@ export function createCitizens(state) {
     let motion = person.moving ? (role === 'builder' && !carry ? 'run' : 'walk') : 'idle';
     let tool = carry ? payload : null;
     if (mode === 'work') { motion = role; tool = role === 'chop' ? 'tool' : 'pickaxe'; }
-    if (mode === 'build') { motion = 'hammer'; tool = 'mallet'; }
+    if (mode === 'build' || mode === 'craft') { motion = 'hammer'; tool = 'mallet'; }
     if (mode === 'till') { motion = 'till'; tool = 'shovel'; }
     if (mode === 'water' || mode === 'tend') { motion = 'water'; tool = 'bucket'; }
     if (mode === 'grow') motion = 'talk';
@@ -369,15 +450,52 @@ export function createCitizens(state) {
     if (mode === 'wake') motion = person.resume;
     if (mode === 'sleep') motion = person.resume === 'rise' ? 'sleep' : 'sit';
     if (mode === 'social') {
-      motion = role !== 'play' ? 'talk' : time < 1.65 ? 'talk' : time < 3.4 ? (person.id === 'pip' ? 'play' : 'cheer') : 'talk';
-      if (time > 3.4) tool = 'mug';
+      motion = time >= 1.65 && time < 3.4 ? (person.id === 'pip' ? 'play' : 'cheer') : 'talk';
+      if (role === 'play' && time > 3.4) tool = 'mug';
     }
     return { motion, tool, hidden: mode === 'inside' || mode === 'standby', sleeping: mode === 'sleep' && dueForRest(person), carry };
+  }
+  function details(person) {
+    const { phase: mode, role } = person;
+    const place = byId(person.placeId);
+    const placeName = buildings[place?.kind]?.name;
+    const job = person.projectId && state.jobs.find(entry => entry.id === person.projectId);
+    const district = sectors[job?.pose.sector ?? person.sector];
+    let activity = actions[mode];
+    switch (mode) {
+      case 'travel': activity = outwardTasks[role]; break;
+      case 'work': activity = role === 'chop' ? 'Chopping timber' : 'Mining stone'; break;
+      case 'pick': activity = `Picking up ${goods[role]}`; break;
+      case 'carry': activity = `Delivering ${goods[role]}`; break;
+      case 'drop': activity = `Unloading ${goods[role]}`; break;
+      case 'build': activity = 'Working on a surprise project'; break;
+      case 'social':
+        activity = role === 'story' ? 'Telling a story at the pavilion'
+          : place?.kind === 'storyPavilion' ? 'Listening to a story' : actions.social;
+        break;
+      case 'tend': activity = place?.kind === 'orchard' ? 'Watering the orchard trees' : actions.tend; break;
+      case 'door': activity = `Heading to ${placeName ?? 'the building'}`; break;
+      case 'enter':
+      case 'returnInside': activity = `Entering ${placeName ?? 'the building'}`; break;
+      case 'inside': {
+        const action = { home: 'Spending time at home', study: 'Studying', play: 'Spending time with friends' }[role] ?? 'Working';
+        activity = placeName ? `${action} inside ${placeName}` : `${action} indoors`;
+        break;
+      }
+      case 'exit': activity = `Leaving ${placeName ?? 'the building'}`; break;
+      case 'tendReturn': activity = `Returning to ${placeName ?? 'the nursery'}`; break;
+      case 'sleep': activity = person.resume === 'rise' ? 'Sleeping' : 'Resting'; break;
+    }
+    return { occupation: occupations[role], district, activity: activity ?? actions.idle };
+  }
+  function followPoint(person) {
+    const place = (person.phase === 'inside' || person.phase === 'standby') && byId(person.placeId);
+    return place ? entrance(place) : person;
   }
   const wakeDistrict = sector => {
     for (const person of people) {
       if (person.sector === sector && person.phase === 'sleep') phase(person, 'wake', 0.95);
     }
   };
-  return { people, step, snapshot, rebuild, visual, wakeDistrict };
+  return { people, step, snapshot, rebuild, visual, details, followPoint, wakeDistrict };
 }

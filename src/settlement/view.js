@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
-import { buildings, clamp, sectors, settlementBounds, tuning, workSites } from './definitions.js';
+import { buildings, clamp, orchardTrees, sectors, settlementBounds, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb'],
@@ -28,7 +28,9 @@ export async function createSettlementView(container, state, village) {
   scene.fog = new THREE.Fog(sky, 53, 155);
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,200);
   const target = new THREE.Vector3(0,0,0.25);
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let yaw = .18, pitch = .77, span = 38;
+  let followed = null, followSpan = null, returnView = null;
   let dirty = true, shadowDirty = true;
   let width = 1, height = 1, pixelRatio = 0;
   const defaultSpan = () => compact() ? 39 : 41;
@@ -82,6 +84,7 @@ export async function createSettlementView(container, state, village) {
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
   addInstances(scene, decor, assets);
+  const sceneryOccluders = scene.children.filter(item => item.isInstancedMesh && item.castShadow);
 
   function object(name, size, group, x = 0, z = 0, y = 0, angle = 0) {
     const mesh = assetObject(assets[name],size);
@@ -159,28 +162,57 @@ export async function createSettlementView(container, state, village) {
       return { mesh, scale: mesh?.scale.y ?? 1 };
     });
   }
+  function plantOrchard(group,growth) {
+    orchardTrees.forEach(([x,z],i) => {
+      object('farmSoil',1.52,group,x,z,.014);
+      if (growth > 0) object('treeSmall',growth * (2.16 + i % 3 * .27),group,x,z,.035,i * 1.72);
+    });
+  }
+
+  function tintTent(group,color) {
+    const tint = new THREE.Color(color);
+    group.traverse(node => {
+      if (!node.isMesh || !/tent/.test(node.name)) return;
+      node.material = node.material.clone();
+      node.material.color.multiply(tint);
+      node.userData.ownsMaterial = true;
+    });
+  }
+
   function buildingMesh(pose, group = scene) {
     const { model, size, style } = buildings[pose.kind];
     const mesh = new THREE.Group();
     group.add(mesh);
     const crops = style === 'field' ? addField(mesh, pose) : null;
-    const structure = crops ? null : object(model, size, mesh);
+    const orchard = style === 'orchard';
+    const structure = crops || orchard ? null : object(model, size, mesh);
+    if (orchard) plantOrchard(mesh,1);
     if (pose.id === 'green') {
       object('crate', .7, mesh, 1.7,1.1);
       object('flowers', .9, mesh, -1.7,1.1);
       addBunting(mesh);
-      mesh.traverse(node => {
-        if (!node.isMesh || !/tent/.test(node.name)) return;
-        node.material = node.material.clone();
-        node.material.color.multiply(new THREE.Color('#ffe4cc'));
-        node.userData.ownsMaterial = true;
-      });
+      tintTent(structure,'#ffe4cc');
     }
-    if (['festivalTent','market','tradeStall','greenMarket'].includes(pose.kind)) addBunting(mesh);
+    if (['festivalTent','market','tradeStall','greenMarket','storyPavilion','exchange'].includes(pose.kind)) addBunting(mesh);
     if (pose.kind === 'nursery') {
       object('bucket',.6,mesh,-1.6,1.2);
       object('flowers',.82,mesh,1.4,1.5);
     }
+    if (pose.kind === 'joinery') {
+      object('bench',1.48,mesh,1.34,2.03);
+      object('wood',.97,mesh,-1.43,1.75);
+    }
+    if (pose.kind === 'granary') {
+      object('sack',.82,mesh,-1.57,2.01);
+      object('barrel',.91,mesh,-2.03,1.61);
+    }
+    if (pose.kind === 'storyPavilion') {
+      tintTent(structure,'#c9a9ed');
+      object('flowers',.94,mesh,1.8,1.3);
+      object('bench',1.52,mesh,-1.62,1.25);
+      object('flagBlue',2.1,mesh,1.8,-1.12);
+    }
+    if (pose.kind === 'exchange') object('crate',.83,mesh,1.7,1.24);
     if (pose.level > 1) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
     return { mesh, structure, crops, level: pose.level };
@@ -221,6 +253,8 @@ export async function createSettlementView(container, state, village) {
         object('wheelbarrow', 1.28, stage, -1.37, 1.5,0,.6);
         if (i > 0) object(style === 'field' ? 'sack' : 'scaffold', style === 'field' ? .96 : 2.5, stage,1.12,1.4);
         if (i === 2) object('flowers',.69,stage,-1.5,1.72);
+      } else if (style === 'orchard') {
+        plantOrchard(stage,[0,.28,.58][i]);
       } else if (style === 'field') {
         addField(stage, pose, false);
         if (i > 0) {
@@ -296,6 +330,10 @@ export async function createSettlementView(container, state, village) {
   }
 
   const people = village.people.map(person => makeActor(scene, person, assets));
+  const followMarker = new THREE.Mesh(new THREE.RingGeometry(.49,.58,32).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color:'#ffe092', side:THREE.DoubleSide }));
+  followMarker.visible = false;
+  scene.add(followMarker);
   const smoke = makeSmoke(scene);
   const random = randomSource(26);
   const sunDay = new THREE.Color('#ffe0a0'), sunNight = new THREE.Color('#c9d9fe');
@@ -308,11 +346,15 @@ export async function createSettlementView(container, state, village) {
   let baseTime = 0, shadowsAt = -1;
 
   function render(dt, interacting = false) {
+    if (followed && dt) updateFollow(dt);
     if (!dt && !dirty) return;
     updateCamera();
     dirty = false;
     baseTime = state.time;
     syncBuildings();
+    while (people.length < village.people.length) {
+      people.push(makeActor(scene,village.people[people.length],assets));
+    }
     const day = Math.cos((baseTime / tuning.dayLength - .19) * Math.PI * 2);
     const daylight = THREE.MathUtils.smoothstep(day,-.68,.2);
     sky.copy(skyNight).lerp(skyDay, daylight);
@@ -400,6 +442,10 @@ export async function createSettlementView(container, state, village) {
         }
       }
     }
+    followMarker.visible = followed != null && !village.visual(followed).hidden;
+    if (followMarker.visible) {
+      followMarker.position.set(followed.x,elevation(followed.x,followed.z) + .07,followed.z);
+    }
     lastEffect = effects;
     const cutter = village.people[0], miner = village.people[1];
     const regrowth = state.felledAt == null ? 1 : clamp((baseTime - state.felledAt - 5) / 5,.06,1);
@@ -443,11 +489,14 @@ export async function createSettlementView(container, state, village) {
     return { x: (projection.x + 1) * width / 2, y: (1 - projection.y) * height / 2,
       visible: Math.abs(projection.x) < .95 && Math.abs(projection.y) < .94 };
   }
+  function setRay(x,y) {
+    cursor.set(x / width * 2 - 1, 1 - y / height * 2);
+    raycast.setFromCamera(cursor,camera);
+  }
   function groundPoint(clientX,clientY) {
     updateCamera();
     const bounds = container.getBoundingClientRect();
-    cursor.set((clientX - bounds.left) / bounds.width * 2 - 1, 1 - (clientY - bounds.top) / bounds.height * 2);
-    raycast.setFromCamera(cursor,camera);
+    setRay(clientX - bounds.left,clientY - bounds.top);
     const ray = raycast.ray;
     const hit = new THREE.Vector3();
     let y = 0;
@@ -456,6 +505,50 @@ export async function createSettlementView(container, state, village) {
       y = elevation(hit.x,hit.z);
     }
     return hit;
+  }
+  function citizenAt(clientX,clientY,touch) {
+    const { left,top } = container.getBoundingClientRect();
+    const x = clientX - left, y = clientY - top;
+    const scale = height / (camera.top - camera.bottom);
+    const candidates = [];
+    for (const actor of people) {
+      if (!actor.group.visible) continue;
+      const center = actor.group.position.clone();
+      center.y += actor.height * (actor.person.resume === 'rise' && actor.person.phase === 'sleep' ? .28 : .55);
+      projection.copy(center).project(camera);
+      const px = (projection.x + 1) * width / 2, py = (1 - projection.y) * height / 2;
+      const gap = Math.hypot(x - px,y - py);
+      if (gap <= Math.max(touch ? 16 : 7,actor.height * scale * .82)) candidates.push({ actor, center, px, py, gap });
+    }
+    if (!candidates.length) return null;
+
+    const occluders = [...sceneryOccluders];
+    for (const group of [tree,stump,ore,bridgeDeck,...Array.from(houses.values(),entry=>entry.mesh),
+      ...Array.from(projects.values(),entry=>entry.mesh)]) {
+      group.traverseVisible(item => { if (item.isMesh) occluders.push(item); });
+    }
+    const nearest = meshes => raycast.intersectObjects(meshes,false)[0]?.distance ?? Infinity;
+    setRay(x,y);
+    const blockedAt = nearest(occluders);
+    let picked = null, nearestBody = blockedAt;
+    for (const { actor } of candidates) {
+      const body = [];
+      actor.group.traverseVisible(item => { if (item.isMesh) body.push(item); });
+      const distance = nearest(body);
+      if (distance >= nearestBody) continue;
+      nearestBody = distance;
+      picked = actor.person;
+    }
+    if (picked || !touch) return picked;
+
+    // Allow a small touch margin around tiny characters, with a clear line of sight to their torso.
+    for (const { actor, center, px, py, gap } of candidates.sort((a,b)=>a.gap-b.gap)) {
+      if (gap > 16) break;
+      setRay(px,py);
+      const depth = center.sub(raycast.ray.origin).dot(raycast.ray.direction);
+      if (blockedAt >= depth - .25 && nearest(occluders) >= depth - .25) return actor.person;
+    }
+    return null;
   }
   function constrain() {
     const { left,right,top,bottom } = settlementBounds;
@@ -476,7 +569,11 @@ export async function createSettlementView(container, state, village) {
     pitch = clamp(pitch + dy * .0045,.49,1.36);
   }
   function zoom(factor,anchor) {
-    const next = clamp(span * factor,13,79);
+    if (followed) {
+      followSpan = clamp(followSpan * factor,6,79);
+      return;
+    }
+    const next = clamp(span * factor,Math.min(span,13),79);
     if (next === span) return;
     const before = anchor && groundPoint(anchor.x,anchor.y);
     span = next;
@@ -499,6 +596,36 @@ export async function createSettlementView(container, state, village) {
     span = defaultSpan();
     lookAt(0,.25,false);
   }
+  function followCitizen(person) {
+    if (followed === person) return;
+    returnView ??= { target:target.clone(),span };
+    followed = person;
+    followSpan = compact() ? 8.8 : 11;
+    updateFollow(0);
+  }
+  function updateFollow(dt) {
+    const point = village.followPoint(followed);
+    const y = elevation(point.x,point.z) + .95;
+    const weight = reduceMotion.matches ? 1 : 1 - Math.exp(-dt * 8.5);
+    target.x = THREE.MathUtils.lerp(target.x,point.x,weight);
+    target.y = THREE.MathUtils.lerp(target.y,y,weight);
+    target.z = THREE.MathUtils.lerp(target.z,point.z,weight);
+    const next = Math.abs(span - followSpan) < .01 ? followSpan : THREE.MathUtils.lerp(span,followSpan,weight);
+    if (next !== span) {
+      span = next;
+      projectViewport();
+    } else dirty = true;
+  }
+  function stopFollowing(restore) {
+    if (!followed) return;
+    followed = null;
+    if (restore) {
+      target.copy(returnView.target);
+      span = returnView.span;
+      projectViewport();
+    } else dirty = true;
+    returnView = null;
+  }
   function touchesPreview(clientX,clientY) {
     if (!preview) return false;
     const { x,y,z } = preview.mesh.position;
@@ -512,7 +639,8 @@ export async function createSettlementView(container, state, village) {
   function reveal(pose) {
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
-  return { render, project, groundPoint, pan, orbit, zoom, lookAt, resetCamera, setSelection, setPreview, touchesPreview, reveal };
+  return { render, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+    resetCamera, setSelection, setPreview, touchesPreview, reveal };
 }
 
 function addBunting(group) {
@@ -610,7 +738,7 @@ function makeActor(scene, person, assets) {
     }
   };
   scene.add(group);
-  return { person, group, hand, mixer, clips, tools, lockCarry };
+  return { person, group, height, hand, mixer, clips, tools, lockCarry };
 }
 
 function makeParticles(scene) {
