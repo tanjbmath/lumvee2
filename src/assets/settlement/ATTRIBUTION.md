@@ -15,3 +15,5 @@ Alderbrook reuses the existing [Forest Epoch models](../forest/ATTRIBUTION.md) a
 | [Quaternius Medieval Village MegaKit, free edition](https://quaternius.com/packs/medievalvillagemegakit.html) | `tradeWagon` / `Prop_Wagon`, CC0. The wheel meshes were separated for rotation. The original wood color texture was resized to 512 px and embedded. |
 
 The map, lighting and water effects are authored in the settlement renderer. The interface uses the existing self-hosted Fredoka and Nunito fonts under the SIL Open Font License 1.1.
+
+The WebP pictures in `store/` are renders of the existing Trailkeepers’ Waystone, Sunmeadow Waterwheel and Moonbell Hall builds.

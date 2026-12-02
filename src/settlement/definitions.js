@@ -71,6 +71,7 @@ for (const plot of Object.values(landPlots)) {
   if (plot.kind === 'woodlandShelter') plot.buildBounds = [left + 2.1,right - 2.1,top + 2.1,bottom - 2.1];
 }
 export const buildAreas = { ...sectors, ...landPlots };
+export const isPlotShelter = pose => Boolean(pose && landPlots[pose.sector]?.kind === pose.kind);
 
 export const buildings = {
   workshop: { name: 'Woodcutters’ shop', model: 'sawmill', size: 5.7, width: 4.6, depth: 4.2, style: 'work', indoor: true },
@@ -126,9 +127,9 @@ export const buildings = {
 };
 
 export const goldStore = {
-  trailStone: { sector:'residential', price:900, icon:'compass', effect:'Citizens walk 8% faster outdoors.', multiplier:1.08, place:[17.9,-11.8] },
-  irrigationWheel: { sector:'agriculture', price:1500, icon:'wheat', effect:'Crops grow and regrow 20% faster.', multiplier:1.2, place:[-6.8,14.3] },
-  moonbellHall: { sector:'entertainment', price:750, icon:'spark', effect:'An ornamental landmark for Lantern Green.', place:[18.7,15.3] },
+  trailStone: { legacySector:'residential', price:900, effect:'Citizens walk 8% faster outdoors.', multiplier:1.08 },
+  irrigationWheel: { legacySector:'agriculture', price:1500, effect:'Crops grow and regrow 20% faster.', multiplier:1.2 },
+  moonbellHall: { legacySector:'entertainment', price:750, effect:'A decorative landmark for your town.' },
 };
 
 export const buildingFinishes = [

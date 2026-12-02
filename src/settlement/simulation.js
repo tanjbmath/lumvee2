@@ -1,4 +1,5 @@
-import { buildings, buildingFinishes, clamp, expansionBuildings, goldStore, healthClinic, landPlots, sectors, startingBuildings, tuning } from './definitions.js';
+import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, goldStore, healthClinic, isPlotShelter,
+  landPlots, sectors, startingBuildings, tuning } from './definitions.js';
 import { placementProblem } from './layout.js';
 import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, validTrade } from './trade.js';
@@ -16,10 +17,11 @@ const isLanguage = language => Object.hasOwn(languages, language);
 
 export function newSettlement() {
   return {
-    version: 5, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
+    version: 6, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
-    jobs: [], discoveries: [], lessons: [], ownedPlots: [], trade: newTrade(), nextId: 1, citizens: null, crops: {}, felledAt: null, forestMilestoneFloor: 0,
+    jobs: [], discoveries: [], lessons: [], ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
+    nextId: 1, citizens: null, crops: {}, felledAt: null, forestMilestoneFloor: 0,
   };
 }
 
@@ -28,23 +30,32 @@ export function decodeSettlement(raw) {
   const state = JSON.parse(raw);
   const version = state?.version;
   const owned = version >= 4 ? state.ownedPlots : [];
+  const unplaced = version >= 6 ? state.unplacedLandmarks : [];
+  const validArea = item => {
+    const landmark = goldStore[item.kind];
+    if (landmark) return item.id === storeId(item.kind) && (owned.includes(item.sector) || item.sector === landmark.legacySector);
+    if (Object.hasOwn(sectors,item.sector)) return buildings[item.kind].price == null;
+    return owned.includes(item.sector) && item.id === `plot-${item.sector}` && isPlotShelter(item);
+  };
   const validPose = item => item && typeof item.id === 'string' && Object.hasOwn(buildings, item.kind)
-    && (Object.hasOwn(sectors,item.sector) ? buildings[item.kind].price == null
-      : owned.includes(item.sector) && item.id === `plot-${item.sector}` && landPlots[item.sector].kind === item.kind)
-    && (!Object.hasOwn(goldStore,item.kind) || (item.sector === goldStore[item.kind].sector && item.id === storeId(item.kind)))
+    && validArea(item)
     && (item.finish == null || (Number.isInteger(item.finish) && item.finish >= 0 && item.finish < buildingFinishes.length))
     && [item.x, item.z, item.angle].every(Number.isFinite)
     && Number.isSafeInteger(item.level) && item.level > 0;
   const requiredStarters = version === 1 ? startingBuildings : version === 2 ? previousStarters : allStarters;
-  if (![1,2,3,4,5].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
+  if (![1,2,3,4,5,6].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
     || !Array.isArray(owned) || new Set(owned).size !== owned.length || !owned.every(id=>Object.hasOwn(landPlots,id))
-    || (version === 5 && !validTrade(state.trade))
+    || !Array.isArray(unplaced) || new Set(unplaced).size !== unplaced.length
+    || !unplaced.every(kind=>typeof kind === 'string' && Object.hasOwn(goldStore,kind))
+    || (unplaced.length > 0 && !owned.length)
+    || (version >= 5 && !validTrade(state.trade))
     || !isLanguage(state.language) || !Number.isSafeInteger(state.nextId) || state.nextId < 1
     || typeof state.hasSeenGuide !== 'boolean' || !requiredStarters.every(({ sector }) => {
       const d = state.districts?.[sector];
       return d && [d.resource, d.activity, d.energizedAt].every(nonnegative) && Number.isSafeInteger(d.level) && d.level >= 1;
     })
     || !Array.isArray(state.buildings) || !state.buildings.every(validPose)
+    || state.buildings.some(item=>unplaced.includes(item.kind))
     || !requiredStarters.every(start => state.buildings.some(building => building.id === start.id && building.kind === start.kind && building.sector === start.sector))
     || new Set(state.buildings.map(building => building.id)).size !== state.buildings.length
     || !Array.isArray(state.jobs) || !state.jobs.every(job => validPose(job.pose) && !Object.hasOwn(goldStore,job.pose.kind)
@@ -65,9 +76,10 @@ export function decodeSettlement(raw) {
     }
   }
   state.ownedPlots = owned;
-  state.trade = version === 5 ? state.trade : newTrade();
+  state.unplacedLandmarks = unplaced;
+  state.trade = version >= 5 ? state.trade : newTrade();
   state.trade.staffed ??= true;
-  state.version = 5;
+  state.version = 6;
   state.crops ??= {};
   state.felledAt ??= null;
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
@@ -84,7 +96,7 @@ export function conditions(state) {
   const demand = Math.max(0, presence('industry') - presence('entertainment') * 0.72 - 0.32);
   const food = clamp(0.83 + (presence('agriculture') - presence('residential') * 0.78) * 0.23 + stewardship * .05, 0.48, 1.22);
   const workers = clamp(0.8 + (presence('residential') - presence('industry') * 0.63) * 0.22, 0.51, 1.25);
-  const restPlaces = state.buildings.filter(building=>Object.hasOwn(landPlots,building.sector)).length;
+  const restPlaces = state.buildings.filter(isPlotShelter).length;
   return {
     food, workers, stressTarget: Math.max(.06,clamp(.1 + demand * .22,.06,.83) - Math.min(.12,restPlaces * .06)),
     industry: food * workers * (1 - state.stress * 0.44) * (1 + Math.min(.22,research * .055)),
@@ -205,10 +217,12 @@ export function buyPlot(state,id) {
 export function startPlotBuilding(state,id) {
   if (!Object.hasOwn(landPlots,id) || !state.ownedPlots.includes(id)) return null;
   const { kind,badge:[x,z] } = landPlots[id];
-  const pose = { id:`plot-${id}`,kind,sector:id,x,z,angle:0,level:1 };
+  const item = { id:`plot-${id}`,kind,sector:id };
   const price = buildings[kind].price;
   const placements = occupied(state);
-  if (state.gold < price || placements.some(item=>item.id === pose.id) || placementProblem(pose,placements,state.ownedPlots)) return null;
+  if (state.gold < price || placements.some(pose=>pose.id === item.id)) return null;
+  const pose = findPlacement(item,[[x,z]],placements,state.ownedPlots);
+  if (!pose) return null;
   const job = { id:`project-${state.nextId++}`,pose,upgrade:false,elapsed:0,duration:tuning.plotBuildSeconds };
   state.gold -= price;
   state.jobs.push(job);
@@ -235,7 +249,8 @@ function findPlacement(item,preferred,placements,ownedPlots) {
   for (const [x,z] of preferred) {
     if (fits(x,z)) return pose(x,z);
   }
-  const [left,right,top,bottom] = sectors[item.sector].bounds;
+  const area = buildAreas[item.sector];
+  const [left,right,top,bottom] = area.buildBounds ?? area.bounds;
   for (let z = bottom - 2; z > top + 1; z -= 1.6) {
     for (let x = left + 2; x < right - 1; x += 1.6) {
       if (fits(x,z)) return pose(x,z);
@@ -244,23 +259,35 @@ function findPlacement(item,preferred,placements,ownedPlots) {
   return null;
 }
 
-export function storePreview(state,kind) {
-  if (!Object.hasOwn(goldStore,kind)) return null;
+export function storeBuildSites(state,kind) {
+  if (!Object.hasOwn(goldStore,kind)) return [];
   const id = storeId(kind);
-  if (state.buildings.some(item=>item.id === id)) return null;
-  const { sector,place } = goldStore[kind];
-  const { plots,extraPlots } = sectors[sector];
-  return findPlacement({id,kind,sector},[place,...plots,...extraPlots],occupied(state),state.ownedPlots);
+  const placed = state.buildings.find(pose=>pose.id === id);
+  const placements = occupied(state);
+  return state.ownedPlots.map(sector => {
+    if (placed?.sector === sector) return { ...placed };
+    return findPlacement({id,kind,sector},[landPlots[sector].badge],placements,state.ownedPlots);
+  }).filter(Boolean);
 }
 
-export function buyStoreItem(state,kind,position) {
-  if (!position || !Object.hasOwn(goldStore,kind)) return null;
-  const { sector,price } = goldStore[kind];
-  const { x,z,angle } = position;
+export function buyStoreItem(state,kind) {
+  if (!Object.hasOwn(goldStore,kind)) return false;
+  const { price } = goldStore[kind];
+  if (state.gold < price || state.unplacedLandmarks.includes(kind)
+    || state.buildings.some(pose=>pose.id === storeId(kind)) || !storeBuildSites(state,kind).length) return false;
+  state.gold -= price;
+  state.unplacedLandmarks.push(kind);
+  return true;
+}
+
+export function placeStoreItem(state,kind,position) {
+  const index = state.unplacedLandmarks.indexOf(kind);
+  if (!position || index < 0 || !Object.hasOwn(goldStore,kind) || !state.ownedPlots.includes(position.sector)) return null;
+  const { sector,x,z,angle } = position;
   const pose = { id:storeId(kind),kind,sector,x,z,angle,level:1 };
   const placements = occupied(state);
-  if (state.gold < price || placements.some(item=>item.id === pose.id) || placementProblem(pose,placements,state.ownedPlots)) return null;
-  state.gold -= price;
+  if (placements.some(item=>item.id === pose.id) || placementProblem(pose,placements,state.ownedPlots)) return null;
+  state.unplacedLandmarks.splice(index,1);
   state.buildings.push(pose);
   return pose;
 }

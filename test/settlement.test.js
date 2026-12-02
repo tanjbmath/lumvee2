@@ -7,7 +7,8 @@ import { entrance, makeNavigation, placementProblem } from '../src/settlement/la
 import { chooseLesson, lessonMessage } from '../src/settlement/lessons.js';
 import {
   buyPlot, buyStoreItem, canReachPlot, canUpgrade, conditions, decodeSettlement, energize, healthcareConditions, newSettlement, occupied,
-  plotNeighbors, plotPrice, saveKey, settleLesson, settlementMilestone, startPlotBuilding, stepSettlement, storePreview, townBonuses, upgradeCost,
+  placeStoreItem, plotNeighbors, plotPrice, saveKey, settleLesson, settlementMilestone, startPlotBuilding, stepSettlement, storeBuildSites,
+  townBonuses, upgradeCost,
 } from '../src/settlement/simulation.js';
 import { advanceTrade, cartPosition, marketCapacity, marketFull, shipmentValue, stockMarket } from '../src/settlement/trade.js';
 
@@ -175,7 +176,7 @@ test('the expanded map migrates existing saves with their placements, citizens a
   }];
   legacy.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(legacy));
-  assert.equal(restored.version,5);
+  assert.equal(restored.version,6);
   assert.equal(restored.time,legacy.time);
   assert.equal(restored.gold,legacy.gold);
   assert.deepEqual(restored.buildings.slice(0,legacy.buildings.length),legacy.buildings);
@@ -246,7 +247,7 @@ test('seven-district saves add Willowrest without replacing paid work or resetti
   prior.citizens = [{ id:'moss', x:-12,z:-7,facing:.4,phase:'carry',elapsed:4,duration:0,round:3 }];
   prior.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(prior));
-  assert.equal(restored.version,5);
+  assert.equal(restored.version,6);
   assert.equal(restored.gold,prior.gold);
   assert.equal(restored.time,prior.time);
   assert.equal(restored.forestMilestoneFloor,prior.forestMilestoneFloor);
@@ -485,34 +486,65 @@ test('all eight districts can reveal a new model and keep the rolled finish acro
   assert.notEqual(firstJob.pose.finish,secondJob.pose.finish);
 });
 
-test('the Gold store previews free and applies bonuses only to valid, placed landmarks', () => {
+test('the Gold store requires owned land and saves paid landmarks until placement', () => {
   const state = ample();
-  state.gold = 5700;
+  state.gold = 24000;
+  assert.deepEqual(storeBuildSites(state,'trailStone'),[]);
+  assert.equal(buyStoreItem(state,'trailStone'),false);
+  assert.equal(state.gold,24000);
+  assert.equal(buyPlot(state,'beach'),true);
+  assert.equal(buyPlot(state,'bridgewood'),true);
   const village = createCitizens(state,noIllness);
-  const trail = storePreview(state,'trailStone');
-  const wheel = storePreview(state,'irrigationWheel');
-  assert.ok(trail && wheel);
-  assert.equal(state.gold,5700);
+  const trailSites = storeBuildSites(state,'trailStone');
+  const trail = trailSites.find(pose=>pose.sector === 'beach');
+  assert.deepEqual(trailSites.map(pose=>pose.sector),['beach','bridgewood']);
+  assert.equal(state.gold,9000);
   assert.deepEqual(village.bonuses,{walking:1,crops:1});
-  assert.equal(buyStoreItem(state,'trailStone',{...trail,x:500}),null);
-  assert.equal(state.gold,5700);
-  assert.deepEqual(buyStoreItem(state,'trailStone',trail),trail);
-  assert.equal(buyStoreItem(state,'trailStone',trail),null);
-  assert.equal(state.gold,5700 - goldStore.trailStone.price);
-  assert.deepEqual(buyStoreItem(state,'irrigationWheel',wheel),wheel);
-  assert.equal(state.gold,5700 - goldStore.trailStone.price - goldStore.irrigationWheel.price);
-  village.rebuild();
-  assert.deepEqual(village.bonuses,{walking:1.08,crops:1.2});
+  assert.equal(placeStoreItem(state,'trailStone',trail),null);
+  assert.equal(buyStoreItem(state,'trailStone'),true);
+  assert.equal(buyStoreItem(state,'trailStone'),false);
+  assert.equal(state.gold,9000 - goldStore.trailStone.price);
+  assert.deepEqual(townBonuses(state),{walking:1,crops:1});
   const restored = decodeSettlement(JSON.stringify(state));
-  assert.deepEqual(townBonuses(restored),village.bonuses);
-  assert.equal(restored.buildings.find(pose=>pose.id===trail.id).x,trail.x);
-  assert.equal(restored.discoveries.length,0);
-  assert.equal(restored.districts.agriculture.level,1);
-  assert.equal(restored.districts.residential.level,1);
-  const farmer = village.people.find(person=>person.id === 'poppy');
+  assert.deepEqual(restored.unplacedLandmarks,['trailStone']);
+  assert.equal(placeStoreItem(restored,'trailStone',{...trail,sector:'residential',x:17.9,z:-11.8}),null);
+  assert.equal(placeStoreItem(restored,'trailStone',{...trail,sector:'pineRidge'}),null);
+  assert.equal(placeStoreItem(restored,'trailStone',{...trail,x:500}),null);
+  assert.deepEqual(placeStoreItem(restored,'trailStone',trail),trail);
+  assert.equal(placeStoreItem(restored,'trailStone',trail),null);
+  assert.equal(restored.gold,state.gold);
+  assert.deepEqual(restored.unplacedLandmarks,[]);
+  assert.equal(conditions(restored).stressTarget,conditions(state).stressTarget);
+
+  const wheel = storeBuildSites(restored,'irrigationWheel').find(pose=>pose.sector === 'bridgewood');
+  assert.equal(buyStoreItem(restored,'irrigationWheel'),true);
+  assert.deepEqual(placeStoreItem(restored,'irrigationWheel',wheel),wheel);
+  const after = decodeSettlement(JSON.stringify(restored));
+  const afterVillage = createCitizens(after,noIllness);
+  assert.deepEqual(afterVillage.bonuses,{walking:1.08,crops:1.2});
+  assert.equal(after.buildings.find(pose=>pose.id===trail.id).sector,'beach');
+  assert.equal(after.discoveries.length,0);
+  assert.equal(after.districts.agriculture.level,1);
+  assert.equal(after.districts.residential.level,1);
+  const farmer = afterVillage.people.find(person=>person.id === 'poppy');
   farmer.phase = 'water';
   farmer.duration = farmer.elapsed = 0;
-  village.step(.01);
+  afterVillage.step(.01);
   assert.equal(farmer.phase,'grow');
   assert.ok(farmer.duration < 3.5);
+});
+
+test('existing landmarks keep their saved placements and can be moved onto extra land', () => {
+  const prior = ample();
+  prior.version = 5;
+  delete prior.unplacedLandmarks;
+  const landmark = { id:'store-trailStone',kind:'trailStone',sector:'residential',x:17.9,z:-11.8,angle:0,level:1 };
+  prior.buildings.push(landmark);
+  const state = decodeSettlement(JSON.stringify(prior));
+  assert.deepEqual(state.buildings.at(-1),landmark);
+  assert.equal(townBonuses(state).walking,1.08);
+  assert.equal(buyStoreItem(state,'trailStone'),false);
+  assert.match(placementProblem(landmark,occupied(state),state.ownedPlots),/extra plot/);
+  state.ownedPlots.push('eastgate');
+  assert.equal(storeBuildSites(state,'trailStone')[0].sector,'eastgate');
 });
