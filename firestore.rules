@@ -1,0 +1,94 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // epochFamilies/{uid}: up to four slot maps with a UUID and private nickname.
+    // epochFamilies/{uid}/villages/{slot}: a profile UUID, checkpoint revision,
+    // unique write token, and versioned settlement JSON for that slot.
+    function isParent(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function validUuid(id) {
+      return id is string && id.size() == 36
+        && id.matches('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}');
+    }
+    function validSlot(roster, slot) {
+      return !(slot in roster) || (roster[slot] is map
+        && roster[slot].keys().hasAll(['id', 'name'])
+        && roster[slot].keys().hasOnly(['id', 'name'])
+        && validUuid(roster[slot].id)
+        && roster[slot].name is string && roster[slot].name.size() >= 1
+        && roster[slot].name.size() <= 24 && roster[slot].name.matches('.*\\S.*'));
+    }
+    function validRoster(roster) {
+      let ids = [slotId(roster, 's1'), slotId(roster, 's2'), slotId(roster, 's3'), slotId(roster, 's4')].removeAll([null]);
+      return roster.keys().hasOnly(['s1', 's2', 's3', 's4'])
+        && validSlot(roster, 's1') && validSlot(roster, 's2')
+        && validSlot(roster, 's3') && validSlot(roster, 's4')
+        && ids.toSet().size() == ids.size();
+    }
+    function slotId(roster, slot) {
+      return roster.get(slot, {}).get('id', null);
+    }
+    function villagePath(uid, slot) {
+      return /databases/$(database)/documents/epochFamilies/$(uid)/villages/$(slot);
+    }
+    function slotChangeKeepsVillageScoped(uid, slot, before, after) {
+      return slotId(before, slot) == slotId(after, slot) || !existsAfter(villagePath(uid, slot));
+    }
+    function validVillage(data) {
+      return data.keys().hasOnly(['id', 'revision', 'token', 'encoded'])
+        && data.keys().hasAll(['id', 'revision', 'token', 'encoded'])
+        && validUuid(data.id) && validUuid(data.token)
+        && data.revision is int && data.revision >= 1 && data.revision <= 1000000000
+        && data.encoded is string && data.encoded.size() > 2 && data.encoded.size() <= 250000;
+    }
+    function profileLimit() {
+      let path = /databases/$(database)/documents/epochSettings/family;
+      let limit = exists(path) ? get(path).data.get('profileLimit', 4) : 4;
+      return limit is int && limit >= 1 && limit <= 4 ? limit : 4;
+    }
+
+    match /epochSettings/family {
+      // Set profileLimit through the Firebase console. This document holds no account data.
+      allow get: if request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    match /epochFamilies/{uid} {
+      allow get: if isParent(uid);
+      allow create: if isParent(uid) && validRoster(request.resource.data)
+        && request.resource.data.size() <= profileLimit();
+      allow update: if isParent(uid) && validRoster(request.resource.data)
+        && (request.resource.data.size() <= resource.data.size() || request.resource.data.size() <= profileLimit())
+        && slotChangeKeepsVillageScoped(uid, 's1', resource.data, request.resource.data)
+        && slotChangeKeepsVillageScoped(uid, 's2', resource.data, request.resource.data)
+        && slotChangeKeepsVillageScoped(uid, 's3', resource.data, request.resource.data)
+        && slotChangeKeepsVillageScoped(uid, 's4', resource.data, request.resource.data);
+
+      match /villages/{slot} {
+        function rosterPath() {
+          return /databases/$(database)/documents/epochFamilies/$(uid);
+        }
+        function knownSlot() {
+          return slot in ['s1', 's2', 's3', 's4'];
+        }
+        function activeSlot() {
+          return knownSlot() && slotId(get(rosterPath()).data, slot) != null;
+        }
+        function ownsVillage(data) {
+          return knownSlot() && slotId(getAfter(rosterPath()).data, slot) == data.id;
+        }
+        allow get: if isParent(uid) && activeSlot()
+          && (resource == null || slotId(get(rosterPath()).data, slot) == resource.data.id);
+        allow create: if isParent(uid) && validVillage(request.resource.data)
+          && ownsVillage(request.resource.data) && request.resource.data.revision == 1;
+        allow update: if isParent(uid) && validVillage(request.resource.data)
+          && ownsVillage(request.resource.data) && request.resource.data.id == resource.data.id
+          && request.resource.data.token != resource.data.token
+          && request.resource.data.revision == resource.data.revision + 1;
+        allow delete: if isParent(uid) && knownSlot()
+          && slotId(get(rosterPath()).data, slot) != null && slotId(getAfter(rosterPath()).data, slot) == null;
+      }
+    }
+  }
+}

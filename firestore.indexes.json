@@ -1,0 +1,6 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "villages", "fieldPath": "encoded", "indexes": [] }
+  ]
+}

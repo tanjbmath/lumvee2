@@ -1,0 +1,138 @@
+@import '@fontsource/fredoka/latin-600.css';
+@import '@fontsource/nunito/latin-700.css';
+@import '@fontsource/nunito/latin-800.css';
+
+:root {
+  font-family: Nunito, system-ui, sans-serif;
+  --pine: #243d2a;
+  --pine-deep: #193021;
+  --ink: #263a2b;
+  --muted: #536050;
+  --paper: #f6efdc;
+  --display: Fredoka, ui-rounded, system-ui, sans-serif;
+  color: var(--ink);
+  background: #203528;
+  font-synthesis: none;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: clamp(16px,4vw,56px) }
+button, input { font: inherit }
+button, a { -webkit-tap-highlight-color: transparent }
+button { cursor: pointer }
+button:disabled { cursor: wait; opacity: .6 }
+:focus-visible { outline: 3px solid #467a59; outline-offset: 4px }
+[data-symbol] svg { display: block; width: 1.2em; height: 1.2em }
+.lodge {
+  width: min(100%,1190px); min-height: min(685px,calc(100dvh - 48px)); display: grid;
+  grid-template-columns: minmax(0,1.24fr) minmax(0,1fr);
+  overflow: hidden; border: 1px solid #81936a; border-radius: 27px;
+  background: var(--paper); box-shadow: 0 24px 80px #121f19a0;
+}
+.lodge-world {
+  position: relative; isolation: isolate; min-width: 0; display: flex; flex-direction: column; justify-content: space-between;
+  align-items: start; padding: clamp(23px,3.6vw,54px); color: #fff1cf;
+  background: #415540 url('../assets/family/alderbrook-lodge.webp') center / cover no-repeat;
+}
+.lodge-world::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(180deg,#142c20b3 0%,transparent 29%,transparent 53%,#132b20db 100%);
+}
+.brand {
+  display: flex; gap: 11px; align-items: center; text-decoration: none; color: inherit;
+  font: 600 1.43rem/.93 var(--display); letter-spacing: .006em;
+}
+.brand small {
+  display: block; margin-top: 5px; font: 800 .58rem/1 Nunito, system-ui, sans-serif;
+  text-transform: uppercase; letter-spacing: .22em; color: #ffe0a2;
+}
+.brand-mark {
+  display: grid; place-items: center; width: 43px; height: 43px; border-radius: 13px;
+  font-size: 1.31em; color: #ffdf9a; background: #362f1e5e; border: 1px solid #f4d49e8f;
+}
+.brand:focus-visible { outline-color: #ffde97 }
+.world-name { text-shadow: 0 2px 10px #101f17b5 }
+.world-name span {
+  font-size: .7rem; text-transform: uppercase; font-weight: 800; letter-spacing: .19em; color: #ffdf9a;
+}
+.world-name p { margin: 4px 0 0; font: 600 clamp(2.1rem,4.9vw,4.2rem)/.94 var(--display) }
+.lodge-content {
+  min-width: 0; display: flex; flex-direction: column; align-items: start;
+  background: radial-gradient(ellipse at 80% 12%,#fff8e8,transparent 66%),var(--paper);
+  padding: clamp(22px,4.1vw,59px);
+}
+.back-link {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 25px; color: var(--muted);
+  text-decoration: none; font-size: .82rem; font-weight: 800;
+}
+.back-link:hover, .guest-link:hover, .plain:hover { text-decoration: underline }
+.lodge-body { width: min(100%,390px); margin: auto; padding: 28px 0 10px }
+.lodge-mark {
+  display: grid; place-items: center; width: 53px; height: 53px; margin-bottom: 17px;
+  font-size: 1.55rem; color: #35563c; background: #e2e8cb; border: 1px solid #c0ceaa; border-radius: 16px;
+}
+h1, h2 { font-family: var(--display); font-weight: 600 }
+h1 { margin: 0; font-size: clamp(2.45rem,4.1vw,3.85rem); line-height: .99; letter-spacing: -.025em }
+h2 { margin: 0 0 13px; font-size: 1.65rem }
+#lodge-intro { margin: 14px 0 24px; max-width: 31ch; color: var(--muted); font-size: 1rem; line-height: 1.5 }
+#account-status, #editor-status { font-size: .86rem; color: #78412c; margin: 0 0 12px }
+.action {
+  min-height: 45px; padding: 10px 16px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  border: 1px solid #3d5d42; border-radius: 11px; background: var(--pine); color: #fff8e8; font-weight: 800;
+}
+.action:hover { background: #395b41 }
+.google { width: 100%; min-height: 52px; background: #fffdf8; border-color: #b0b8a6; color: #28352b; box-shadow: 0 2px 0 #ceccb2 }
+.google:hover { background: #f0f2e5 }
+.sign-in-note { font-size: .81rem; color: var(--muted); margin: 13px 0 19px }
+.guest-link { display: inline-flex; align-items: center; gap: 7px; color: #37553b; font-size: .88rem; font-weight: 800; text-decoration: none; min-height: 34px }
+.guest-link svg { width: 15px; height: 15px }
+.profile-list { display: grid; gap: 8px }
+.profile-card { min-width: 0; display: flex; align-items: center; border: 1px solid #d3d6bf; border-radius: 12px; background: #fffbef }
+.profile-village { min-width: 0; min-height: 60px; flex: 1; display: flex; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 11px 0 0 11px; color: var(--ink); text-decoration: none }
+.profile-village:hover, .edit-profile:hover { background: #e9eedb }
+.profile-village strong { min-width: 0; overflow-wrap: anywhere; line-height: 1.15 }
+.profile-emblem {
+  display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto;
+  background: var(--emblem); color: #39503a; border-radius: 10px;
+}
+.profile-emblem svg, .profile-arrow svg { display: block; width: 19px; height: 19px }
+.profile-arrow { margin-left: auto; color: #557259 }
+.edit-profile {
+  width: 44px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; margin: 0 5px 0 0;
+  background: transparent; color: #4b674c; border: 0; border-radius: 8px;
+}
+.edit-profile svg { width: 19px; height: 19px }
+.empty-profiles { color: var(--muted); margin: 0 0 6px }
+.add-profile { width: 100%; margin-top: 10px; background: #e1e9d1; border-color: #bbc6a9; color: #263d2c }
+.add-profile:hover { background: #d4e2c5 }
+.plain { border: 0; background: transparent; color: #435b45; padding: 9px 0; margin-top: 6px; font-size: .83rem }
+dialog {
+  width: min(430px,calc(100% - 30px)); max-height: 90dvh; padding: 25px; color: var(--ink); background: var(--paper);
+  border: 1px solid #b8c3a2; border-radius: 18px; box-shadow: 0 16px 52px #13241898;
+}
+dialog::backdrop { background: #16281ed0 }
+dialog label { display: block; margin-bottom: 5px }
+dialog input {
+  width: 100%; min-height: 44px; background: #fffdf6; border: 1px solid #a9b29b; border-radius: 9px; color: var(--ink); padding: 8px 11px;
+}
+dialog p { line-height: 1.45; overflow-wrap: anywhere }
+#editor-status { margin-top: 9px }
+.editor-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 17px }
+.secondary { background: #fffdf6; border-color: #aeb9a0; color: var(--ink) }
+.secondary:hover { background: #e5ebd8 }
+.remove { color: #943b30 }
+.destructive { background: #913c31; border-color: #79332a }
+.destructive:hover { background: #79332a }
+
+@media (max-width: 720px) {
+  body { padding: 9px }
+  .lodge { width: min(100%,520px); grid-template-columns: 1fr; min-height: 0; border-radius: 18px }
+  .lodge-world { min-height: clamp(170px,38vw,230px); padding: 17px 20px; background-position: center 44% }
+  .brand { font-size: 1.17rem; gap: 8px }
+  .brand-mark { width: 35px; height: 35px; border-radius: 10px }
+  .world-name p { font-size: 2rem }
+  .lodge-content { padding: 17px 22px 25px }
+  .lodge-body { padding: 17px 0 0; width: 100% }
+  .lodge-mark { width: 41px; height: 41px; margin-bottom: 11px; font-size: 1.23rem; border-radius: 11px }
+  #lodge-intro { margin: 10px 0 17px }
+}

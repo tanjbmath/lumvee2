@@ -11,7 +11,7 @@ import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
-import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, occupied, plotPrice,
+import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
   placeStoreItem, settleLesson, startPlotBuilding, stepSettlement, storeBuildSites, upgradeCost } from './simulation.js';
 import { marketCapacity, marketFull, marketOpen } from './trade.js';
 import { createSettlementView } from './view.js';
@@ -35,14 +35,49 @@ let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advis
 let pendingSave = null;
 let layoutUndo = null;
 let draftFromStore = false, placementPending = false, draftSites = [];
+let leavingForFamily = false, allowUnsyncedExit = false;
 
 fillSymbols();
-const storage = settlementStorage(message => {
+function showSaveIssue(message, statusText) {
   const label = el('save-label');
   label.classList.add('issue');
   label.title = message;
-  label.lastElementChild.textContent = 'Temporary session';
+  label.lastElementChild.textContent = statusText;
   notice(message, 8500);
+}
+
+function showCloudSave(name) {
+  const label = el('save-label');
+  label.classList.remove('issue');
+  label.title = `Cloud save for ${name}`;
+  label.lastElementChild.textContent = 'Cloud save';
+}
+
+async function loadStorage() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('slot') && !params.has('profile')) {
+    return settlementStorage(message => showSaveIssue(message,'Temporary session'));
+  }
+  el('loading-text').textContent = 'Opening your saved village…';
+  const [{ openVillage, observeParent },{ profileStorage }] = await Promise.all([
+    import('../family/profiles.js'),
+    import('../family/checkpoints.js'),
+  ]);
+  const villageSource = await openVillage(params.get('slot'),params.get('profile'));
+  const cloud = profileStorage(villageSource,message => showSaveIssue(message,'Save paused'),() => showCloudSave(cloud.name));
+  showCloudSave(cloud.name);
+  el('family-link').title = `Family lodge · ${cloud.name}`;
+  observeParent(user => {
+    if (user?.uid !== villageSource.uid) location.replace('./family.html');
+  });
+  return cloud;
+}
+
+const storage = await loadStorage().catch(error => {
+  el('loading-text').textContent = error.code ? 'This village could not be opened. Return to Family lodge to try again.'
+    : error.message;
+  el('load-family').hidden = false;
+  return { state:newSettlement(), unavailable:true };
 });
 const { state } = storage;
 const village = createCitizens(state);
@@ -129,6 +164,12 @@ function save() {
   pendingSave = storage.transact(village.snapshot).catch(() => notice('Alderbrook could not be saved. Keep this tab open to try again.'))
     .finally(() => { pendingSave = null; });
   return pendingSave;
+}
+
+async function syncProfile() {
+  await save();
+  if (!storage.flush) return true;
+  return await storage.flush() && await storage.flush();
 }
 
 function wakeDistrict(id) {
@@ -812,6 +853,22 @@ async function start() {
     el('show-hud').hidden = true;
     el('hide-hud').focus();
   });
+  if (storage.flush) {
+    bind('family-link',async event => {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (leavingForFamily) return;
+      leavingForFamily = true;
+      if (!await syncProfile() && !allowUnsyncedExit) {
+        leavingForFamily = false;
+        allowUnsyncedExit = true;
+        notice('This child’s cloud save could not sync. Select Family lodge again to leave.',8500);
+        return;
+      }
+      location.assign('./family.html');
+    });
+    window.addEventListener('online',() => { void syncProfile(); });
+  }
   bind('sound',() => {
     if (!window.AudioContext) return;
     audio ??= new AudioContext();
@@ -828,8 +885,9 @@ async function start() {
     if (wasDesign) el('guide').focus();
   });
   window.addEventListener('message',event => { void completeLesson(event); });
-  document.addEventListener('visibilitychange',() => { if (document.hidden) void save(); });
-  window.addEventListener('pagehide',() => { void save(); });
+  document.addEventListener('visibilitychange',() => { if (document.hidden) void syncProfile(); });
+  window.addEventListener('pagehide',() => { void syncProfile(); });
+  window.addEventListener('pageshow',() => { leavingForFamily = allowUnsyncedExit = false; });
   window.addEventListener('keydown',event => {
     if (dialog.open || event.key !== 'Escape') return;
     if (draft) cancelDraft();
@@ -843,7 +901,7 @@ async function start() {
     const dt = Math.min(.24,Math.max(0,(now - previous) / 1000));
     previous = now;
     if (!document.hidden) {
-      const moving = !design && !dialog.open;
+      const moving = !design && !dialog.open && !leavingForFamily;
       if (moving) {
         village.step(dt);
         const goldBefore = state.gold;
@@ -885,7 +943,7 @@ async function start() {
   requestAnimationFrame(frame);
 }
 
-start().catch(error => {
+if (!storage.unavailable) start().catch(error => {
   console.error(error);
   el('loading-text').textContent = 'Alderbrook could not load. Check that WebGL is available and reload to try again.';
   el('load-fallback').hidden = false;

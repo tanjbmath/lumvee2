@@ -63,7 +63,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .treasury:hover { border-color: #f2cf80; background: #416041 }
 .camera-controls { position: absolute; right: max(23px,env(safe-area-inset-right)); bottom: max(92px,calc(env(safe-area-inset-bottom) + 73px)); display: grid; gap: 6px }
 .camera-controls .hud-button { min-width: 44px; height: 44px }
-#districts { margin-bottom: 3px }
+#family-link, #districts { margin-bottom: 3px }
 #districts:disabled { opacity: .55 }
 
 .district-labels, .activity-effects { pointer-events: none }

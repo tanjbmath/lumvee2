@@ -22,7 +22,20 @@ Tap a map icon to see a district or owned plot’s name and details. A gold plus
 
 In Design mode, choose a district and one of its buildings. Drag the 3D preview, rotate it, then confirm when the footprint is green. On touchscreens, drag the ground beside the preview to pan the camera. Production, citizen tasks and construction pause while you edit. Undo last move restores the previous placement during the current design session. Rowan’s guide offers English, Bahasa Melayu, 华文 and Mixed dialogue.
 
-Alderbrook saves to this browser in its own versioned slot. Days advance while you actively play. The expanded map adds space in each original district and includes building areas to the north and east, with Willowrest on the southern road. Existing layouts, progress and already-paid construction carry forward. Later epochs, parent accounts, cloud saves and visits are future phases. MiniSTEP runs within its published embed and keeps its authoritative questions in the original service.
+Alderbrook keeps guest progress in this browser. Days advance while you actively play. The expanded map adds space in each original district and includes building areas to the north and east, with Willowrest on the southern road. Existing layouts, progress and already-paid construction carry forward. Later epochs and visits are future phases. MiniSTEP runs within its published embed and keeps its authoritative questions in the original service.
+
+## Family lodge
+
+Open Family lodge from the village controls. Parents sign in with Google to create, rename, select or delete up to four child profiles. Each child needs only a nickname and starts with their own village. Guest saves stay separate. Only the active village loads its full save. Cloud progress is checkpointed about once a minute during play and is synced when leaving for the Family lodge. An older session cannot overwrite a newer revision.
+
+The login uses original Alderbrook artwork with visual inspiration from [Vektora’s Snout Scouts login illustration](https://dribbble.com/shots/25184536-Snout-Scouts-Login-Page-Illustration).
+
+### Firebase setup
+
+- In the `lumvee-epochs` project, enable the Google provider and allow `tanjbmath.github.io` under Authentication → Settings → Authorized domains. Add any other intended sign-in origin by hostname when needed.
+- Review and publish `firestore.rules` and `firestore.indexes.json` to the project’s default Cloud Firestore database. The CLI command is `firebase deploy --project lumvee-epochs --only firestore:rules,firestore:indexes`.
+- The optional Firestore document `epochSettings/family` accepts an integer `profileLimit` from one to four. It defaults to four. Reducing it preserves existing profiles and limits new additions.
+- For local verification, start the emulators with `firebase emulators:start --project demo-lumvee-epochs --only auth,firestore`, then run `VITE_FIREBASE_EMULATORS=true npm run dev`. For the access-rule tests, run `FIRESTORE_EMULATOR_HOST=127.0.0.1:8086 node --test test/family-rules.test.js`.
 
 ## Develop
 
