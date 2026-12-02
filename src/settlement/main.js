@@ -683,6 +683,10 @@ async function completeLesson(event) {
           const field=state.buildings.find(pose=>pose.id===job.field);
           if(field) view.lookAt(field.x,field.z,true);
           notice('New seeds have arrived. Watch the farmers!',4800);
+        } else if(job.type==='transport'){
+          progress=forestProgress(state);
+          view.lookAt(44.5,-1.15,true);
+          notice('Something new is coming to Coppercross. Watch the next shipment!',4800);
         } else notice('A crew is on the way. Watch what takes shape!', 4800);
       } else el('quiz-status').textContent = 'The district is busy. Your resources are ready for a future challenge.';
     } catch {

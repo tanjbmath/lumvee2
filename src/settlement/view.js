@@ -8,7 +8,7 @@ import { fieldSpots } from './layout.js';
 import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
   settlementBounds, tradeYard, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
-import { cartPosition, marketOpen } from './trade.js';
+import { cartPosition, marketOpen, horseMotion, horsePosition } from './trade.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb'],
   { eager: true, query: '?url', import: 'default' });
@@ -80,7 +80,7 @@ export async function createSettlementView(container, state, village) {
   const decor = landscapeDecor();
 
   const names = new Set([
-    ...Object.values(buildings).map(item => item.model),
+    ...Object.values(buildings).map(item => item.model).filter(name=>name!=='lanternPost'),
     ...buildingFinishes.flatMap(({flag,accent})=>[flag,accent]),
     ...decor.map(item => item.name), 'hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
@@ -131,14 +131,15 @@ export async function createSettlementView(container, state, village) {
   const carter = makeActor(scene,{ id:'carter',role:'trade',model:'keeper',tint:'#f9d6a7',facing:0 },assets);
   const cargoModel = { timber:'wood', stone:'flint', produce:'sack' };
 
-  function syncCargo(group, cargo, aboard) {
-    if (group.children.length === cargo.length && group.children.every((mesh,i)=>mesh.userData.cargo === cargo[i])) return;
+  function syncCargo(group, cargo, aboard, horse = false) {
+    if (group.userData.horse===horse && group.children.length === cargo.length && group.children.every((mesh,i)=>mesh.userData.cargo === cargo[i])) return;
+    group.userData.horse=horse;
     group.clear();
     cargo.forEach((item,i) => {
       const column = i % (aboard ? 3 : 6);
       const row = Math.floor(i / (aboard ? 3 : 6));
       const x = aboard ? (column - 1) * .32 : tradeYard.x + (column - 2.5) * .75;
-      const z = aboard ? .3 - row * .43 : tradeYard.z - .52 - (row % 2) * .57;
+      const z = aboard ? (horse?-.05:.3) - row * .43 : tradeYard.z - .52 - (row % 2) * .57;
       const y = aboard ? .43 + row * .065 : elevation(x,z) + Math.floor(row / 2) * .31;
       const mesh = object(cargoModel[item],aboard ? .48 : .68,group,x,z,y,aboard ? .14 : i * .61);
       mesh.userData.cargo = item;
@@ -150,11 +151,13 @@ export async function createSettlementView(container, state, village) {
     const { stock,cart } = state.trade;
     syncCargo(marketGoods,stock,false);
     cartGroup.visible = carter.group.visible = Boolean(cart);
-    if (!cart) return;
+    if(state.trade.horseUnlocked) wantExtra('horse');
+    if(!cart){if(horseActor) horseActor.group.visible=false;return;}
     const pose = cartPosition(cart);
     setPosition(cartGroup,pose);
     for (const wheel of wheels) wheel.rotation.x = pose.distance / (.55 * wagon.scale.x);
-    syncCargo(cartGoods,cart.cargo.slice(-12),true);
+    const horse=renderHorse(cart,pose,dt);
+    syncCargo(cartGoods,cart.cargo.slice(-12),true,horse);
 
     const loading = cart.phase === 'loading';
     const operating = marketOpen(state);
@@ -162,11 +165,13 @@ export async function createSettlementView(container, state, village) {
     const atStock = loading && beat >= .24 && beat < .68;
     const hasGoods = loading && beat >= .68;
     const offset = loading ? Math.max(0,1 - Math.abs(beat - .45) * 2.22) : 0;
-    const x = loading ? pose.x - .98 - offset * .38 : pose.x + Math.sin(pose.angle) * 1.99;
-    const z = loading ? pose.z - .85 - offset * .88 : pose.z + Math.cos(pose.angle) * 1.99;
+    const lead=horse?.65:1.99;
+    const x = loading ? pose.x - .98 - offset * .38 : pose.x + Math.sin(pose.angle) * lead;
+    const z = loading ? pose.z - .85 - offset * .88 : pose.z + Math.cos(pose.angle) * lead;
     const angle = loading ? (hasGoods ? .35 : -2.77) : pose.angle;
     setPosition(carter.group,{x,z,angle});
-    const motion = !operating ? 'idle' : atStock ? 'pick' : 'walk';
+    if(horse&&!loading) carter.group.position.y=cartGroup.position.y+.70;
+    const motion = horse&&!loading ? 'sit' : !operating ? 'idle' : atStock ? 'pick' : 'walk';
     const action = carter.clips[motion];
     if (action !== carter.running) {
       carter.running?.fadeOut(.1);
@@ -214,6 +219,27 @@ export async function createSettlementView(container, state, village) {
   function extraObject(name,size,group,x=0,z=0,y=0) {
     const model=assetObject(extras.get(name),size);
     model.position.set(x,y,z);group.add(model);return model;
+  }
+  let horseActor=null;
+  function renderHorse(cart,pose,dt){
+    if(!cart.horse||!extras.has('horse')){
+      if(horseActor)horseActor.group.visible=false;
+      return false;
+    }
+    if(!horseActor){
+      const asset=extras.get('horse'), group=extraObject('horse',2.55,scene);
+      const mixer=new THREE.AnimationMixer(group);
+      const actions=Object.fromEntries(['Idle','Walk','Gallop'].map(clip=>
+        [clip,mixer.clipAction(asset.animations.find(animation=>animation.name===`AnimalArmature|${clip}`))]));
+      horseActor={group,mixer,actions,active:null};
+    }
+    const {group,mixer,actions}=horseActor;
+    group.visible=true;
+    setPosition(group,horsePosition(pose));
+    const action=actions[horseMotion(cart,marketOpen(state))];
+    if(action!==horseActor.active){horseActor.active?.fadeOut(.15);action.reset().fadeIn(.15).play();horseActor.active=action;}
+    mixer.update(dt);
+    return true;
   }
   let cowActor=null;
   function renderCow(dt) {
@@ -296,7 +322,19 @@ export async function createSettlementView(container, state, village) {
     const crops = style === 'field' ? addField(mesh, pose) : null;
     const orchard = style === 'orchard';
     const pasture=pose.kind==='pasture';
-    const structure = crops || orchard || pasture ? null : object(model, size, mesh);
+    const lamp=pose.kind==='lanternPost';
+    let light=null;
+    if(lamp)wantExtra('lanternPost');
+    const structure = crops || orchard || pasture || lamp ? null : object(model, size, mesh);
+    if(lamp && extras.has('lanternPost')){
+      const post=extraObject('lanternPost',size,mesh);
+      mesh.updateMatrixWorld(true);
+      const shade=post.getObjectByName('post_lantern_lantern');
+      const center=new THREE.Box3().setFromObject(shade??post).getCenter(new THREE.Vector3());
+      light=new THREE.PointLight('#ffc878',0,6,2);
+      light.position.copy(mesh.worldToLocal(center));
+      mesh.add(light);
+    }
     if(pasture){
       object('fence',width,mesh,0,-depth/2,0);
       object('fence',depth,mesh,-width/2,0,0,Math.PI/2);
@@ -367,21 +405,22 @@ export async function createSettlementView(container, state, village) {
       object('sack',.81,mesh,width*.32,depth*.31);
     }
     const finish = buildingFinishes[pose.finish];
-    if (finish && !pasture) {
+    if (finish && !pasture && !lamp) {
       const side = pose.finish % 2 ? -1 : 1;
       object(finish.flag,1.88 + Math.min(.46,size * .065),mesh,width*.38*side,depth*.34,.025,-.22);
       object(finish.accent,finish.accent === 'bench' ? 1.16 : .92,mesh,-width*.35*side,depth*.37,0,.18);
       if (model === 'tent') tintTent(structure,finish.tint);
-    } else if (pose.level > 1 && !pasture) object('flowers', .66, mesh, -1.52,1.75);
+    } else if (pose.level > 1 && !pasture && !lamp) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
     const wheel = structure?.getObjectByName('building_watermill_wheel_blue');
     const fan = style === 'mill' ? structure?.getObjectByProperty('name',`building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
-    return { mesh, structure, crops, level: pose.level, wheel, fan };
+    return { mesh, structure, crops, level: pose.level, wheel, fan, light, waiting:lamp&&!light };
   }
   function syncBuildings() {
     for (const pose of state.buildings) {
       let entry = houses.get(pose.id);
-      if (!entry || entry.level !== pose.level) {
+      if(entry?.waiting)wantExtra('lanternPost');
+      if (!entry || entry.level !== pose.level || (entry.waiting&&extras.has('lanternPost'))) {
         if (entry) removeOwned(entry.mesh);
         entry = buildingMesh(pose);
         houses.set(pose.id,entry);
@@ -406,10 +445,17 @@ export async function createSettlementView(container, state, village) {
     const mesh = new THREE.Group();
     setPosition(mesh, pose);
     scene.add(mesh);
+    if(pose.kind==='lanternPost')wantExtra('lanternPost');
     const stages = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
     mesh.add(...stages);
     for (let i = 0; i < stages.length; i++) {
       const stage = stages[i];
+      if(pose.kind==='lanternPost'){
+        object('wood',.72,stage,-.45,.15);
+        if(i>0)object('projectBase',1.25,stage);
+        if(i===2)object('scaffold',1.55,stage);
+        continue;
+      }
       if (job.upgrade) {
         object('wheelbarrow', 1.28, stage, -1.37, 1.5,0,.6);
         if (i > 0) object(style === 'field' ? 'sack' : 'scaffold', style === 'field' ? .96 : 2.5, stage,1.12,1.4);
@@ -478,6 +524,7 @@ export async function createSettlementView(container, state, village) {
       removeOwned(preview.mesh);
       preview = null;
     }
+    if(preview?.waiting&&extras.has('lanternPost')){removeOwned(preview.mesh);preview=null;}
     if (pose && !preview) preview = { ...buildingMesh(pose), id: pose.id };
     shadowDirty = true;
     previewFoot.visible = Boolean(pose);
@@ -559,6 +606,7 @@ export async function createSettlementView(container, state, village) {
     }
 
     for (const [id, entry] of houses) {
+      if(entry.light)entry.light.intensity=16*(1-daylight)**2;
       entry.crops?.forEach((_, row) => {
         const harvested = state.crops[id]?.[row];
         const recovery = harvested == null ? 1 : clamp(((baseTime - harvested) * village.bonuses.crops - 9) / 11,0,1);

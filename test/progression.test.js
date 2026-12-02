@@ -116,7 +116,7 @@ test('mixed building and recruitment rewards preserve the route to epoch readine
     const job = commission(state,district,`mixed-${i}`,i % 2 ? .05 : .999);
     assert.ok(job);
     if (job.type === 'recruitment') hires++;
-    else if (job.type !== 'crop') finish(state,job);
+    else if (job.pose) finish(state,job);
     assert.equal(forestProgress(state).projects,before.projects+1);
   }
   assert.ok(hires > 0);

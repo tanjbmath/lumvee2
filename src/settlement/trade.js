@@ -8,7 +8,8 @@ const goods = {
   produce: { sector: 'agriculture', gold: 48 },
 };
 
-export const newTrade = () => ({ stock: [], cart: null, staffed: true });
+export const newTrade = () => ({ stock: [], cart: null, staffed: true, horseUnlocked: false });
+export const travelTime = cart => cart.horse ? rules.horseTravelTime : rules.travelTime;
 export const marketOpen = state => state.trade.staffed && state.districts.commerce.activity >= rules.minActivity;
 export const marketCapacity = state => Math.min(rules.stockLimit,rules.baseCapacity + state.districts.commerce.level - 1);
 export const marketFull = state => state.trade.stock.length >= marketCapacity(state);
@@ -18,8 +19,11 @@ const isCargo = (cargo, limit) => Array.isArray(cargo) && cargo.length <= limit
   && cargo.every(item=>typeof item === 'string' && Object.hasOwn(goods,item));
 export function validTrade(trade) {
   if (!trade || !isCargo(trade.stock,rules.stockLimit) || (trade.staffed != null && typeof trade.staffed !== 'boolean')) return false;
+  if (trade.horseUnlocked != null && typeof trade.horseUnlocked !== 'boolean') return false;
   const { cart } = trade;
   return cart === null || (cart && ['inbound','loading','outbound'].includes(cart.phase)
+    && (cart.horse == null || typeof cart.horse === 'boolean')
+    && (!cart.horse || trade.horseUnlocked === true)
     && Number.isFinite(cart.elapsed) && cart.elapsed >= 0
     && Number.isSafeInteger(cart.capacity) && cart.capacity >= rules.baseCapacity && cart.capacity <= rules.stockLimit
     && Number.isSafeInteger(cart.order) && cart.order >= 0 && cart.order <= cart.capacity
@@ -48,12 +52,12 @@ export function advanceTrade(state,dt) {
   if (!cart) {
     if (marketFull(state)) {
       const capacity = marketCapacity(state);
-      trade.cart = { phase:'inbound',elapsed:0,capacity,order:0,cargo:[] };
+      trade.cart = { phase:'inbound',elapsed:0,capacity,order:0,cargo:[], ...(trade.horseUnlocked ? {horse:true} : {}) };
     }
     return;
   }
   cart.elapsed += dt;
-  if (cart.phase === 'inbound' && cart.elapsed >= rules.travelTime) {
+  if (cart.phase === 'inbound' && cart.elapsed >= travelTime(cart)) {
     cart.phase = 'loading';
     cart.order = Math.min(stock.length,cart.capacity);
     cart.elapsed = 0;
@@ -64,7 +68,7 @@ export function advanceTrade(state,dt) {
       cart.phase = 'outbound';
       cart.elapsed = 0;
     }
-  } else if (cart.phase === 'outbound' && cart.elapsed >= rules.travelTime) {
+  } else if (cart.phase === 'outbound' && cart.elapsed >= travelTime(cart)) {
     state.gold = Math.min(tuning.goldLimit,state.gold + shipmentValue(state,cart.cargo));
     trade.cart = null;
   }
@@ -72,9 +76,10 @@ export function advanceTrade(state,dt) {
 
 export function cartPosition(cart) {
   const dock = 46.4, exit = tradeRoad.at(-1)[0];
-  const progress = clamp(cart.elapsed / rules.travelTime,0,1);
-  const turning = .85;
-  const outward = clamp((cart.elapsed - turning) / (rules.travelTime - turning),0,1);
+  const duration = travelTime(cart);
+  const progress = clamp(cart.elapsed / duration,0,1);
+  const turning = cart.horse ? 1.65 : .85;
+  const outward = clamp((cart.elapsed - turning) / (duration - turning),0,1);
   const x = cart.phase === 'inbound' ? exit + (dock - exit) * progress
     : cart.phase === 'outbound' ? dock + (exit - dock) * outward : dock;
   const i = tradeRoad.findIndex(([end])=>end >= x);
@@ -84,4 +89,14 @@ export function cartPosition(cart) {
   const heading = cart.phase === 'outbound' ? clamp(1 - cart.elapsed / turning,0,1) : 1;
   const distance = cart.phase === 'outbound' ? exit - dock + x - dock : exit - x;
   return { x,z,angle:turn + Math.PI * heading,distance };
+}
+
+// Horse and driver ride with the same saved shipment, not independently moving cargo.
+export function horsePosition(pose) {
+  const offset=2.85;
+  return {x:pose.x+Math.sin(pose.angle)*offset,z:pose.z+Math.cos(pose.angle)*offset,angle:pose.angle};
+}
+export function horseMotion(cart,operating) {
+  if(!operating || cart.phase==='loading') return 'Idle';
+  return cart.phase==='outbound' && cart.elapsed<1.65 ? 'Walk' : 'Gallop';
 }
