@@ -18,9 +18,10 @@ const world = el('settlement-world');
 const root = el('settlement');
 const dialog = el('game-dialog');
 const districtInfo = el('district-info');
+const citizenInfo = el('citizen-info');
 const layoutPanel = el('layout-panel');
 const markerLayer = el('district-labels');
-let selected = null, design = false, draft = null, draftIssue = '';
+let selected = null, citizen = null, design = false, draft = null, draftIssue = '';
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
 let pendingSave = null;
 
@@ -103,21 +104,23 @@ function save() {
   return pendingSave;
 }
 
+function wakeDistrict(id) {
+  sawTap = true;
+  if (!energize(state,id)) return;
+  village.wakeDistrict(id);
+  const pin = sectorButtons[id];
+  pin.classList.remove('pin-flash');
+  requestAnimationFrame(() => pin.classList.add('pin-flash'));
+  chime([392,523]);
+  void save();
+}
+
 function chooseDistrict(id) {
   if (design && draft) return;
+  clearCitizen(false);
   selected = id;
   view.setSelection(selected,design);
-  if (!design) {
-    sawTap = true;
-    if (energize(state,id)) {
-      village.wakeDistrict(id);
-      const pin = sectorButtons[id];
-      pin.classList.remove('pin-flash');
-      requestAnimationFrame(() => pin.classList.add('pin-flash'));
-      chime([392,523]);
-      void save();
-    }
-  }
+  if (!design) wakeDistrict(id);
   updateSelection();
 }
 
@@ -125,6 +128,47 @@ function clearDistrict() {
   selected = null;
   view.setSelection(null,design);
   updateSelection();
+}
+
+function clearCitizen(restore = true) {
+  if (!citizen) return;
+  citizen = null;
+  citizenInfo.hidden = true;
+  view.stopFollowing(restore);
+}
+
+function chooseCitizen(person) {
+  if (selected) clearDistrict();
+  citizen = person;
+  sawTap = true;
+  el('citizen-name').textContent = person.name;
+  updateCitizen();
+  citizenInfo.hidden = false;
+  view.followCitizen(person);
+}
+
+function updateCitizen() {
+  if (!citizen) return;
+  const { occupation,district,activity } = village.details(citizen);
+  const subtitle = `${occupation} · ${district.name}`;
+  if (el('citizen-role').textContent !== subtitle) {
+    el('citizen-role').textContent = subtitle;
+    el('citizen-icon').innerHTML = symbol(district.icon);
+    citizenInfo.style.setProperty('--district',district.color);
+  }
+  const task = el('citizen-activity');
+  if (task.textContent !== activity) task.textContent = activity;
+}
+
+function jumpToDistrict(id) {
+  clearCitizen(false);
+  if (design) chooseDistrict(id);
+  else {
+    if (selected) clearDistrict();
+    wakeDistrict(id);
+  }
+  const [x,z] = sectors[id].badge;
+  view.lookAt(x,z + 2.2,true);
 }
 
 function updateSelection() {
@@ -149,6 +193,7 @@ function updateSelection() {
 }
 
 function setDesign(enabled) {
+  if (enabled) clearCitizen();
   design = enabled;
   if (!design) cancelDraft(false);
   districtInfo.hidden = true;
@@ -257,9 +302,7 @@ function openDistricts() {
   for (const item of dialog.querySelectorAll('[data-district]')) item.addEventListener('click', () => {
     const id = item.dataset.district;
     dialog.close();
-    chooseDistrict(id);
-    const [x,z] = sectors[id].badge;
-    view.lookAt(x,z + 2.2,true);
+    jumpToDistrict(id);
   });
 }
 
@@ -269,7 +312,8 @@ function openGuide() {
   setDialog(`
     <h2 id="dialog-title">Rowan’s village guide</h2>
     <div class="guide-steps">
-      <div>${symbol('bolt')} <span>Tap a district when it slows down. Citizens work on their own and bring back goods.</span></div>
+      <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
+      <div>${symbol('eye')} <span>Tap a citizen to see what they’re doing and follow them up close.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode to pause the village and rearrange buildings.</span></div>
       <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
@@ -292,9 +336,7 @@ function openAdvisor() {
   bind('rowan-action',() => {
     if (topic === 'welcome') { openGuide(); return; }
     dialog.close();
-    chooseDistrict(topic);
-    const [x,z] = sectors[topic].badge;
-    view.lookAt(x,z + 2,true);
+    jumpToDistrict(topic);
   });
 }
 
@@ -357,6 +399,7 @@ async function completeLesson(event) {
 }
 
 function updateStats() {
+  updateCitizen();
   el('gold').textContent = count(state.gold);
   el('day').textContent = `Day ${Math.floor(state.time / tuning.dayLength) + 1}`;
   const night = state.time % tuning.dayLength > tuning.dayLength * .59;
@@ -425,11 +468,23 @@ async function start() {
       return true;
     },
     placeDraft: (x,y) => moveDraftTo(x,y,dragOffset),
-    tap(x,y) {
+    pan(dx,dy,single) {
+      if (citizen && !single) return;
+      clearCitizen(false);
+      view.pan(dx,dy);
+    },
+    tap(x,y,type) {
       if (design && draft) return moveDraftTo(x,y);
+      const person = !design && view.citizenAt(x,y,type !== 'mouse');
+      if (person) {
+        chooseCitizen(person);
+        return;
+      }
       const point = view.groundPoint(x,y);
       const district = sectorAt(point.x,point.z);
-      if (district) chooseDistrict(district);
+      if (!district) return;
+      if (design) chooseDistrict(district);
+      else wakeDistrict(district);
     },
   });
 
@@ -441,7 +496,11 @@ async function start() {
   bind('close-dialog',() => dialog.close());
   bind('zoom-in',() => view.zoom(.81));
   bind('zoom-out',() => view.zoom(1.24));
-  bind('center-camera',() => view.resetCamera());
+  bind('close-citizen',() => clearCitizen());
+  bind('center-camera',() => {
+    clearCitizen(false);
+    view.resetCamera();
+  });
   bind('hide-hud',() => {
     root.classList.add('hud-hidden');
     el('show-hud').hidden = false;
@@ -474,6 +533,7 @@ async function start() {
     if (dialog.open || event.key !== 'Escape') return;
     if (draft) cancelDraft();
     else if (design) setDesign(false);
+    else if (citizen) clearCitizen();
     else clearDistrict();
   });
 

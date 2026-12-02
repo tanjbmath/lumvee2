@@ -120,6 +120,28 @@ test('valid rotated placements keep a full footprint and usable routes', () => {
   assert.ok(route.every(point => map.clear(point)));
 });
 
+test('citizen activity reflects their task and follows an indoor visit at the entrance', () => {
+  const state = ample(), village = createCitizens(state);
+  const moss = village.people.find(person => person.id === 'moss');
+  moss.phase = 'work';
+  assert.equal(village.details(moss).activity,'Chopping timber');
+  moss.phase = 'carry';
+  assert.equal(village.details(moss).activity,'Delivering timber');
+  assert.equal(village.followPoint(moss),moss);
+  moss.phase = 'inside';
+  moss.placeId = 'shop';
+  assert.match(village.details(moss).activity,/Working inside Woodcutters/);
+  assert.deepEqual(village.followPoint(moss),entrance(state.buildings.find(building => building.id === 'shop')));
+
+  const job = settleLesson(state,request('education'),result,() => 0);
+  const ash = village.people.find(person => person.id === 'ash');
+  ash.projectId = job.id;
+  ash.phase = 'build';
+  assert.equal(village.details(ash).occupation,'Builder');
+  assert.equal(village.details(ash).district.name,'Owlcrest');
+  assert.equal(village.details(ash).activity,'Working on a surprise project');
+});
+
 test('MiniSTEP keeps the approved origin and rotates compatible activities', () => {
   const frame = {}, topic = 'word-detective';
   const event = { isTrusted: true, origin: 'https://ministep.web.app', source: frame,

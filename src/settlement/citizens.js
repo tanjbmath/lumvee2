@@ -34,6 +34,24 @@ const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
 const interiorPhases = new Set(['enter','inside','exit','standby','dispatch','returnInside']);
+const occupations = {
+  chop: 'Woodcutter', mine: 'Miner', farm: 'Farmer', home: 'Resident', play: 'Villager',
+  study: 'Student', trade: 'Trader', tend: 'Gardener', builder: 'Builder',
+};
+const goods = { chop: 'timber', mine: 'stone', farm: 'crops', trade: 'trading crates', builder: 'building supplies' };
+const outwardTasks = {
+  chop: 'Heading to the timber grove', mine: 'Heading to the stone deposit', farm: 'Walking to the crop rows',
+  trade: 'Going to collect trading crates', tend: 'Walking to the saplings', play: 'Heading to meet friends',
+};
+const actions = {
+  idle: 'Getting ready for the next task', farmApproach: 'Walking to a crop row',
+  till: 'Preparing the soil', plant: 'Planting seeds', water: 'Watering the crop row',
+  grow: 'Checking the growing crops', harvest: 'Harvesting crops', leaveField: 'Carrying crops out of the field',
+  tend: 'Watering the saplings', social: 'Spending time with friends', rest: 'Finding a spot to rest',
+  sitDown: 'Sitting down to rest', lieDown: 'Lying down to sleep', wake: 'Getting up',
+  prepare: 'Heading to collect building supplies', dispatch: 'Leaving for a building job',
+  return: 'Returning to the crew’s base', standby: 'Waiting for a building job',
+};
 
 function validRecord(record) {
   return record && phases.has(record.phase) && [record.x, record.z, record.facing, record.elapsed, record.duration].every(Number.isFinite)
@@ -374,10 +392,42 @@ export function createCitizens(state) {
     }
     return { motion, tool, hidden: mode === 'inside' || mode === 'standby', sleeping: mode === 'sleep' && dueForRest(person), carry };
   }
+  function details(person) {
+    const { phase: mode, role } = person;
+    const place = byId(person.placeId);
+    const placeName = buildings[place?.kind]?.name;
+    const job = person.projectId && state.jobs.find(entry => entry.id === person.projectId);
+    const district = sectors[job?.pose.sector ?? person.sector];
+    let activity = actions[mode];
+    switch (mode) {
+      case 'travel': activity = outwardTasks[role]; break;
+      case 'work': activity = role === 'chop' ? 'Chopping timber' : 'Mining stone'; break;
+      case 'pick': activity = `Picking up ${goods[role]}`; break;
+      case 'carry': activity = `Delivering ${goods[role]}`; break;
+      case 'drop': activity = `Unloading ${goods[role]}`; break;
+      case 'build': activity = 'Working on a surprise project'; break;
+      case 'door': activity = `Heading to ${placeName ?? 'the building'}`; break;
+      case 'enter':
+      case 'returnInside': activity = `Entering ${placeName ?? 'the building'}`; break;
+      case 'inside': {
+        const action = { home: 'Spending time at home', study: 'Studying', play: 'Spending time with friends' }[role] ?? 'Working';
+        activity = placeName ? `${action} inside ${placeName}` : `${action} indoors`;
+        break;
+      }
+      case 'exit': activity = `Leaving ${placeName ?? 'the building'}`; break;
+      case 'tendReturn': activity = `Returning to ${placeName ?? 'the nursery'}`; break;
+      case 'sleep': activity = person.resume === 'rise' ? 'Sleeping' : 'Resting'; break;
+    }
+    return { occupation: occupations[role], district, activity: activity ?? actions.idle };
+  }
+  function followPoint(person) {
+    const place = (person.phase === 'inside' || person.phase === 'standby') && byId(person.placeId);
+    return place ? entrance(place) : person;
+  }
   const wakeDistrict = sector => {
     for (const person of people) {
       if (person.sector === sector && person.phase === 'sleep') phase(person, 'wake', 0.95);
     }
   };
-  return { people, step, snapshot, rebuild, visual, wakeDistrict };
+  return { people, step, snapshot, rebuild, visual, details, followPoint, wakeDistrict };
 }

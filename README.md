@@ -4,7 +4,7 @@ Alderbrook is a 3D educational civilisation simulator set in the Forest Epoch. W
 
 ## Play
 
-Open [Lumvee: Epochs on GitHub Pages](https://tanjbmath.github.io/lumvee2/). Drag the scenery to pan. Scroll or pinch to zoom, and shift-drag, right-drag or twist with two fingers to orbit. Open Districts to see the whole village roster and jump to a district. Tap a district marker to see its name, resources and next challenge. On touchscreens, a small gold dot marks a ready challenge.
+Open [Lumvee: Epochs on GitHub Pages](https://tanjbmath.github.io/lumvee2/). Drag the scenery to pan. Scroll or pinch to zoom, and shift-drag, right-drag or twist with two fingers to orbit. Open Districts to jump to any area. Tap its icon to see its name, resources and next challenge. On touchscreens, a small gold dot marks a ready challenge. Tap a citizen to read their current task and follow them up close. Close their card to return to the previous view, or drag the scenery to take over from the follow camera.
 
 A MiniSTEP challenge starts construction after a completed round with at least one correct answer. Choose a subject and the game picks the activity. Choose language and difficulty inside MiniSTEP when offered. A completed challenge settles the cost and construction job together in the local save. Higher scores and difficulty affect costs, construction time and the mix of possible outcomes. Builders reveal the result in the village.
 
