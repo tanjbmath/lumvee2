@@ -1,4 +1,4 @@
-import { bridgeLane, buildings, buildAreas, distance, landPlots, riverAt, riverHalfWidth, settlementBounds, tradeRoad, workSites } from './definitions.js';
+import { bridgeLane, buildings, buildAreas, distance, goldStore, landPlots, riverAt, riverHalfWidth, settlementBounds, tradeRoad, workSites } from './definitions.js';
 
 const clearance = 0.46;
 const roads = [
@@ -183,6 +183,7 @@ export function makeNavigation(placements, ownedPlots = []) {
 }
 
 export function placementProblem(pose, placements, ownedPlots = []) {
+  if (Object.hasOwn(goldStore,pose.kind) && !ownedPlots.includes(pose.sector)) return 'Choose an extra plot you own.';
   const sector = buildAreas[pose.sector], spec = buildings[pose.kind];
   if (!sector || !spec || ![pose.x, pose.z, pose.angle].every(Number.isFinite)) return 'Choose a spot in this district.';
   const [left, right, top, bottom] = sector.buildBounds ?? sector.bounds;

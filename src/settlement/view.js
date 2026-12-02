@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
-import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, landPlots, orchardTrees,
+import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
   settlementBounds, tradeYard, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
 import { cartPosition, marketOpen } from './trade.js';
@@ -299,7 +299,7 @@ export async function createSettlementView(container, state, village) {
       object('bench',1.48,mesh,-1.52,1.3);
       object('flowers',1.02,mesh,1.65,1.39);
     }
-    if (Object.hasOwn(landPlots,pose.sector)) {
+    if (isPlotShelter(pose)) {
       tintTent(structure,pose.kind === 'beachPavilion' ? '#72efff' : '#d7e6a9');
       addBunting(mesh);
       object('bench',1.45,mesh,-1.62,1.55);
