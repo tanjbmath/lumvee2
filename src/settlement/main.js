@@ -11,6 +11,7 @@ import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
+import { animalRewards } from './roaming-animals.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
@@ -733,6 +734,12 @@ async function completeLesson(event) {
           const newcomer = village.people.find(person => person.id === `recruit-${job.sector}`);
           if (newcomer) view.lookAt(newcomer.x,newcomer.z,true);
           notice('Someone new has arrived. Watch the village!',4800);
+        } else if (job.type === 'animals') {
+          progress = forestProgress(state);
+          const animal = animalRewards.find(reward => reward.id === job.discovery);
+          const [x,z] = animal.homes[0];
+          view.lookAt(x,z,true);
+          notice(animal.label,4800);
         } else if (job.type === 'crop') {
           progress=forestProgress(state);
           const field=state.buildings.find(pose=>pose.id===job.field);
