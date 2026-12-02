@@ -38,7 +38,9 @@ test('carpentry is an additive, one-time equipment discovery and preserves earli
   village.snapshot();
   const restored=decodeSettlement(JSON.stringify(state));
   assert.equal(restored.discoveries.filter(x=>x===sawReward).length,1);
-  assert.equal(createCitizens(restored,()=>1).people.find(p=>p.id==='wren').phase,wren.phase);
+  const reloaded=createCitizens(restored,()=>1).people.find(p=>p.id==='wren');
+  assert.equal(reloaded.phase,wren.phase);
+  assert.equal(reloaded.joinerCycles,wren.joinerCycles);
 });
 test('saw stroke is reciprocal and cut progress is bounded',()=>{
   assert.ok(sawStroke(.18)>.18);

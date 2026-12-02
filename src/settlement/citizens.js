@@ -89,6 +89,7 @@ const actions = {
 function validRecord(record) {
   return record && phases.has(record.phase) && [record.x, record.z, record.facing, record.elapsed, record.duration].every(Number.isFinite)
     && record.elapsed >= 0 && record.duration >= 0 && Number.isSafeInteger(record.round) && record.round >= 0
+    && (record.joinerCycles == null || (Number.isSafeInteger(record.joinerCycles) && record.joinerCycles >= 0))
     && (record.row == null || (Number.isInteger(record.row) && record.row >= 0 && record.row < 6))
     && (record.placeId == null || typeof record.placeId === 'string')
     && (record.resume == null || ['wake','rise'].includes(record.resume))
@@ -153,8 +154,8 @@ export function createCitizens(state, random = Math.random) {
   };
 
   function snapshot() {
-    state.citizens = people.map(({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot }) =>
-      ({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot }));
+    state.citizens = people.map(({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles }) =>
+      ({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles }));
   }
   function face(person, target) {
     person.facing = Math.atan2(target.x - person.x, target.z - person.z);
@@ -365,7 +366,13 @@ export function createCitizens(state, random = Math.random) {
           const front = entrance(namedPlace,.78,joiner ? 1.34 : 0);
           if (move(person,front,dt)) {
             face(person,joiner ? entrance(namedPlace,-.08,1.34) : entrance(namedPlace,2.9));
-            const sawing=joiner && state.discoveries.includes(sawReward) && person.round%3!==0;
+            // Count actual workshop visits, not rest/healthcare rounds.
+            let sawing=false;
+            if(joiner && state.discoveries.includes(sawReward)){
+              const visit=person.joinerCycles??0;
+              sawing=visit%2===0;
+              person.joinerCycles=(visit+1)%2;
+            }
             phase(person,role === 'story' ? 'social' : sawing?'saw':'craft',role === 'story' ? 7.1 : sawing?5.76:5.4);
           }
           break;

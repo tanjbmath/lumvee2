@@ -248,7 +248,7 @@ export async function createSettlementView(container, state, village) {
         asset.size.y*.57,0);
       saw.add(handle);
       const support=new THREE.Object3D();
-      support.position.set(.32,.12,.06);group.add(support);
+      support.position.set(-.32,.12,.06);group.add(support);
       saw.rotation.y=-Math.PI/2;
       entry.carpentry={group,rough,cut,saw,handle,support,stack};
     }
