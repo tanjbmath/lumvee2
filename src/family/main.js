@@ -1,4 +1,5 @@
 import './style.css';
+import '../toy-ui.css';
 import { fillSymbols, symbol } from '../settlement/icons.js';
 import { createProfile, editProfile, observeParent, readFamily, readProfileLimit, signInParent, signOutParent, slots } from './profiles.js';
 

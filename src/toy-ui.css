@@ -1,0 +1,175 @@
+/* Shared Lumvee interface materials. Keep geometry/layout in page styles.
+   CSS-only surface treatment: no new assets, listeners, or game state. */
+:root {
+  --toy-green-top: #587745;
+  --toy-green-bottom: #365139;
+  --toy-green-edge: #273b29;
+  --toy-gold-top: #ffe9af;
+  --toy-gold-bottom: #e8b865;
+  --toy-gold-edge: #936032;
+  --toy-cream-top: #fffdf0;
+  --toy-cream-bottom: #eedbb4;
+  --toy-cream-edge: #ae8d5b;
+  --toy-red-top: #b96650;
+  --toy-red-bottom: #914337;
+  --toy-red-edge: #68352e;
+  --toy-light: #fff5da;
+  --toy-dark: #342e22;
+  --toy-rim: inset 0 2px 0 #ffffff40, inset 0 -2px 0 #192b1929;
+  --toy-panel-shadow: 0 4px 0 #253325, 0 9px 24px #14251965, inset 0 2px #fff4bd38;
+}
+#settlement :is(.hud-button,.treasury,.primary-btn,.text-btn,.panel-dismiss,.dialog-close,.village-time,.advisor,.district-entry,.store-card),
+.lodge :is(.action,.edit-profile,.guest-link),
+#game :is(.icon-button,.action,.salve,.class-option,.practice-options button,.cancel-request,.plot-cell,.build-options button,.placement-actions button) {
+  --face-top: var(--toy-green-top);
+  --face-bottom: var(--toy-green-bottom);
+  --face-edge: var(--toy-green-edge);
+  --face-text: var(--toy-light);
+  background: linear-gradient(165deg,var(--face-top),var(--face-bottom));
+  color: var(--face-text);
+  border: 1px solid var(--face-edge);
+  box-shadow: var(--toy-rim), 0 3px 0 var(--face-edge), 0 5px 9px #17271938;
+  text-shadow: 0 1px #17271938;
+  touch-action: manipulation;
+  transition: filter .12s ease, box-shadow .12s ease;
+}
+#settlement :is(.primary-btn,.treasury),
+#game :is(.action.primary),
+.lodge .guest-link {
+  --face-top: var(--toy-gold-top);
+  --face-bottom: var(--toy-gold-bottom);
+  --face-edge: var(--toy-gold-edge);
+  --face-text: var(--toy-dark);
+  text-shadow: none;
+}
+#settlement :is(.hud-button[aria-pressed="true"],.panel-dismiss,.dialog-close),
+#game :is(.class-option,.practice-options button,.plot-cell,.build-options button,.cancel-request),
+.lodge :is(.action.secondary,.add-profile,.edit-profile) {
+  --face-top: var(--toy-cream-top);
+  --face-bottom: var(--toy-cream-bottom);
+  --face-edge: var(--toy-cream-edge);
+  --face-text: var(--toy-dark);
+  text-shadow: none;
+}
+#settlement :is(.panel-dismiss,.dialog-close),
+#game .placement-actions button:not(#placement-confirm),
+.lodge .action.destructive {
+  --face-top: var(--toy-red-top);
+  --face-bottom: var(--toy-red-bottom);
+  --face-edge: var(--toy-red-edge);
+  --face-text: var(--toy-light);
+}
+#game :is(.plot-cell.selected,#placement-confirm) {
+  --face-top: #a8ca83;
+  --face-bottom: #79a35e;
+  --face-edge: #456a3b;
+  --face-text: #233724;
+}
+.lodge .google {
+  /* Preserve the official multicolour Google mark and neutral button face. */
+  --face-top: #ffffff;
+  --face-bottom: #f7f5ec;
+  --face-edge: #a9a58f;
+  --face-text: #28352b;
+  text-shadow: none;
+}
+#settlement :is(.hud-button,.treasury,.primary-btn,.text-btn,.panel-dismiss,.dialog-close,.village-time,.advisor,.district-entry,.store-card),
+.lodge :is(.action,.edit-profile,.guest-link),
+#game :is(.icon-button,.action,.salve,.class-option,.practice-options button,.cancel-request,.plot-cell,.build-options button,.placement-actions button) {
+  border-radius: 12px;
+}
+@media (hover: hover) {
+  #settlement :is(.hud-button,.treasury,.primary-btn,.text-btn,.panel-dismiss,.dialog-close,.village-time,.advisor,.district-entry,.store-card):not(:disabled):hover,
+  .lodge :is(.action,.edit-profile,.guest-link):not(:disabled):hover,
+  #game :is(.icon-button,.action,.salve,.class-option,.practice-options button,.cancel-request,.plot-cell,.build-options button,.placement-actions button):not(:disabled):hover {
+    filter: brightness(1.09);
+  }
+}
+#settlement :is(.hud-button,.treasury,.primary-btn,.text-btn,.panel-dismiss,.dialog-close,.village-time,.advisor,.district-entry,.store-card):not(:disabled):active,
+.lodge :is(.action,.edit-profile,.guest-link):not(:disabled):active,
+#game :is(.icon-button,.action,.salve,.class-option,.practice-options button,.cancel-request,.plot-cell,.build-options button,.placement-actions button):not(:disabled):active {
+  box-shadow: inset 0 3px 4px #17271955, inset 0 -1px #ffffff35, 0 1px 0 var(--face-edge);
+  filter: brightness(.96);
+}
+#settlement :is(.hud-button,.treasury,.primary-btn,.text-btn,.panel-dismiss,.dialog-close,.village-time,.advisor,.district-entry,.store-card):disabled,
+.lodge :is(.action,.edit-profile):disabled,
+#game :is(.icon-button,.action,.salve,.class-option,.practice-options button,.cancel-request,.plot-cell,.build-options button,.placement-actions button):disabled {
+  filter: saturate(.45);
+  opacity: .64;
+  box-shadow: inset 0 1px #fff2d635, 0 1px 0 var(--face-edge);
+}
+/* Stay compact in-world; the marker's existing 44px hit area is unchanged. */
+#settlement .district-pin .pin-icon {
+  border-radius: 9px;
+  border: 1px solid #fff4d6aa;
+  box-shadow: inset 0 2px #ffffff7a, inset 0 -3px #29392238, 0 3px 0 #263829a0, 0 4px 6px #17271955;
+}
+#settlement .district-pin[aria-pressed="true"] .pin-icon {
+  outline: 2px solid #fff0af;
+  outline-offset: 2px;
+}
+#settlement .district-pin:active .pin-icon { box-shadow: inset 0 2px 4px #26382975, 0 1px 0 #263829a0; }
+#settlement .district-challenge {
+  box-shadow: inset 0 2px #fff6d7, 0 2px 0 #a16a37, 0 4px 6px #17271955;
+}
+#settlement :is(.wordmark,.district-info,.citizen-info,.layout-panel,#game-dialog) {
+  background: linear-gradient(150deg,#45613c,#293e30 80%);
+  border-color: #a7af76;
+  box-shadow: var(--toy-panel-shadow);
+}
+#settlement .epoch-mark {
+  background: linear-gradient(145deg,#a6bf73,#587b44);
+  color: #203523;
+  border-color: #435d37;
+  box-shadow: var(--toy-rim),0 3px #33492e;
+}
+#settlement .store-card img { border: 1px solid #a5ae7666; box-shadow: inset 0 2px 5px #18291945; }
+#settlement :is(.hud-button,.treasury,.primary-btn,.text-btn,.panel-dismiss,.dialog-close) svg,
+.lodge :is(.action:not(.google),.edit-profile,.guest-link) svg {
+  stroke-width: 2.2;
+}
+#settlement :is(.hud-button,.treasury,.village-time,.advisor) { touch-action: manipulation; }
+#settlement :is(.panel-dismiss,.dialog-close) { width: 44px; height: 44px; }
+#settlement #game-dialog h2 { margin-right: 48px; }
+#settlement #game-dialog.quiz-frame h2 { margin-right: 48px; }
+#settlement :is(.store-plot-choice,.guide-footer) select {
+  border: 1px solid #a6ad7c;
+  border-radius: 9px;
+  background: #263b2b;
+  min-height: 40px;
+}
+.lodge {
+  border-color: #a6ac78;
+  box-shadow: 0 6px #635939, 0 20px 65px #14251ba0;
+}
+.lodge .lodge-content {
+  background: radial-gradient(ellipse at 80% 12%,#fffbed,transparent 68%), #f5e7c9;
+}
+.lodge :is(.lodge-mark,.profile-emblem,.brand-mark) {
+  border: 1px solid #a5ad78;
+  box-shadow: var(--toy-rim), 0 3px 0 #9a9a65;
+}
+.lodge .lodge-mark { background: linear-gradient(145deg,#dce9ad,#9ebc78); color: #314b2c; }
+.lodge .profile-card {
+  background: linear-gradient(145deg,#fffbed,#f4e5c6);
+  border-color: #c5b18a;
+  box-shadow: 0 3px #c2a875, 0 4px 8px #5d49351c;
+}
+.lodge .profile-list { gap: 11px; }
+.lodge .profile-village:hover { background: #e7efd1; }
+.lodge .guest-link { min-height: 44px; padding: 9px 16px; text-decoration: none; }
+.lodge .guest-link:hover { text-decoration: none; }
+.lodge .action { font: 600 1.05rem var(--display); }
+.lodge .google { font: 800 .95rem Nunito,system-ui,sans-serif; }
+.lodge .plain { min-height: 44px; }
+.lodge dialog {
+  background: linear-gradient(145deg,#fff5dc,#efdeb9);
+  border-color: #b29a6b;
+  box-shadow: 0 5px #9a7c4c, 0 18px 52px #13241898, inset 0 2px #fff9e7;
+}
+.lodge dialog input { box-shadow: inset 0 2px 4px #80683c24; border-color: #b29a6b; }
+.lodge .editor-actions { gap: 12px; }
+#game :is(dialog,.quest) { box-shadow: 0 5px #93663d, 0 14px 36px #17271988, inset 0 2px #fff8de; }
+@media (prefers-reduced-motion: reduce) {
+  #settlement :is(button,.hud-button), .lodge :is(button,a), #game button { transition: none; }
+}
