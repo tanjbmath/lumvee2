@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
-import { animations, fieldRows } from './citizens.js';
+import { animations } from './citizens.js';
+import { fieldSpots } from './layout.js';
 import { buildings, clamp, sectors, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
 
@@ -133,7 +134,7 @@ export async function createSettlementView(container, state, village) {
     patch.receiveShadow = true;
     patch.userData.ownsGeometry = true;
     group.add(patch);
-    return fieldRows(pose).map(pos => {
+    return fieldSpots(pose).map(({ plant: pos }) => {
       const { size } = buildings[pose.kind];
       const dx = pos.x - pose.x, dz = pos.z - pose.z;
       const x = dx * Math.cos(pose.angle) - dz * Math.sin(pose.angle);
@@ -230,7 +231,7 @@ export async function createSettlementView(container, state, village) {
       } else {
         object(['projectBase','projectFrame','projectWall'][i], Math.min(size,4.4),stage);
       }
-      object('crate',.82,stage,.97,1.68);
+      object('crate',.82,stage,.36,buildings[pose.kind].depth / 2 + .13);
     }
     return { mesh, stages };
   }

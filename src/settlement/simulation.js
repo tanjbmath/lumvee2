@@ -35,6 +35,10 @@ export function decodeSettlement(raw) {
     || !Array.isArray(state.jobs) || !state.jobs.every(job => validPose(job.pose)
       && typeof job.id === 'string' && nonnegative(job.elapsed) && nonnegative(job.duration) && job.duration > 0
       && typeof job.upgrade === 'boolean' && (!job.upgrade || state.buildings.some(building => building.id === job.pose.id)))
+    || (state.crops != null && (typeof state.crops !== 'object' || Array.isArray(state.crops)
+      || !Object.values(state.crops).every(rows => Array.isArray(rows) && rows.length === 6
+        && rows.every(height => height === null || nonnegative(height)))))
+    || (state.felledAt != null && !nonnegative(state.felledAt))
     || !Array.isArray(state.discoveries) || !Array.isArray(state.lessons)
     || !state.lessons.every(lesson => typeof lesson?.id === 'string' && typeof lesson?.activity === 'string')
   ) throw new Error('Invalid Forest Epoch save');
@@ -147,7 +151,7 @@ function developmentOptions(state, sector) {
 
 export function settleLesson(state, request, result, random = Math.random) {
   const { id, sector, activity } = request;
-  if (!result || !Number.isFinite(result.score) || result.score < 10 || result.score > 100
+  if (!Object.hasOwn(sectors,sector) || !result || !Number.isFinite(result.score) || result.score < 10 || result.score > 100
     || !Object.hasOwn(tuning.scores, result.difficulty) || !canUpgrade(state, sector)
     || state.lessons.some(lesson => lesson.id === id)) return null;
 

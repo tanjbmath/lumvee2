@@ -91,7 +91,7 @@ test('citizens work, transport and enter buildings, and alternate projects get t
   for (const [id, expected] of [
     ['moss',['work','pick','carry','drop','inside','exit']],
     ['fenn',['work','pick','carry','drop']],
-    ['poppy',['till','plant','water','grow','harvest','carry']],
+    ['poppy',['farmApproach','till','plant','water','grow','harvest','leaveField','carry']],
     ['briar',['door','enter','inside','exit']],
     ['pip',['social','rest']],
     ['birch',['dispatch','carry','build','returnInside','standby']],

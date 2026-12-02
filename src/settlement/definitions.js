@@ -53,7 +53,7 @@ export const startingBuildings = [
 ];
 
 export const workSites = {
-  chop: { x: -17.25, z: -10, reach: 1.72, radius: 0.92 },
+  chop: { x: -17.25, z: -10, reach: 1.47, radius: 0.92 },
   mine: { x: -15.6, z: -4.0, reach: 1.45, radius: 0.9 },
   fire: { x: 14.4, z: 4.95, radius: 0.85 },
 };

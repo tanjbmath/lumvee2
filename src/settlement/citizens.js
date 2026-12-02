@@ -1,5 +1,5 @@
 import { buildings, distance, workSites as sites } from './definitions.js';
-import { entrance, makeNavigation } from './layout.js';
+import { entrance, fieldSpots, makeNavigation } from './layout.js';
 import { deliver, occupied } from './simulation.js';
 
 export const roster = [
@@ -26,30 +26,26 @@ export const animations = {
 };
 
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
-  'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build','standby','dispatch','return','returnInside']);
+  'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build','standby','dispatch','return','returnInside','farmApproach','leaveField']);
 const fromArray = ([x,z]) => ({ x, z });
-const offset = (pose, x, z) => ({
-  x: pose.x + Math.cos(pose.angle) * x + Math.sin(pose.angle) * z,
-  z: pose.z - Math.sin(pose.angle) * x + Math.cos(pose.angle) * z,
-});
 const loops = (list, index) => list[index % list.length];
-const farmRows = [[-2.15, -1.1], [0, -1.1], [2.15, -1.1], [-2.15, 1.05], [0, 1.05], [2.15, 1.05]];
-
-export function fieldRows(pose) {
-  const scale = pose.kind === 'field' ? 1 : 0.79;
-  return farmRows.map(([x, z]) => offset(pose, x * scale, z * scale));
-}
+const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
+const interiorPhases = new Set(['enter','inside','exit','standby','dispatch','returnInside']);
 
 function validRecord(record) {
   return record && phases.has(record.phase) && [record.x, record.z, record.facing, record.elapsed, record.duration].every(Number.isFinite)
-    && Number.isSafeInteger(record.round) && record.round >= 0;
+    && record.elapsed >= 0 && record.duration >= 0 && Number.isSafeInteger(record.round) && record.round >= 0
+    && (record.row == null || (Number.isInteger(record.row) && record.row >= 0 && record.row < 6))
+    && (record.placeId == null || typeof record.placeId === 'string')
+    && (record.resume == null || ['wake','rise'].includes(record.resume));
 }
 
 export function createCitizens(state) {
   let nav = makeNavigation(occupied(state));
   const people = roster.map((person, i) => {
-    const saved = state.citizens?.find?.(record => record.id === person.id);
-    const start = validRecord(saved) ? saved : { x: person.x, z: person.z, facing: 0, phase: person.depot ? 'standby' : 'idle', elapsed: 0, duration: 0.25 + i * 0.37, round: 0, placeId: person.depot };
+    const saved = Array.isArray(state.citizens) && state.citizens.find(record => record?.id === person.id);
+    const hasPlace = !interiorPhases.has(saved?.phase) || state.buildings.some(pose => pose.id === saved.placeId);
+    const start = hasPlace && validRecord(saved) ? saved : { x: person.x, z: person.z, facing: 0, phase: person.depot ? 'standby' : 'idle', elapsed: 0, duration: 0.25 + i * 0.37, round: 0, placeId: person.depot };
     return { ...person, ...start, path: null, moving: false };
   });
   const byId = id => state.buildings.find(building => building.id === id);
@@ -82,13 +78,10 @@ export function createCitizens(state) {
     const windmills = state.buildings.filter(b => b.sector === 'agriculture' && buildings[b.kind].indoor);
     const fieldIndex = person.id === 'poppy' ? person.round * 2 % 3 : 3 + person.round * 2 % 3;
     const row = person.row ?? fieldIndex;
-    const plant = fieldRows(field)[row];
-    const fieldSide = row < 3 ? -1 : 1;
-    const fieldDepth = buildings[field.kind].depth / 2;
-    const fieldWork = offset(field, farmRows[row][0] * (field.kind === 'field' ? 1 : 0.79), fieldSide * (fieldDepth + 0.68));
+    const { plant, edge: fieldEdge, work: fieldWork } = fieldSpots(field)[row];
     const recreation = state.buildings.filter(b => b.sector === 'entertainment' && b.kind !== 'camp');
     const venue = recreation.length && person.round % 2 ? loops(recreation, person.round) : byId('green');
-    return { home, shop, field, plant, fieldWork, row, venue, mill: loops(windmills, person.round) };
+    return { home, shop, field, plant, fieldEdge, fieldWork, row, venue, mill: loops(windmills, person.round) };
   }
   function move(person, target, dt, direct = false) {
     if (!person.path) {
@@ -146,7 +139,7 @@ export function createCitizens(state) {
     person.moving = false;
     person.elapsed += dt;
     const ready = person.elapsed >= person.duration;
-    const site = role === 'farm' ? t.fieldWork : work ? woodSpot(role) : null;
+    const site = role === 'farm' ? t.fieldEdge : work ? woodSpot(role) : null;
     const namedPlace = byId(person.placeId);
     const venue = namedPlace ?? t.venue;
     if (isBuilder && person.projectId && !job) {
@@ -197,10 +190,22 @@ export function createCitizens(state) {
           ? (venue.id === 'green' ? { x: sites.fire.x + (person.id === 'pip' ? -1.5 : 1.5), z: sites.fire.z - 0.45 } : entrance(venue))
           : site;
         if (!move(person, destination, dt)) break;
-        face(person, role === 'play' ? (venue.id === 'green' ? sites.fire : venue) : work ? sites[role] : t.plant);
-        phase(person, role === 'play' ? 'social' : work ? 'work' : 'till', role === 'play' ? 5.2 : work ? 4.95 : 2.7);
+        if (role === 'farm') phase(person,'farmApproach');
+        else {
+          face(person,role === 'play' ? (venue.id === 'green' ? sites.fire : venue) : sites[role]);
+          phase(person,role === 'play' ? 'social' : 'work',role === 'play' ? 5.2 : 4.95);
+        }
         break;
       }
+      case 'farmApproach':
+        if (move(person,t.fieldWork,dt,true)) {
+          face(person,t.plant);
+          phase(person,'till',2.7);
+        }
+        break;
+      case 'leaveField':
+        if (move(person,t.fieldEdge,dt,true)) phase(person,'carry');
+        break;
       case 'work':
         if (ready) {
           if (role === 'chop') state.felledAt = state.time;
@@ -223,7 +228,7 @@ export function createCitizens(state) {
         if (ready) {
           state.crops[t.field.id] ??= Array(6).fill(null);
           state.crops[t.field.id][person.row] = state.time;
-          phase(person, 'carry');
+          phase(person, 'leaveField');
         }
         break;
       case 'pick':
@@ -303,19 +308,20 @@ export function createCitizens(state) {
     nav = makeNavigation(occupied(state));
     for (const person of people) {
       person.path = null;
-      if (movedId && movedId === person.placeId && ['enter','inside','exit','standby','dispatch','returnInside'].includes(person.phase)) {
+      if (movedId && movedId === person.placeId && interiorPhases.has(person.phase)) {
         // Move an occupant with their building. Their indoor timer still belongs to the same visit.
         Object.assign(person, entrance(byId(movedId), -0.90));
         if (person.phase === 'enter') phase(person, 'inside', 7);
-      } else if (!['enter','inside','exit','standby','dispatch','returnInside'].includes(person.phase)) {
-        Object.assign(person, nav.project(person));
-        if (movedId === person.placeId && person.role === 'farm') phase(person, 'travel');
+      } else if (movedId && movedId === person.placeId && person.role === 'farm' && fieldPhases.has(person.phase)) {
+        Object.assign(person,table(person).fieldWork);
+      } else if (!interiorPhases.has(person.phase) && !fieldPhases.has(person.phase)) {
+        Object.assign(person,nav.project(person));
       }
     }
   }
   function visual(person) {
     const { phase: mode, elapsed: time, role } = person;
-    const carry = mode === 'carry' || (mode === 'drop' && time < 0.55)
+    const carry = mode === 'carry' || mode === 'leaveField' || (mode === 'drop' && time < 0.55)
       || (['pick','harvest'].includes(mode) && time > 0.62);
     const payload = { chop: 'wood', mine: 'flint', farm: 'sack', builder: 'crate' }[role];
     let motion = person.moving ? (role === 'builder' && !carry ? 'run' : 'walk') : 'idle';

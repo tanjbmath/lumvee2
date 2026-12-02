@@ -45,6 +45,21 @@ export function entrance(pose, offset = 0.78) {
   return { x: pose.x + Math.sin(pose.angle) * reach, z: pose.z + Math.cos(pose.angle) * reach };
 }
 
+
+const rows = [[-2.15,-1.14],[0,-1.14],[2.15,-1.14],[-2.15,1.14],[0,1.14],[2.15,1.14]];
+
+export function fieldSpots(pose) {
+  const scale = pose.kind === 'field' ? 1 : .79;
+  const depth = buildings[pose.kind].depth / 2;
+  const [a,b] = axes(pose);
+  const local = (x,z) => ({ x: pose.x + a[0] * x + b[0] * z, z: pose.z + a[1] * x + b[1] * z });
+  return rows.map(([x,z]) => ({
+    plant: local(x * scale,z * scale),
+    edge: local(x * scale,Math.sign(z) * (depth + .71)),
+    work: local(x * scale,Math.sign(z) * (depth - .16)),
+  }));
+}
+
 function obstacles(placements) {
   return placements.map(item => footprint(item));
 }
@@ -162,8 +177,8 @@ export function placementProblem(pose, placements) {
   const all = [...others, pose];
   const nav = makeNavigation(all);
   if (all.some(item => {
-    const door = entrance(item);
-    return !nav.clear(door) || !nav.route({ x: 0, z: 0 }, door);
-  })) return 'Leave a clear path to every entrance.';
+    const points = buildings[item.kind].style === 'field' ? fieldSpots(item).map(spot => spot.edge) : [entrance(item)];
+    return points.some(point => !nav.clear(point) || !nav.route({ x: 0, z: 0 },point));
+  })) return 'Leave a clear path to doors and crop rows.';
   return '';
 }
