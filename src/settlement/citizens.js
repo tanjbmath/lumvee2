@@ -1,6 +1,6 @@
 import { buildings, buildAreas, distance, healthClinic, isPlotShelter, orchardTrees, tradeYard, tuning, workSites as sites } from './definitions.js';
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
-import { deliver, healthcareConditions, occupied, townBonuses } from './simulation.js';
+import { deliver, energize, healthcareConditions, occupied, townBonuses } from './simulation.js';
 import { exportsByRole, marketHasRoom, stockMarket } from './trade.js';
 import { recruitSpecs } from './recruits.js';
 import { pastureOf } from './husbandry.js';
@@ -89,7 +89,7 @@ const actions = {
   careRest: 'Resting at Willowrest Clinic', careRise: 'Feeling better after a rest',
 };
 
-function validRecord(record) {
+export function validRecord(record) {
   return record && phases.has(record.phase) && [record.x, record.z, record.facing, record.elapsed, record.duration].every(Number.isFinite)
     && record.elapsed >= 0 && record.duration >= 0 && Number.isSafeInteger(record.round) && record.round >= 0
     && (record.farmTurns == null || (Number.isSafeInteger(record.farmTurns) && record.farmTurns >= 0 && record.farmTurns <= 1))
@@ -855,10 +855,25 @@ export function createCitizens(state, random = Math.random) {
     const place = (person.phase === 'inside' || person.phase === 'standby') && byId(person.placeId);
     return place ? entrance(place) : person;
   }
+  function wakePerson(person) {
+    if (person.phase !== 'sleep' || person.careSlot != null) return false;
+    person.moving = false;
+    phase(person, 'wake', 0.95);
+    return true;
+  }
   const wakeDistrict = sector => {
     for (const person of people) {
-      if (person.sector === sector && person.phase === 'sleep') phase(person, 'wake', 0.95);
+      if (person.sector === sector) wakePerson(person);
     }
   };
-  return { people, step, snapshot, rebuild, visual, details, followPoint, wakeDistrict, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
+  // Direct observation is also an ordinary activity tap. Use the existing
+  // capped district energy so a woken citizen does not immediately fall asleep.
+  // Only the selected citizen is made to stand up immediately.
+  function tapCitizen(person) {
+    if (!people.includes(person) || interiorPhases.has(person.phase)) return false;
+    const energized = energize(state,person.sector);
+    const woke = wakePerson(person);
+    return energized || woke;
+  }
+  return { people, step, snapshot, rebuild, visual, details, followPoint, wakeDistrict, tapCitizen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
 }

@@ -169,7 +169,7 @@ export function makeNavigation(placements, ownedPlots = [], padding=clearance) {
     }
     return null;
   }
-  return { route, clear: point => inBounds(point) && walkable(point), project: point => {
+  return { route, lineClear, clear: point => inBounds(point) && walkable(point), project: point => {
     if (inBounds(point) && walkable(point)) return point;
     let closest = null, best = Infinity;
     for (let i = 0; i < nodes; i++) {

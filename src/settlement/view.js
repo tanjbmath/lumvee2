@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
+import { occupied } from './simulation.js';
+import { eraModel } from './building-eras.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { createUpgradeAssetLoader } from './upgrade-assets.js';
 import { carrotModels, cowWorld, cropStage, pastureOf } from './husbandry.js';
@@ -16,12 +19,30 @@ import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelt
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
 import { cartPosition, marketOpen, horseMotion, horsePosition } from './trade.js';
 
-const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb'],
+const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb',
+  '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,hayBale,berryBasket}.gltf'],
   { eager: true, query: '?url', import: 'default' });
 const URLs = Object.fromEntries(Object.entries(modelFiles).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
 const compactMedia = matchMedia('(max-width: 740px), (pointer: coarse)');
 const compact = () => compactMedia.matches;
 const walkingHeight = (x,z) => bridgeLane(x,z) ? Math.max(.03,elevation(x,z)) : elevation(x,z);
+const districtDressing = {
+  industry: { props: ['wood','barrel','flint'], upgrade: 'crate', flag: 'flagYellow' },
+  residential: { props: ['flowers','bench','bucket'], upgrade: 'flowers', flag: 'flagRed' },
+  agriculture: { props: ['hayBale','sack','bucket'], upgrade: 'sack', flag: 'flagYellow' },
+  entertainment: { props: ['mug','bench','flowers'], upgrade: 'mug', flag: 'banner' },
+  education: { props: ['bench','openJournal','flowers'], upgrade: 'openJournal', flag: 'flagBlue' },
+  commerce: { props: ['crate','barrel','sack'], upgrade: 'crate', flag: 'flagYellow' },
+  environment: { props: ['flowers','bucket','berryBasket'], upgrade: 'berryBasket', flag: 'flagGreen' },
+  healthcare: { props: ['bench','flowers','berryBasket'], upgrade: 'flowers', flag: 'flagBlue' },
+};
+const tentPalettes = {
+  camp: ['#ffe4cc','#fff0d0','#f3cca9'],
+  market: ['#b6ddee','#9ddce5','#abd8f4'],
+  festivalTent: ['#f5acb4','#f8c5a1','#f9df9b'],
+  storyPavilion: ['#c9a9ed','#d8bbee','#c7bee9'],
+  nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
+};
 
 export async function createSettlementView(container, state, village) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -88,6 +109,7 @@ export async function createSettlementView(container, state, village) {
   const names = new Set([
     ...Object.values(buildings).map(item => item.model).filter(name=>!['lanternPost','anvil'].includes(name)),
     ...buildingFinishes.flatMap(({flag,accent})=>[flag,accent]),
+    ...Object.values(districtDressing).flatMap(({props,upgrade,flag})=>[...props,upgrade,flag]),
     ...decor.map(item => item.name), 'hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
     'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone',
@@ -427,6 +449,58 @@ export async function createSettlementView(container, state, village) {
     const entry=houses.get(pasture.id);
     if(entry && !entry.hay && extras.has('hayBale')) entry.hay=extraObject('hayBale',.75,entry.mesh,1.65,1.75,.03);
   }
+  const roaming = new Map();
+  let animalLayout;
+  function renderRoamingAnimals(dt) {
+    const unlocked = animalRewards.filter(reward => state.discoveries.includes(reward.id));
+    if (!unlocked.length && !roaming.size) return;
+    const layout = occupied(state);
+    const layoutKey = JSON.stringify([layout.map(({id,kind,x,z,angle})=>[id,kind,x,z,angle]),state.ownedPlots]);
+    const changed = layoutKey !== animalLayout;
+    animalLayout = layoutKey;
+    for (const [id,habitat] of roaming) {
+      if (unlocked.some(reward => reward.id === id)) continue;
+      for (const {group,mixer} of habitat.actors) {
+        mixer.stopAllAction();
+        scene.remove(group);
+      }
+      roaming.delete(id);
+      shadowDirty = true;
+    }
+    for (const reward of unlocked) {
+      wantExtra(reward.model);
+      const asset = extras.get(reward.model);
+      if (!asset) continue;
+      let habitat = roaming.get(reward.id);
+      if (!habitat || changed) {
+        habitat = { routes:animalRoutes(reward,layout,state.ownedPlots), actors:habitat?.actors ?? [] };
+        roaming.set(reward.id,habitat);
+      }
+      for (let i=0; i<habitat.routes.length; i++) {
+        if (habitat.actors[i]) continue;
+        const group = extraObject(reward.model,reward.size,scene);
+        const mixer = new THREE.AnimationMixer(group);
+        const actions = new Map(asset.animations.filter(clip => ['Idle','Walk',reward.browse].includes(clip.name.split('|').at(-1)))
+          .map(clip => [clip.name.split('|').at(-1),mixer.clipAction(clip)]));
+        habitat.actors[i] = {group,mixer,actions,active:null};
+      }
+      habitat.actors.forEach((actor,index) => {
+        const route = habitat.routes[index];
+        actor.group.visible = Boolean(route);
+        if (!route) return;
+        const pose = animalPose(reward,route,state.time,index);
+        setPosition(actor.group,pose);
+        const action = actor.actions.get(pose.clip);
+        if (actor.active !== action) {
+          actor.active?.fadeOut(.2);
+          action.reset().fadeIn(.2).play();
+          actor.active = action;
+        }
+        actor.mixer.update(dt);
+      });
+    }
+  }
+
   function removeOwned(group) {
     scene.remove(group);
     group.traverse(node => {
@@ -488,9 +562,29 @@ export async function createSettlementView(container, state, village) {
     const lamp=pose.kind==='lanternPost';
     const smith=pose.kind==='smithYard';
     let light=null, ore=null;
-    const pendingAsset=lamp?'lanternPost':smith?'anvil':null;
+    const eraAsset = eraModel(pose);
+    const pendingAsset = eraAsset ?? (lamp ? 'lanternPost' : smith ? 'anvil' : null);
     if(pendingAsset)wantExtra(pendingAsset);
-    const structure = crops || orchard || pasture || lamp || smith ? null : object(model, size, mesh);
+    const eraStructure = eraAsset && eraAsset !== 'stonePath' && extras.get(eraAsset);
+    let structure = null;
+    if (eraStructure) {
+      const scale = Math.min(width * .97 / eraStructure.size.x, depth * .97 / eraStructure.size.z);
+      const fittedSize = scale * Math.max(eraStructure.size.x,eraStructure.size.y,eraStructure.size.z);
+      structure = extraObject(eraAsset,Math.min(size,fittedSize),mesh);
+      structure.traverse(node => {
+        if (!node.isMesh || !node.material.map || !node.material.emissive) return;
+        node.material = node.material.clone();
+        node.material.emissiveMap = node.material.map;
+        node.material.emissive.set('#fff1db');
+        node.material.emissiveIntensity = .23;
+        node.userData.ownsMaterial = true;
+      });
+    } else if (!crops && !orchard && !pasture && !lamp && !smith) {
+      structure = object(model,size,mesh);
+    }
+    if (eraAsset === 'stonePath' && extras.has(eraAsset)) {
+      extraObject(eraAsset,Math.min(2.4,width * .53),mesh,0,depth * .34,.025);
+    }
     if(smith && extras.has('anvil')){
       const anvil=extraObject('anvil',size,mesh);
       anvil.updateMatrixWorld(true);
@@ -523,12 +617,30 @@ export async function createSettlementView(container, state, village) {
       object('crate', .7, mesh, 1.7,1.1);
       object('flowers', .9, mesh, -1.7,1.1);
       addBunting(mesh);
-      tintTent(structure,'#ffe4cc');
     }
     if (['festivalTent','market','tradeStall','greenMarket','storyPavilion','exchange'].includes(pose.kind)) addBunting(mesh);
+    if (pose.kind === 'market') {
+      if (!eraStructure) {
+        structure.scale.y *= .79;
+        structure.scale.z *= .78;
+      }
+      object('bench',1.65,mesh,0,-.65);
+      object('fence',2.55,mesh,0,-1.56);
+      object('mug',.31,mesh,-.38,-.64,.48);
+      object('mug',.28,mesh,.38,-.64,.48);
+      object('sack',.45,mesh,1.28,.96);
+    }
+    if (pose.kind === 'readingRoom') {
+      object('bench',1.2,mesh,-1.52,1.7);
+      object('openJournal',.62,mesh,-1.52,1.7,.42);
+    }
     if (pose.kind === 'nursery') {
       object('bucket',.6,mesh,-1.6,1.2);
       object('flowers',.82,mesh,1.4,1.5);
+    }
+    if (pose.kind === 'sawmill') {
+      object('wood',1.42,mesh,-1.56,1.45,0,.35);
+      object('wood',1.18,mesh,1.64,1.12,0,-.26);
     }
     if (pose.kind === 'joinery') {
       object('bench',1.48,mesh,1.34,2.03);
@@ -539,7 +651,6 @@ export async function createSettlementView(container, state, village) {
       object('barrel',.91,mesh,-2.03,1.61);
     }
     if (pose.kind === 'storyPavilion') {
-      tintTent(structure,'#c9a9ed');
       object('flowers',.94,mesh,1.8,1.3);
       object('bench',1.52,mesh,-1.62,1.25);
       object('flagBlue',2.1,mesh,1.8,-1.12);
@@ -555,10 +666,9 @@ export async function createSettlementView(container, state, village) {
       object('flowers',.96,mesh,-1.78,1.43);
     }
     if (pose.kind === 'restGarden') {
-      tintTent(structure,'#d7e2b0');
-      addBunting(mesh);
-      object('bench',1.48,mesh,-1.52,1.3);
-      object('flowers',1.02,mesh,1.65,1.39);
+      object('bench',1.3,mesh,-1.48,1.65);
+      object('flowers',.92,mesh,1.45,1.63);
+      object('flowers',.76,mesh,1.45,-1.6);
     }
     if (isPlotShelter(pose)) {
       tintTent(structure,pose.kind === 'beachPavilion' ? '#72efff' : '#d7e6a9');
@@ -580,22 +690,31 @@ export async function createSettlementView(container, state, village) {
       object('sack',.81,mesh,width*.32,depth*.31);
     }
     const finish = buildingFinishes[pose.finish];
+    const palette = tentPalettes[pose.kind];
+    if (palette) tintTent(structure,palette[(pose.finish ?? 0) % palette.length]);
     if (finish && !pasture && !lamp && !smith) {
       const side = pose.finish % 2 ? -1 : 1;
-      object(finish.flag,1.88 + Math.min(.46,size * .065),mesh,width*.38*side,depth*.34,.025,-.22);
-      object(finish.accent,finish.accent === 'bench' ? 1.16 : .92,mesh,-width*.35*side,depth*.37,0,.18);
-      if (model === 'tent') tintTent(structure,finish.tint);
+      const district = districtDressing[pose.sector];
+      const accent = district?.props[pose.finish % 3] ?? finish.accent;
+      object(district?.flag ?? finish.flag,1.88 + Math.min(.46,size * .065),mesh,width*.38*side,depth*.34,.025,-.22);
+      object(accent,accent === 'bench' ? 1.16 : .78,mesh,-width*.35*side,depth*.37,0,.18);
+      if (district && pose.level > 1) {
+        object(district.upgrade,.75,mesh,-width*.34*side,-depth*.35,0,-.3);
+        if (pose.level > 2) object(district.props[(pose.finish + 1) % 3],.68,mesh,width*.34*side,-depth*.35,0,.36);
+      }
+      if (model === 'tent' && !palette) tintTent(structure,finish.tint);
     } else if (pose.level > 1 && !pasture && !lamp && !smith) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
     const wheel = structure?.getObjectByName('building_watermill_wheel_blue');
-    const fan = style === 'mill' ? structure?.getObjectByProperty('name',`building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
-    return { mesh, structure, crops, level: pose.level, wheel, fan, light, ore, waiting:pendingAsset&&!extras.has(pendingAsset)?pendingAsset:null };
+    const fan = style === 'mill' ? structure?.getObjectByName(eraStructure ? 'Mill_Blades'
+      : `building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
+    return { mesh, structure, crops, level: pose.level, era:pose.era, wheel, fan, light, ore, waiting:pendingAsset&&!extras.has(pendingAsset)?pendingAsset:null };
   }
   function syncBuildings() {
     for (const pose of state.buildings) {
       let entry = houses.get(pose.id);
       if(entry?.waiting)wantExtra(entry.waiting);
-      if (!entry || entry.level !== pose.level || (entry.waiting&&extras.has(entry.waiting))) {
+      if (!entry || entry.level !== pose.level || entry.era !== pose.era || (entry.waiting&&extras.has(entry.waiting))) {
         if (entry) removeOwned(entry.mesh);
         entry = buildingMesh(pose);
         houses.set(pose.id,entry);
@@ -620,6 +739,8 @@ export async function createSettlementView(container, state, village) {
     const mesh = new THREE.Group();
     setPosition(mesh, pose);
     scene.add(mesh);
+    const eraAsset = eraModel(pose);
+    if (eraAsset) wantExtra(eraAsset);
     if(pose.kind==='lanternPost')wantExtra('lanternPost');
     if(pose.kind==='smithYard')wantExtra('anvil');
     const stages = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
@@ -757,9 +878,10 @@ export async function createSettlementView(container, state, village) {
     }
   }
 
-  function render(dt, interacting = false) {
+  function render(dt, interacting = false, animationDt = dt) {
     if (followed && dt) updateFollow(dt);
     if (!dt && !dirty) return;
+    dt=animationDt;
     updateCamera();
     dirty = false;
     baseTime = state.time;
@@ -778,6 +900,7 @@ export async function createSettlementView(container, state, village) {
     water.light.value = .64 + daylight * .36;
     renderTrade(dt);
     renderCow(dt);
+    renderRoamingAnimals(dt);
     renderBarrow(dt);
     if(state.cropField) for(const name of [...carrotModels,'carrotHarvest']) wantExtra(name);
     const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;
@@ -1112,7 +1235,7 @@ export async function createSettlementView(container, state, village) {
   function reveal(pose) {
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
-  return { loadUpgradeAsset, render, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal };
 }
 

@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newSettlement,decodeSettlement} from '../src/settlement/simulation.js';
+import {collectionReady,requestCollection,advanceTrade,marketCapacity,stockMarket,travelTime,shipmentValue} from '../src/settlement/trade.js';
+import {tuning} from '../src/settlement/definitions.js';
+function fill(state){while(state.trade.stock.length<marketCapacity(state))assert.ok(stockMarket(state,'timber'));}
+test('collection badge clears on accepted request and stays hidden throughout shipment, even after storage refills',()=>{
+  const state=newSettlement();
+  assert.equal(collectionReady(state),false);
+  assert.equal(requestCollection(state),false);
+  fill(state);
+  assert.equal(collectionReady(state),true);
+  const before=state.gold;
+  assert.equal(requestCollection(state),true);
+  const cart=state.trade.cart;
+  assert.equal(cart.phase,'inbound');
+  assert.equal(collectionReady(state),false);
+  assert.equal(requestCollection(state),false);
+  assert.equal(state.trade.cart,cart);
+  advanceTrade(state,travelTime(cart));
+  assert.equal(cart.phase,'loading');
+  assert.equal(collectionReady(state),false);
+  while(cart.phase==='loading')advanceTrade(state,tuning.trade.loadTime);
+  assert.equal(cart.phase,'outbound');
+  fill(state);
+  assert.equal(collectionReady(state),false);
+  assert.equal(requestCollection(state),false);
+  const value=shipmentValue(state,cart.cargo);
+  advanceTrade(state,travelTime(cart));
+  assert.equal(state.gold,before+value);
+  assert.equal(collectionReady(state),true);
+  assert.equal(requestCollection(state),true);
+  assert.notEqual(state.trade.cart,cart);
+});
+test('a requested cart is persisted while paused for staffing, then resumes without duplicate collection',()=>{
+  const state=newSettlement();
+  fill(state);state.trade.staffed=false;state.trade.horseUnlocked=true;
+  assert.equal(requestCollection(state),true);
+  assert.equal(state.trade.cart.horse,true);
+  advanceTrade(state,2);
+  assert.equal(state.trade.cart.elapsed,0);
+  const saved=decodeSettlement(JSON.stringify(state));
+  assert.equal(collectionReady(saved),false);
+  assert.equal(requestCollection(saved),false);
+  saved.trade.staffed=true;
+  advanceTrade(saved,1);
+  assert.equal(saved.trade.cart.elapsed,1);
+});
+test('automatic collection still starts in an active full market and hides the badge',()=>{
+  const state=newSettlement();fill(state);
+  assert.equal(collectionReady(state),true);
+  advanceTrade(state,.1);
+  assert.equal(state.trade.cart.phase,'inbound');
+  assert.equal(collectionReady(state),false);
+});

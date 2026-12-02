@@ -14,6 +14,15 @@ export const marketOpen = state => state.trade.staffed && state.districts.commer
 export const marketCapacity = state => Math.min(rules.stockLimit,rules.baseCapacity + state.districts.commerce.level - 1);
 export const marketFull = state => state.trade.stock.length >= marketCapacity(state);
 export const marketHasRoom = state => !marketFull(state);
+export const collectionReady = state => !state.trade.cart && marketFull(state);
+
+// The cart itself is the durable acknowledgement. A request is idempotent,
+// even if the market is temporarily unstaffed; movement still waits for marketOpen.
+export function requestCollection(state) {
+  if (!collectionReady(state)) return false;
+  state.trade.cart = { phase:'inbound',elapsed:0,capacity:marketCapacity(state),order:0,cargo:[], ...(state.trade.horseUnlocked ? {horse:true} : {}) };
+  return true;
+}
 
 const isCargo = (cargo, limit) => Array.isArray(cargo) && cargo.length <= limit
   && cargo.every(item=>typeof item === 'string' && Object.hasOwn(goods,item));
@@ -50,10 +59,7 @@ export function advanceTrade(state,dt) {
   const trade = state.trade;
   const { cart, stock } = trade;
   if (!cart) {
-    if (marketFull(state)) {
-      const capacity = marketCapacity(state);
-      trade.cart = { phase:'inbound',elapsed:0,capacity,order:0,cargo:[], ...(trade.horseUnlocked ? {horse:true} : {}) };
-    }
+    requestCollection(state);
     return;
   }
   cart.elapsed += dt;

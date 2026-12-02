@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newSettlement,decodeSettlement,stepSettlement} from '../src/settlement/simulation.js';
+import {createCitizens} from '../src/settlement/citizens.js';
+import {tuning} from '../src/settlement/definitions.js';
+
+test('a citizen tap wakes the selected sleeper, energizes their district and persists the wake phase',()=>{
+  const state=newSettlement(),village=createCitizens(state,()=>1);
+  const moss=village.people.find(p=>p.id==='moss'),fenn=village.people.find(p=>p.id==='fenn');
+  state.districts.industry.activity=0;
+  Object.assign(moss,{phase:'sleep',resume:'rise',elapsed:2,duration:6,round:1});
+  Object.assign(fenn,{phase:'sleep',resume:'wake',elapsed:3,duration:6,round:1});
+  const before={gold:state.gold,stress:state.stress,resource:state.districts.industry.resource};
+  assert.equal(village.tapCitizen(moss),true);
+  assert.equal(moss.phase,'wake');assert.equal(village.visual(moss).motion,'rise');
+  assert.equal(village.visual(moss).sleeping,false);
+  assert.equal(fenn.phase,'sleep');
+  assert.equal(state.districts.industry.activity,tuning.recovery);
+  assert.equal(state.gold,before.gold);assert.equal(state.stress,before.stress);
+  assert.equal(state.districts.industry.resource,before.resource);
+  village.step(.2);
+  const elapsed=moss.elapsed;
+  assert.equal(village.tapCitizen(moss),false);
+  assert.equal(moss.elapsed,elapsed);
+  village.snapshot();
+  const restored=decodeSettlement(JSON.stringify(state)),next=createCitizens(restored,()=>1);
+  const worker=next.people.find(p=>p.id==='moss');
+  assert.equal(worker.phase,'wake');assert.equal(worker.elapsed,elapsed);
+  next.step(1);assert.equal(worker.phase,'idle');
+  next.step(1);assert.equal(worker.phase,'travel');
+});
+test('tapping a working citizen or clinic patient never cancels their task or medical recovery',()=>{
+  const state=newSettlement(),village=createCitizens(state,()=>1);
+  const moss=village.people.find(p=>p.id==='moss'),fenn=village.people.find(p=>p.id==='fenn');
+  Object.assign(moss,{phase:'work',elapsed:1.5,duration:4,round:2});
+  state.districts.industry.activity=0;
+  assert.equal(village.tapCitizen(moss),true);
+  assert.equal(moss.phase,'work');assert.equal(moss.elapsed,1.5);
+  Object.assign(fenn,{phase:'careRest',elapsed:3,duration:8,careSlot:0});
+  assert.equal(village.tapCitizen(fenn),false);
+  assert.equal(fenn.phase,'careRest');assert.equal(fenn.elapsed,3);assert.equal(fenn.careSlot,0);
+  assert.equal(village.visual(fenn).unwell,true);
+});
+test('a rested citizen can be woken even when the district is already at full activity',()=>{
+  const state=newSettlement(),village=createCitizens(state,()=>1);
+  const person=village.people.find(p=>p.id==='moss');
+  state.districts.industry.activity=tuning.recovery;
+  Object.assign(person,{phase:'sleep',resume:'wake',elapsed:1,duration:6});
+  assert.equal(village.tapCitizen(person),true);
+  assert.equal(village.visual(person).motion,'wake');
+  assert.equal(village.tapCitizen(person),false);
+});

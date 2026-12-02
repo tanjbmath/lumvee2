@@ -11,12 +11,14 @@ import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
+import { animalRewards } from './roaming-animals.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
   placeStoreItem, settleLesson, startPlotBuilding, stepSettlement, storeBuildSites, upgradeCost } from './simulation.js';
-import { marketCapacity, marketFull, marketOpen } from './trade.js';
+import { marketCapacity, marketOpen, collectionReady, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
+import { bindVisits } from './visit-ui.js';
 
 const el = id => document.getElementById(id);
 const bind = (id, callback) => el(id).addEventListener('click', callback);
@@ -85,7 +87,7 @@ const storage = await loadStorage().catch(error => {
 const { state } = storage;
 const village = createCitizens(state);
 let progress = forestProgress(state);
-let view;
+let view,visits;
 
 const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
   const holder = document.createElement('div');
@@ -116,12 +118,22 @@ const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
   holder.append(challenge);
   let storageFull;
   if (id === 'commerce') {
-    storageFull = document.createElement('span');
+    storageFull = document.createElement('button');
+    storageFull.type = 'button';
     storageFull.className = 'district-storage-full';
-    storageFull.setAttribute('role','img');
-    storageFull.setAttribute('aria-label','Coppercross storage full');
-    storageFull.innerHTML = symbol('storage');
+    storageFull.setAttribute('aria-label','Call cart to collect goods');
+    storageFull.title = 'Call cart';
+    storageFull.innerHTML = `<span>${symbol('storage')}</span>`;
     storageFull.hidden = true;
+    storageFull.addEventListener('click',event => {
+      event.stopPropagation();
+      if (design || dialog.open || leavingForFamily || !requestCollection(state)) return;
+      // Hide synchronously, before the next simulation/HUD update.
+      storageFull.hidden = true;
+      wakeDistrict('commerce');
+      updateStats();
+      void save();
+    });
     holder.append(storageFull);
   }
   return { id,holder,button,challenge,storageFull };
@@ -213,10 +225,16 @@ function chooseCitizen(person) {
   if (selected) clearDistrict();
   citizen = person;
   sawTap = true;
+  const changed = village.tapCitizen(person);
   el('citizen-name').textContent = person.name;
   updateCitizen();
   citizenInfo.hidden = false;
   view.followCitizen(person);
+  if (changed) {
+    chime([392,523]);
+    void save();
+  }
+  updateStats();
 }
 
 function updateCitizen() {
@@ -617,11 +635,12 @@ function openGuide() {
     <h2 id="dialog-title">Rowan’s village guide</h2>
     <div class="guide-steps">
       <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
-      <div>${symbol('eye')} <span>Tap a citizen to see what they’re doing and follow them up close.</span></div>
+      <div>${symbol('eye')} <span>Tap a citizen to wake them if resting, see what they’re doing and follow them up close.</span></div>
       <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
-      <div>${symbol('shop')} <span>When Coppercross fills its storage, a crate badge appears and a cart comes automatically. Grow Coppercross to store more goods. Gold arrives when the loaded cart leaves.</span></div>
+      <div>${symbol('shop')} <span>When Coppercross fills its storage, a cart comes automatically if the market is active. Tap the crate badge to call it immediately. The badge disappears once the cart is called. Gold arrives when the loaded cart leaves.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode, tap a building, drag or rotate it, then tap the check mark. Tap Play to resume.</span></div>
+      <div>${symbol('arrow')} <span>Visit a friend through the eastern wagon road. Share a private invitation code and explore together.</span></div>
       <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
     </div>
     <div class="guide-footer"><label>Rowan’s language
@@ -640,7 +659,7 @@ function openMilestones() {
       <span data-symbol="leaf"></span>
       <div><small>Forest Epoch</small><strong>${progress.stage.title}</strong></div>
     </div>
-    ${progress.ready ? '<p>Alderbrook has met the milestones for a new epoch. You can keep growing and arranging it at your pace.</p>' :
+    ${progress.ready ? '<p>District upgrades can now rebuild existing sites in Medieval style.</p>' :
       `<h3 class="milestone-next">${progress.next.title}</h3>
       <ul class="milestone-goals">${progress.goals.map(({label,current,target})=>`
         <li><span>${label}</span><strong>${count(Math.min(current,target))} / ${count(target)}</strong>${current >= target ? symbol('check') : ''}</li>`).join('')}</ul>`}`);
@@ -715,6 +734,12 @@ async function completeLesson(event) {
           const newcomer = village.people.find(person => person.id === `recruit-${job.sector}`);
           if (newcomer) view.lookAt(newcomer.x,newcomer.z,true);
           notice('Someone new has arrived. Watch the village!',4800);
+        } else if (job.type === 'animals') {
+          progress = forestProgress(state);
+          const animal = animalRewards.find(reward => reward.id === job.discovery);
+          const [x,z] = animal.homes[0];
+          view.lookAt(x,z,true);
+          notice(animal.label,4800);
         } else if (job.type === 'crop') {
           progress=forestProgress(state);
           const field=state.buildings.find(pose=>pose.id===job.field);
@@ -743,6 +768,10 @@ async function completeLesson(event) {
 
 function updateStats() {
   updateCitizen();
+  const epochLabel = document.querySelector('.epoch-name');
+  if (epochLabel.textContent === 'Forest Epoch' && state.buildings.some(pose => pose.era)) {
+    epochLabel.textContent = 'Forest & Medieval';
+  }
   const gold = el('gold'), total = count(state.gold);
   gold.textContent = narrowHud.matches && state.gold >= 10_000 ? compactGold.format(state.gold) : total;
   gold.parentElement.setAttribute('aria-label',`Open village store, ${total} Gold`);
@@ -769,7 +798,7 @@ function updateStats() {
     button.classList.toggle('eligible',eligible);
     challenge.hidden = !eligible || design;
     button.classList.toggle('working',state.jobs.some(job => job.pose.sector === id));
-    if (storageFull) storageFull.hidden = design || !marketFull(state);
+    if (storageFull) storageFull.hidden = design || !collectionReady(state);
   }
   const patients = village.people.filter(person => person.careSlot != null).length;
   if (!design || activeTopic === undefined) activeTopic = adviceTopic(state,patients);
@@ -809,6 +838,7 @@ function updateStats() {
 }
 
 function viewLabels() {
+  visits?.labels();
   positionEditControls();
   for (const { id,holder,button } of areaMarkers) {
     if (button.hidden || (design && (draft || !Object.hasOwn(landPlots,id) || state.ownedPlots.includes(id)))) {
@@ -848,6 +878,12 @@ function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
 async function start() {
   view = await createSettlementView(world,state,village);
   view.render(0);
+  visits=bindVisits({root,view,state,village,dialog,setDialog,notice,
+    canAct:()=>!design&&!dialog.open&&!leavingForFamily&&!visits?.visiting&&!document.hidden,
+    wakeSector:sector=>{if(energize(state,sector))village.wakeDistrict(sector);},
+    wakeCitizen:person=>village.tapCitizen(person),
+    onVisit:active=>{if(active){clearCitizen(false);clearDistrict();void syncProfile();}else{view.invalidate();updateStats();}}
+  });
   updateStats();
   viewLabels();
   el('loading').hidden = true;
@@ -964,6 +1000,7 @@ async function start() {
   window.addEventListener('pageshow',() => { leavingForFamily = allowUnsyncedExit = false; });
   window.addEventListener('keydown',event => {
     if (dialog.open || event.key !== 'Escape') return;
+    if(visits?.visiting){visits.stop();return;}
     if (draft) cancelDraft();
     else if (design) setDesign(false);
     else if (citizen) clearCitizen();
@@ -975,7 +1012,7 @@ async function start() {
     const dt = Math.min(.24,Math.max(0,(now - previous) / 1000));
     previous = now;
     if (!document.hidden) {
-      const moving = !design && !dialog.open && !leavingForFamily;
+      const moving = !design && !dialog.open && !leavingForFamily && !visits?.visiting;
       if (moving) {
         village.step(dt);
         const goldBefore = state.gold;
@@ -986,7 +1023,10 @@ async function start() {
           progress = forestProgress(state);
           village.rebuild();
           for (const job of completed) view.reveal(job.pose);
-          let message = completed.length > 1 ? 'The crews have finished their projects!' : `${buildings[completed[0].pose.kind].name} is ready!`;
+          const [first] = completed;
+          const name = buildings[first.pose.kind].name;
+          let message = completed.length > 1 ? 'The crews have finished their projects!'
+            : first.upgrade ? `${name} has been improved!` : `${name} is ready!`;
           if (progress.ready && !previous.ready) message = 'Alderbrook has met its Forest milestones.';
           else if (progress.stageIndex > previous.stageIndex) message += ` Alderbrook is now a ${progress.stage.title.toLowerCase()}.`;
           notice(message,4800);
@@ -1004,9 +1044,11 @@ async function start() {
           void save();
         }
       }
-      input.flush();
-      view.render(moving ? dt : 0,input.active());
-      viewLabels();
+      if(!visits?.visiting){
+        input.flush();
+        view.render(moving ? dt : 0,input.active());
+        viewLabels();
+      }
       if (now - latestStats > 200) {
         latestStats = now;
         updateStats();

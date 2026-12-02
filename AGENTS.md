@@ -24,7 +24,7 @@ This document supersedes the original adventure-RPG direction. The approved dest
 - **Long, meaningful epoch progression is mandatory.** Each epoch should be a substantial, enjoyable civilisation-building experience across many play sessions, not a short tutorial or a handful of quizzes before the next era. Give children time to grow attached to their town, observe its people, discover architecture and personalise its layout.
 - Build depth within an epoch through successive stages of settlement maturity, new occupations and citizen behaviours, diverse buildings and upgrades, sector development, infrastructure, decorative variations, technologies and optional autonomous events. A small village should progressively become a flourishing civilisation within the same era.
 - Maintain frequent meaningful local improvements and visible feedback while making epoch-scale milestones substantially slower to achieve. Higher quiz difficulty and accuracy can accelerate developments proportionately, but a single high-scoring quiz or a small burst of tapping must not skip major era milestones.
-- Determine next-era eligibility from meaningful civilisation maturity and balanced sector development, not elapsed real-world time alone or an unnecessarily repetitive grind. Once eligible, let the player voluntarily initiate the transition using a compact contextual control; do not automatically force the next epoch. Players may remain in their current era, continue observing, developing and customising without penalty.
+- Unlock the visual progression of each era through meaningful civilisation maturity and balanced sector development. A district enters the next supported era through a normal paid upgrade on the same map. Bring the district's remaining older buildings up to that era one at a time before offering new buildings or other development rewards in that district. Preserve building identity, layout and function, and let districts evolve at different times.
 - Achieve longer progression through substantive content and development milestones, not inflated idle timers, excessive resource requirements, forced login schedules, repeated identical quizzes, or deliberately sluggish construction. Short sessions must still feel worthwhile; preserve progress when players leave.
 - Exact epoch lengths, milestone counts, maturity thresholds, content quantities and rate curves remain configurable and subject to playtesting and user review. Do not introduce arbitrary fixed hours, days or weeks as approved requirements.
 
@@ -66,6 +66,7 @@ This document supersedes the original adventure-RPG direction. The approved dest
 ## 5. Controls, Activity and Observation
 
 - Full-screen 3D world with intuitive desktop and touch camera pan, orbit and zoom. Distinguish taps from camera drags/pinches; no mandatory joystick or avatar controls.
+- Tapping a visible citizen also restores their district's activity, wakes that citizen if resting, and follows them with the camera. Do not interrupt ongoing work, healthcare recovery or restart a wake animation on repeated taps.
 - Tapping within a sector restores its activity and wakes/restimulates its citizens. A small number of occasional taps should suffice; cap activity and provide no advantage for spamming at full activity.
 - Activity gradually declines after a period without interaction. Some citizens visibly sit, rest or sleep with floating Zzz symbols; tapping wakes them with playful animations. Passive output remains available at a reduced rate. Activity and stress are separate: tapping does not erase welfare bottlenecks.
 - No punitive inactivity, forced check-ins, compulsory streaks, irreversible damage or offline crises. Exact activity durations, decay curves, idle production and optional offline progress limits must be tuned through playtesting rather than fixed now.
@@ -155,6 +156,7 @@ This document supersedes the original adventure-RPG direction. The approved dest
 ## 12. Cooperative Gameplay
 
 - Players must be able to invite friends to their personal civilisation.
+- First co-op phase: private one-host/one-visitor PeerJS sessions via the eastern wagon road; explicit host approval, bounded public scene snapshots and validated rate-limited wake intents only. Host remains authoritative. Visitor rendering must be isolated from personal saves, with no visitor cloud writes, rewards, resource access, layout edits or public chat. End or disconnect returns the visitor home without altering their save. Keep ordinary solo play independent of signalling availability.
 - Friends may visit and observe each other's unique civilisations; later cooperation may include authorised trade, shared projects and educational challenges.
 - Both owners and eligible visiting players must receive appropriate rewards for approved shared activities.
 - Rewards must reflect meaningful participation.
@@ -249,6 +251,7 @@ Intentional removal or replacement of existing features or content requires expl
 - Do not unintentionally modify the original Lumvee, MiniSTEP or Noviverse repositories.
 - Follow existing repository conventions and branch instructions.
 - Commit approved changes with meaningful commit messages.
+- Keep subsequent implementation changes in a separate development branch and open pull request for user review. Merge into main and deploy only after explicit user approval.
 - Do not merge incomplete or known broken implementations into the production branch.
 - Verify deployment results when deployment is requested.
 - Report actual repository, branch, commit ID, testing results and outstanding limitations.

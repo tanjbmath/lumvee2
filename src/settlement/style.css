@@ -83,11 +83,17 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .district-challenge:hover { background: #fff0bd }
 .district-challenge svg { width: 15px; height: 15px }
 .district-storage-full {
-  position: absolute; left: -7px; top: -11px; display: grid; place-items: center;
-  width: 25px; height: 25px; border: 1px solid #fff1bc; border-radius: 7px;
-  color: #534024; background: linear-gradient(#fff1b8,#eccb85);
-  box-shadow: 0 2px 5px #27352679;
+  position: absolute; left: -32px; top: -22px; display: grid; place-items: center;
+  width: 44px; height: 44px; padding: 0; border: 0; background: transparent;
+  pointer-events: auto; touch-action: manipulation;
 }
+.district-storage-full span {
+  display: grid; place-items: center; width: 25px; height: 25px;
+  border: 1px solid #fff1bc; border-radius: 7px; color: #534024;
+  background: linear-gradient(#fff1b8,#eccb85); box-shadow: 0 2px 5px #27352679;
+}
+.district-storage-full:hover span { filter: brightness(1.08) }
+.district-storage-full:active span { transform: scale(.92) }
 .district-storage-full svg { width: 15px; height: 15px }
 .pin-icon {
   width: 31px; height: 31px; border-radius: 9px; display: grid; place-items: center; color: #242c22; background: var(--district);
@@ -138,7 +144,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .save-label.issue { color: #ffdfa1; }
 .reveal-hud { position: absolute; right: max(24px,env(safe-area-inset-right)); top: max(22px,env(safe-area-inset-top)) }
 .hud-hidden .hud, .hud-hidden .district-labels, .hud-hidden .activity-effects { visibility: hidden; pointer-events: none }
-.hud-hidden :is(.district-pin,.district-challenge) { pointer-events: none }
+.hud-hidden :is(.district-pin,.district-challenge,.district-storage-full) { pointer-events: none }
 
 .district-info, .citizen-info, .layout-panel {
   position: absolute; left: max(24px,env(safe-area-inset-left)); bottom: max(86px,calc(env(safe-area-inset-bottom) + 66px));
@@ -343,3 +349,16 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
   .save-label:not(.issue) span:last-child { display: none }
 }
 @media (prefers-reduced-motion: reduce) { .pin-flash { animation: none } }
+
+/* Private village visits: only the road arrow and a temporary session control. */
+.visit-gateway {position:absolute;top:0;left:0;translate:-50% -50%;z-index:2;touch-action:manipulation;}
+.visit-session {position:absolute;top:max(88px,calc(env(safe-area-inset-top) + 65px));right:max(24px,env(safe-area-inset-right));z-index:2;display:flex;gap:4px;align-items:center;justify-content:center;}
+.visit-approval {position:absolute;z-index:3;top:max(135px,calc(env(safe-area-inset-top) + 112px));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);padding:9px;display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--trim);border-radius:12px;box-shadow:var(--shadow);}
+.visit-approval button {width:44px;padding:5px;min-height:44px;flex-shrink:0;}
+.visit-code-display {display:block;font-family:var(--display);font-size:1.65rem;letter-spacing:.13em;color:var(--gold);user-select:all;margin:8px 0;}
+.visit-join-row {display:flex;gap:7px;margin:12px 0;}
+.visit-join-row input {min-width:0;flex:1;background:#263c2e;color:var(--ink);border:1px solid var(--trim);border-radius:9px;padding:9px;text-transform:uppercase;}
+.visit-overlay {position:absolute;inset:0;z-index:5;background:#233c2d;}
+.visit-overlay iframe {display:block;width:100%;height:100%;border:0;}
+.visit-return-bar {position:absolute;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));display:flex;align-items:center;gap:9px;padding:6px 7px 6px 12px;background:var(--panel);border:1px solid var(--trim);border-radius:13px;font:600 1rem var(--display);box-shadow:var(--shadow);}
+@media(max-width:740px){.visit-session{top:max(65px,calc(env(safe-area-inset-top) + 54px));right:10px;}.visit-approval{top:max(112px,calc(env(safe-area-inset-top) + 100px));}}
