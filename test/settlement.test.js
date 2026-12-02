@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { eraModel } from '../src/settlement/building-eras.js';
 import { advise } from '../src/settlement/advisor.js';
 import { createCitizens } from '../src/settlement/citizens.js';
 import { developmentTier, developmentWeights, recruitmentChance } from '../src/settlement/rarity.js';
@@ -684,4 +685,40 @@ test('difficulty changes actual surprise selection without bypassing eligibility
       assert.ok(subsequent?.pose);
     }
   }
+});
+
+
+test('the twenty premium landmarks keep their models and persist after purchase and placement', () => {
+  assert.equal(Object.keys(goldStore).length,20);
+  assert.ok(Object.values(goldStore).every(({price})=>price>=3500));
+  for (const kind of Object.keys(goldStore)) {
+    const state = ample();
+    state.ownedPlots.push('beach');
+    state.gold=100000;
+    const [site] = storeBuildSites(state,kind);
+    assert.ok(site,kind);
+    assert.ok(buyStoreItem(state,kind),kind);
+    assert.equal(buyStoreItem(state,kind),false);
+    const restored = decodeSettlement(JSON.stringify(state));
+    const placed = placeStoreItem(restored,kind,site);
+    assert.deepEqual(placed,site);
+    assert.equal(eraModel({...placed,era:'medieval'}),null);
+    assert.deepEqual(decodeSettlement(JSON.stringify(restored)).buildings.at(-1),site);
+  }
+});
+
+
+test('saved jobs cannot overwrite a different building or complete twice', () => {
+  const state = ample();
+  const project = settleLesson(state,request('industry'),result,()=>0);
+  const copy = () => structuredClone(state);
+  const duplicate = copy();
+  duplicate.jobs.push({...project,id:'project-900'});
+  assert.throws(()=>decodeSettlement(JSON.stringify(duplicate)),/Invalid Forest Epoch save/);
+  const mismatched = copy();
+  mismatched.jobs[0].upgrade = true;
+  mismatched.jobs[0].pose.id = 'shop';
+  assert.throws(()=>decodeSettlement(JSON.stringify(mismatched)),/Invalid Forest Epoch save/);
+  mismatched.jobs[0].upgrade = false;
+  assert.throws(()=>decodeSettlement(JSON.stringify(mismatched)),/Invalid Forest Epoch save/);
 });
