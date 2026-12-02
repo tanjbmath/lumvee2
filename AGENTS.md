@@ -2,35 +2,32 @@
 
 Repository: `tanjbmath/lumvee2`
 
-## 1. Game Identity
+This document supersedes the original adventure-RPG direction. The approved destination is an automated educational civilisation simulator. Existing RPG code, assets and saves are legacy implementation, not requirements for the new core. Migrate deliberately; do not delete unrelated content or overwrite player saves. This rules update does not itself implement the redesign.
 
-- Lumvee: Epochs is a standalone 3D cooperative educational RPG, separate from the original Lumvee.
-- The game combines exploration, monster hunting, resource gathering, crafting, territory development, research and cooperative quests.
-- Education must be meaningfully integrated into permanent gameplay progression.
-- The game should feel like an enjoyable adventure RPG rather than a conventional educational application.
-- The primary audience is children.
+## 1. Game Identity and Core Loop
 
-## 2. World Development
+- Lumvee: Epochs is a standalone 3D educational idle civilisation simulator, separate from the original Lumvee, primarily for children.
+- The player manages and observes a living civilisation rather than controlling an adventurer. Manual character movement, combat, hunting, equipment, crafting inventories and manual gathering are not core gameplay requirements.
+- Core loop: tap a sector occasionally to energise it → observe autonomous citizens producing resources → balance interdependent sectors → accumulate gold and sector development resources → voluntarily complete a randomised educational quiz → watch mystery construction → discover the finished development → personalise the civilisation.
+- Rich in possibilities, simple in execution. The visible world, purposeful citizens and surprise developments are as important as numerical progression. Do not turn the game into a dashboard or a tapping marathon.
+- Keep basic gameplay accessible regardless of quiz performance; solo play must be fully viable.
 
-The initial world progression shall consist of:
+## 2. World and Epoch Progression
 
-1. Forest Epoch
-2. Medieval Epoch
-3. Modern Epoch
-4. Space Epoch
-
-Every new epoch must introduce distinctive environments and terrain, buildings and settlements, monsters and bosses, natural resources, monster materials, weapons and equipment, research opportunities, skills and technologies, quests and cooperative activities.
-
-Previous worlds must remain accessible and relevant after new worlds are unlocked. Progression should introduce new gameplay possibilities rather than merely increasing numerical difficulty.
+- Develop a persistent, expandable civilisation that evolves visually and functionally through historical and technological epochs. Preserve continuity, earlier discoveries and player customisation.
+- Begin with a small settlement and a coherent playable slice of one epoch. Candidate progression: primitive/forest, medieval, industrial, modern and space. Exact epoch order, names, boundaries and asset-dependent content remain subject to review.
+- Each epoch must introduce meaningful buildings, citizen occupations, activities, transport, technologies and environmental details; avoid mere reskins or numerical inflation.
+- Prefer a continuous evolving civilisation with naturally shaped sectors, roads, rivers, landmarks and reserved expansion land. Do not discard previous progress at epoch transitions.
+- Establish and test the initial sector loop before expanding to later epochs. Verify available assets before committing to specific building or vehicle designs.
 
 ## 3. KayKit Asset-First Development
 
-- KayKit shall be the primary source of 3D characters, animations, environments, buildings, equipment and decorative assets.
-- Inspect actual available assets before designing new monsters, characters, buildings, weapons or environments.
+- KayKit shall be the primary source of 3D citizens, animations, environments, buildings, UI artwork and decorative assets.
+- Inspect actual available assets before designing new citizens, buildings, vehicles, interfaces or environments.
 - Gameplay designs must correspond to assets that are genuinely available.
-- Prioritise free KayKit assets for the primary visual direction and free Quaternius assets for monster diversity.
+- Prioritise free KayKit assets for the primary visual direction and free, compatible Quaternius assets where needed.
 - Paid assets require explicit user approval before purchase.
-- Quaternius is an approved complementary asset source for monsters and bosses across all epochs. Prefer free, appropriately licensed, rigged and animated models that fit the established KayKit-style art direction and the intended creature behaviour.
+- Quaternius remains an approved complementary source, including optional creatures where relevant; prefer appropriately licensed, rigged and animated models that fit the established KayKit-style art direction. Combat and boss content are not required.
 - Kenney, Poly Pizza and Gobkit shall remain candidate supplementary sources for future asset gaps. Consider them only when suitable assets are unavailable from the approved primary sources; do not import assets simply because they are free.
 - Other external asset libraries may only be introduced when suitable assets are unavailable from the approved sources and the alternative maintains visual consistency.
 - Check each candidate's actual free-tier contents, commercial-use and redistribution terms, attribution requirements, model scale, proportions, palette, materials, animation quality and mobile performance before import. Paid assets still require explicit user approval.
@@ -46,79 +43,57 @@ Previous worlds must remain accessible and relevant after new worlds are unlocke
 
 - Maintain a consistent, polished KayKit-style low-poly visual identity.
 - Construct detailed and purposeful environments rather than randomly distributing assets.
-- Maps must contain recognisable landmarks, pathways, resource habitats and exploration opportunities.
-- Characters must have appropriate idle, movement, attack, interaction and damage animations where supported.
+- Maps must contain recognisable landmarks, pathways, natural resource habitats, visually distinct sectors and purposeful activity spaces.
+- Characters must have appropriate idle, movement, work, rest, sleep, wake-up, social and interaction animations where supported.
 - Animation transitions must be smooth.
 - Buildings, trees, rocks and other obstacles must have appropriate collision boundaries.
-- Prevent clipping, floating objects, inaccessible paths and obstructed player visibility.
+- Prevent clipping, floating objects, inaccessible paths and obstructed camera visibility and citizen navigation.
 - Use reusable models, shared materials, texture caching, instancing and appropriate level-of-detail strategies where beneficial.
 - Load epoch-specific assets only when required.
+- Buildings must look charming, colourful, toy-like and recognisably KayKit-style, with varied roofs, silhouettes, materials and details. Avoid dull institutional/UTARSim-style blocks and crude geometry substitutes, including in modern and space epochs.
+- Visual enjoyment is a first-class acceptance criterion: show construction stages, purposeful citizen actions, transport, ambient motion, lighting, day/night activity and appropriate sound alongside the simulation, not as deferred polish.
 - Maintain smooth gameplay on both desktop and mobile devices.
 - Do not sacrifice visual quality unnecessarily when optimising performance.
 
-## 5. Player Controls
+## 5. Controls, Activity and Observation
 
-- Support desktop keyboard controls and mobile virtual joystick controls.
-- Mobile controls must be responsive, intuitive and appropriately positioned.
-- Character movement, camera movement and interaction controls must remain consistent across worlds.
-- Provide clear feedback for attacks, damage, gathering, interactions and quest completion.
-- Gameplay interfaces must not unnecessarily obstruct the world.
-- Verify controls on both desktop and mobile after relevant changes.
+- Full-screen 3D world with intuitive desktop and touch camera pan, orbit and zoom. Distinguish taps from camera drags/pinches; no mandatory joystick or avatar controls.
+- Tapping within a sector restores its activity and wakes/restimulates its citizens. A small number of occasional taps should suffice; cap activity and provide no advantage for spamming at full activity.
+- Activity gradually declines after a period without interaction. Some citizens visibly sit, rest or sleep with floating Zzz symbols; tapping wakes them with playful animations. Passive output remains available at a reduced rate. Activity and stress are separate: tapping does not erase welfare bottlenecks.
+- No punitive inactivity, forced check-ins, compulsory streaks, irreversible damage or offline crises. Exact activity durations, decay curves, idle production and optional offline progress limits must be tuned through playtesting rather than fixed now.
+- Support unobstructed observation, optional HUD hiding and free camera. Citizen following, cinematic/street-level camera and simulation speed controls are optional later enhancements.
+- Preserve intuitive controls on desktop and mobile; ensure small-looking icons have generous touch targets.
 
-## 6. Monster Hunting and Combat
+## 6. Autonomous Citizens, Sectors and Interdependency
 
-- Monster hunting is a core gameplay mechanic.
-- Monster types must be based on verified available character assets. KayKit and Quaternius are approved monster sources; use Quaternius to expand creature and boss variety without replacing suitable existing monsters unnecessarily.
-- Each epoch must introduce distinctive monsters and exclusive monster materials.
-- Monsters should inhabit appropriate regions rather than appearing randomly throughout the world.
-- Different monsters should have identifiable attack patterns, behaviours and capabilities where practical.
-- Combat difficulty must increase gradually as players progress.
-- Equipment and skill progression must remain meaningful.
-- Combat animations must correspond correctly to gameplay actions.
-- Monsters must not spawn inside buildings, inaccessible terrain or designated safe areas.
-- Cooperative hunting must provide individual rewards to eligible participants.
-- Combat shall remain child-friendly without graphic violence.
+- Divide the civilisation into distinct, interconnected sectors. Initial playable scope should prioritise industry, agriculture, residential and entertainment; education/research, commercial and environmental sectors can be introduced progressively.
+- Industry supplies productivity/material capacity, agriculture supplies food capacity, residential provides housing and workforce, entertainment provides recreation and stress recovery, education advances knowledge and technology, commerce supports trade, and environment supports sustainability.
+- Sectors must genuinely influence one another. For example, industrial overdevelopment increases workload, stress, food and workforce demand; insufficient entertainment limits sustainable output. Agriculture depends on workers and tools; housing and workforce depend on food and welfare. Introduce additional dependencies gradually.
+- Use understandable, recoverable bottlenecks that slow development rather than trap a child. No death, bankruptcy, permanent deterioration or loss of progress as punishment for imbalance.
+- Citizens autonomously have meaningful destinations and activities: homes, workplaces, farming, construction, deliveries, shopping, rest and recreation as appropriate. Movement must not be random wandering disconnected from the simulation. Show workload, stress, rest and recovery through observable behaviour.
+- Use occupations, schedules, task allocation, accessible entrances and efficient navigation. Recalculate affected routes after layout changes. Scale using aggregate economic simulation with representative visible agents where needed; do not simulate or network-sync every citizen at full fidelity.
+- No manual resource chopping/mining, hiring micromanagement or material transport controls required from the player. Citizens perform the work.
 
-## 7. Gathering, Materials and Crafting
+## 7. Economy and Sector Upgrade Eligibility
 
-Maintain three material categories:
+- Keep the player-facing economy to universal Gold plus exactly one exclusive development currency per unlocked sector. Do not add lumber/flint/monster inventories, recipe chains or a separate global quiz currency.
+- Education uses Knowledge and industry uses Productivity. Suggested other names: agricultural Food/Growth, residential Community, entertainment Joy, commercial Commerce and environmental Nature. Names and rates other than the explicitly chosen resources remain reviewable. Treat spendable development resources separately from actual population, food needs and welfare so spending does not consume citizens or cause artificial starvation.
+- Citizens generate gold and their sector-specific resource through simulated activity. Production depends on development, activity and sector interdependencies. Economy updates must be bounded, consistent and nonnegative.
+- When both gold and that sector's resource meet the required threshold, show a tiny contextual upgrade icon in that sector. The player voluntarily presses it to begin a quiz. Do not automatically interrupt ordinary play with a quiz.
+- Use centrally configurable thresholds, costs, production rates and scaling; no fixed values are approved yet. Reserve/revalidate resources and settle upgrades atomically, avoiding duplicate spending, double rewards and races.
+- Failed, abandoned or interrupted quizzes must not destroy existing progress or waste upgrade funds. No paid random rewards or pay-to-win progression.
 
-- Natural resources obtained through activities such as woodcutting, mining, farming and fishing.
-- Woodcutting and mining must interact with actual trees and rocks in their habitats, using suitable visible tools and character animations, not instantly collecting pre-placed lumber and flint piles. Credit the material only once the action completes. Depleted nodes must not leave invisible obstacles; renewable nodes must not respawn around the player.
-- Monster materials obtained through hunting.
-- Manufactured components produced through crafting or functional buildings.
+## 8. Educational Challenges and Surprise Development
 
-All three categories must contribute meaningfully to progression.
-
-- Each epoch must introduce exclusive resources and materials.
-- Earlier materials should retain practical uses in later epochs.
-- Crafting requirements must be reasonable and increase progressively.
-- Avoid excessive repetitive grinding without meaningful progression.
-- Inventory quantities must never become negative.
-- Resource collection, crafting, trading and item consumption must prevent duplication and lost updates.
-
-## 8. Knowledge Points
-
-Knowledge Points (KP) are the primary research and skill-development currency.
-
-- KP must be earned through approved educational activities from MiniSTEP.
-- KP rewards must be proportional to quiz difficulty, actual performance and appropriate activity effort.
-- More challenging quizzes must provide greater potential rewards.
-- Incorrect answers must not deduct previously earned KP.
-- No KP rewards shall be granted for unanswered questions.
-- KP must not expire.
-- KP cannot be purchased using gold or real money.
-- KP cannot be transferred between players.
-- Quiz completion must not impose a time-based gameplay allowance.
-- Players must retain access to basic gameplay regardless of their KP balance.
-
-The proposed reward calculation is:
-
-**KP = Correct Answers × Difficulty Multiplier × Activity Effort Multiplier**
-
-Reward calculations must accommodate different quiz formats and question weightings where necessary.
-
-All multipliers must be centrally configurable rather than hardcoded throughout the game.
+- Upgrade flow: select language/learning category and difficulty; automatically select an eligible quiz/activity from the approved content registry. Players do not select the exact quiz. Keep quiz preference separate from the advisor language preference.
+- The actual quiz score and difficulty, calibrated for activity length and effort, determine the magnitude of development. Meaningful progress must be attainable at every difficulty; harder quizzes offer proportionately greater potential, not exclusive access to entire epochs.
+- Never disclose the specific building, upgrade type, blueprint, silhouette, reward tier table or construction result before or during the quiz. Do not reveal the exact outcome on the quiz results screen either; the world itself reveals it through construction.
+- After completion, choose an eligible, useful, affordable, epoch-appropriate outcome through controlled randomisation and existing sector needs, prior discoveries and available space. Outcomes may range from a minor improvement or decoration to new buildings, occupations, multiple developments or technological advances. Do not make all civilisations follow identical sequences.
+- Persist the resolved outcome and construction job once, together with appropriate economic settlement; reopening, refreshing, reconnecting or changing devices must not reroll or duplicate it. Validate valuable rewards authoritatively for cloud-backed progress.
+- Immediately initiate visible preparation and construction: workers deliver materials, foundations/frameworks appear, walls/roof/scaffolding progress, and buildings finish with a satisfying visual/audio reveal. Use suitable finished assets and staged visuals; conceal exact identities where practical without hiding meaningful construction progress.
+- Completion should reveal the building naturally in the world, optionally with small celebratory effects; citizens then use it. No mandatory full-screen reward announcement. Upgrading existing buildings must also show progress.
+- Incorrect answers must not deduct earned progression, and no reward credit for unanswered questions. Retain appropriate learning feedback and practice opportunities. Avoid punitive failure, excessive waiting or artificial urgency. Earlier or unselected developments should remain attainable through later play.
+- Exact scoring formulas, difficulty tiers, quiz lengths, construction times and reward distributions are not yet approved; centralise and playtest them. A discovery book showing only already discovered content is optional, not a required first-phase feature.
 
 ## 9. MiniSTEP Integration
 
@@ -130,65 +105,41 @@ All multipliers must be centrally configurable rather than hardcoded throughout 
 - Arithmetic Practice replaces the former Ringgit Shop activity.
 - Respect applicable MiniSTEP trial and full-access restrictions.
 - Do not expose private student or family information across applications unnecessarily.
-- Each child's learning difficulty must be independent of their in-game character level.
+- Each child's learning difficulty must be independent of their civilisation progression.
 - Encourage meaningful practice, question diversity and revision of incorrectly answered questions.
-- Repeated exploitation of identical easy questions must not provide unlimited efficient KP farming.
-- Do not introduce compulsory daily streaks, learning timers or expiring educational rewards.
+- Repeated exploitation of identical easy questions must not provide unlimited efficient upgrade farming.
+- Do not introduce compulsory daily streaks, learning timers or expiring educational rewards. Preserve the complete authoritative bank and stable IDs; filter eligibility at selection time without deleting questions or required fields.
 - Cache compatible question-bank releases to minimise unnecessary database reads and network transfers.
 - Do not modify the MiniSTEP repository without explicit authorisation.
 
-## 10. Research and Skill Mastery
+## 10. Advisor and Multilingual Guidance
 
-- Every newly acquired skill and every skill upgrade must require Knowledge Points, except essential starting abilities.
-- Character XP alone must not unlock advanced skills.
-- Skills must have progressively increasing mastery requirements.
-- Full mastery must require substantial and sustained learning.
-- Advanced mastery should also require relevant practical gameplay achievements.
-- Research must unlock meaningful abilities rather than only insignificant numerical bonuses.
-- Previously unlocked skills must remain permanently available.
-- Research prerequisites must prevent inappropriate progression skipping.
-- Players should be able to develop different specialisations without being permanently restricted to one character class.
-- Research and mastery costs must be configurable.
+- A consistent child-friendly advisor character provides short, humorous, actionable bottleneck guidance and occasional celebrations. Example: “O-oh! Our workers are so tired, even their hammers need a holiday! Let's build somewhere fun!”
+- Prefer a small animated advisor portrait or understandable icon over the affected sector; tap to open the dialogue, dismiss it, or navigate to the sector that needs development. Ordinary bottlenecks must not crowd the world with automatic text pop-ups. Limited first-time tutorial prompts may be automatic; keep them brief.
+- Trigger only meaningful state changes, prioritise actionable bottlenecks, use cooldowns and multiple dialogue variants. Ordinary inactivity is communicated primarily through sleeping animations. No repeated prompts on every tap, shaming or pressure.
+- Initial child-profile setup offers English, Bahasa Melayu, 华文 or Mixed. All advisor dialogue follows this preference; in Mixed mode randomly select one of the three languages per dialogue, avoid excessive repetition, and keep an individual dialogue in a single language.
+- Store preferences per child, allow changes without progression loss, and maintain a central localised dialogue bank with natural, age-appropriate humour. Keep interface labels consistent/readable in mixed mode; quiz language choice remains independent. Optional narration or translation should match the chosen language.
 
-The proposed five mastery levels are:
+## 11. Personal Civilisation and Freeform Design Mode
 
-1. Novice
-2. Apprentice
-3. Skilled
-4. Expert
-5. Master
-
-Research categories may include combat, gathering, crafting, construction, commerce, technology, exploration and cooperation.
-
-Exact KP costs and mastery requirements must be balanced through testing and user review.
-
-## 11. Personal Territory Ownership
-
-- Every player shall have their own persistent, expandable personal territory.
-- Personal territory replaces the concept of owning only a private house.
-- Players must be able to construct, reposition, upgrade and decorate approved buildings.
-- Territories should develop alongside civilisation progression.
-- Previously constructed buildings must remain available when later epochs are unlocked.
-- Buildings should provide meaningful functions where appropriate.
-- Each functional building must expose its own context-sensitive interaction when the player approaches it, using the shared keyboard/mobile interact control. Do not centralise building services at a signpost. The construction signpost is for core construction and rearrangement only; crafting, resting, storage, research, commerce and other services belong to their corresponding buildings. Interaction locations must follow a building's actual saved position after construction or relocation.
-- Territory construction may require gold, natural resources, monster materials, manufactured components and researched blueprints.
-- Building placement must prevent invalid overlapping, blocked access routes and out-of-bound constructions.
-- Territory construction and relocation must support direct drag-and-drop of the actual 3D building preview on desktop and touch devices, free positioning within the permitted territory, a rotation slider, a green/red placement footprint, explicit tick confirmation and cancellation. Previewing or cancelling must not spend materials or change saved layouts. Keep gameplay movement and attack controls disabled while editing. Preserve positions and rotations in compact saved layouts and migrate older layouts without losing buildings.
-- Territory layouts must be saved as compact structured data rather than complete 3D scenes.
-- Territory development must remain achievable for solo players.
+- Each child owns a persistent, expandable civilisation. Buildings are normally selected, placed and constructed autonomously as development outcomes. The player can personalise the layout.
+- Provide a pause/design mode that freezes simulation, citizen actions, production, construction, in-game time and advisor prompts while editing. Resume without penalty.
+- Drag and drop actual 3D building previews freely anywhere within their assigned sector. No fixed tile grid or mandatory grid snapping. Provide a rotation slider, green/red footprint feedback, sector boundary highlight, explicit tick confirmation and cancellation on desktop and touch.
+- Validate the entire rotated footprint within the sector and suitable terrain; avoid overlap, roads, water, protected obstacles and inaccessible entrances. Invisible validation/navigation grids may be used internally but must not constrain visible freeform placement.
+- Relocation is free, does not reset level or construction progress, and must preserve building identity and function. Preview/cancel must not mutate committed state or deduct currency. Recompute citizen paths on resume and ensure active construction remains valid.
+- Automated development must respect customised placements; do not silently rearrange the player's buildings. Support appropriate reserved space and safe expansion; optional position locks, undo and decoration editing can be added after the core.
+- Persist compact structured layouts with stable IDs, coordinates, rotations, sector ownership and construction state, not full 3D scenes; safely migrate existing data.
 
 ## 12. Cooperative Gameplay
 
-- Players must be able to invite friends to their personal territory.
-- Friends may cooperate in exploration, monster hunting, gathering, construction and quests.
-- Both landowners and eligible visiting players must receive appropriate cooperative quest rewards.
+- Players must be able to invite friends to their personal civilisation.
+- Friends may visit and observe each other's unique civilisations; later cooperation may include authorised trade, shared projects and educational challenges.
+- Both owners and eligible visiting players must receive appropriate rewards for approved shared activities.
 - Rewards must reflect meaningful participation.
 - Players must not be able to repeatedly claim the same quest reward through reconnecting or refreshing.
-- Cooperative quest progress must remain consistent across connected devices.
+- Shared project progress must remain consistent across connected devices.
 - Visitors must not destroy, move or remove another player's buildings without explicit permission.
-- Visitors must not steal or access another player's private inventory.
-- Territory defence missions must be optional.
-- Ordinary monster attacks must not permanently destroy personal territory buildings.
+- Visitors must not access or alter another player's private resources, quiz records or profile.
 - Prefer private invitation-based rooms and preset quick-chat messages.
 - Do not introduce unrestricted public chat without explicit approval.
 - Design multiplayer architecture from the beginning, even when multiplayer features are implemented in later phases.
@@ -196,15 +147,15 @@ Exact KP costs and mastery requirements must be balanced through testing and use
 ## 13. Firebase and Cost Sustainability
 
 - Firebase usage must be designed for low ongoing operating costs.
-- Public maps, static quest definitions, research definitions and game assets should be served as static resources wherever practical.
+- Public terrain, static sector/building/upgrade definitions and game assets should be served as static resources wherever practical.
 - Do not store static 3D world layouts in Firestore unnecessarily.
-- Load data only when relevant to the active player, territory or multiplayer room.
+- Load data only when relevant to the active child profile, civilisation or multiplayer room.
 - Avoid unnecessary real-time listeners, polling and repeated reads.
 - Detach inactive listeners when players leave rooms or areas.
-- Do not write character movement to Firestore every frame.
+- Run citizen movement, pathfinding, sector activity, economy ticks, construction animation and other transient simulation locally where appropriate. Do not write movements, taps or per-tick production to Firestore; persist compact meaningful state through batched/checkpointed saves, including pending surprise outcomes and timestamps.
 - Use an appropriate lightweight synchronisation mechanism for transient multiplayer state.
 - Persist meaningful progress using efficient, reliable save operations.
-- Use transactions or other appropriate atomic mechanisms for inventory changes, currency deductions, research purchases and quest rewards.
+- Use transactions or other appropriate atomic mechanisms for currency deductions, construction commitments, quiz reward settlement and shared rewards.
 - Protect against race conditions, duplicate transactions and lost updates.
 - Estimate and evaluate database reads, writes, bandwidth and storage implications before introducing major features.
 - Optimisation must never weaken security, data integrity or essential functionality.
@@ -212,14 +163,14 @@ Exact KP costs and mastery requirements must be balanced through testing and use
 ## 14. Account Security and Data Integrity
 
 - Never trust the client alone to authorise valuable rewards or modify another player's data.
-- Validate account ownership, territory permissions, reward eligibility and economic transactions.
+- Validate account ownership, civilisation permissions, reward eligibility and economic transactions.
 - Protect Firebase resources using appropriate authentication, security rules and abuse prevention.
 - Never expose private credentials, service account keys or administrative secrets in the repository.
 - Use secure server-side validation for valuable progression transactions where necessary.
-- Prevent duplicate rewards, currency manipulation and unauthorised inventory changes.
+- Prevent duplicate rewards, currency manipulation and unauthorised sector resource or building changes.
 - Design recovery mechanisms for interrupted saves and disconnected multiplayer sessions.
 - Preserve existing player progress when introducing new features.
-- Version persistent data schemas and provide safe migrations when required.
+- Version persistent data schemas and provide safe migrations when required. Do not overwrite legacy RPG saves with incompatible civilisation data; use versioned migration or separate recoverable save namespaces. Guard concurrent access to the same child profile and make upgrade settlement idempotent.
 
 ## 15. Mandatory Data and Functionality Preservation
 
@@ -227,7 +178,7 @@ No update, optimisation, refactor, bug fix or feature implementation may uninten
 
 Before modifying relevant systems:
 
-- Inventory existing question banks, skills, items, quests, assets and gameplay features.
+- Inventory existing question banks, learning activities, legacy data, buildings, assets and gameplay features.
 - Record stable identifiers, content and relevant data counts.
 - Identify affected dependencies and workflows.
 
@@ -240,14 +191,14 @@ After implementation:
 
 Equal data counts alone are insufficient to demonstrate content preservation.
 
-Intentional removal or replacement of existing features or content requires explicit user approval.
+Intentional removal or replacement of existing features or content requires explicit user approval. The approved core direction supersedes RPG mechanics, but is not blanket permission to delete data, assets, question-bank content or unrelated functionality. Document migration and affected legacy features before replacing them.
 
 ## 16. Development Architecture
 
 - Use Three.js as the primary 3D rendering engine.
 - Maintain modular, reusable gameplay systems.
-- Separate game rendering, character controls, combat, inventory, research, quests, persistence and multiplayer logic where practical.
-- Use data-driven definitions for monsters, items, buildings, skills, recipes, quests and epochs.
+- Separate game rendering, camera/input, sector simulation, citizen AI/navigation, economy, quiz integration, construction, layout, persistence and multiplayer logic where practical.
+- Use data-driven definitions for sectors, resources, buildings, occupations, dialogue, upgrade outcomes, construction stages and epochs.
 - New epochs should reuse established systems without duplicating the entire game engine.
 - Keep dependencies minimal and justified.
 - Avoid unnecessary rewrites and architectural complexity.
@@ -261,8 +212,10 @@ Intentional removal or replacement of existing features or content requires expl
 - Preserve unrelated gameplay mechanics and visual designs.
 - Test affected systems and likely regressions.
 - Verify desktop and mobile responsiveness.
-- Verify asset loading, animation transitions, collisions and character movement.
-- Verify inventory, currency, research and quest reward integrity.
+- Verify asset loading, animation transitions, collision/footprint validation, camera controls, purposeful NPC movement, and navigation after relocation.
+- Verify activity decay/recovery, stress independence, sector dependencies, resource eligibility, quiz scoring, surprise concealment, construction reveal and atomic reward integrity.
+- Verify pause/resume, freeform placement, multilingual dialogue selection, compact mobile HUD, safe reloads and no duplicated or rerolled upgrades.
+- Assess visual enjoyment, construction clarity and mobile performance through runtime checks; do not treat code inspection as visual validation.
 - Verify multiplayer synchronisation and reconnect behaviour when relevant.
 - Verify MiniSTEP compatibility and question-bank preservation when relevant.
 - Distinguish code inspection from actual runtime testing.
@@ -293,32 +246,18 @@ Routine approved development should be implemented directly without repeatedly r
 
 ## 20. Core Development Philosophy
 
-Learning permanently expands player capabilities.
+Tap to energise. Balance interdependent sectors. Learn to advance. Watch citizens build. Discover unexpected developments. Personalise freely. Evolve a civilisation that is uniquely yours.
 
-Hunting provides rare materials.
+Visual enjoyment and meaningful learning are coequal with economic progression. Complexity belongs in the underlying simulation, not in the player's interface. Avoid idle mechanics that pressure children to play continuously.
 
-Gathering supports construction and production.
+## 21. Typography and Icon-First UI Art Direction
 
-Research unlocks skills and technology.
-
-Personal territory provides lasting progression.
-
-Cooperation makes achievements more rewarding.
-
-Every significant development decision should support these principles.
-
-## 21. Typography and UI Art Direction
-
-- Adopt typography inspired by KayKit's promotional banners.
-- Maintain a consistent, playful adventure-game visual identity across all epochs.
-- Use bold display fonts for titles, world names, menus and major announcements.
-- Use complementary, readable fonts for dialogue, inventory, research descriptions and quizzes.
-- Avoid generic website-style interfaces.
-- Design buttons, panels, icons and menus to complement KayKit's low-poly art direction.
-- Use commercially permitted fonts and verify their licences.
-- Self-host approved web fonts to minimise external dependencies.
-- Maintain readability across desktop and mobile screens.
-- Keep exact font selection open until visually reviewed; do not assume that a proposed alternative is KayKit's actual typeface.
+- Use KayKit-inspired symbols, playful typography, textured game-style buttons and cohesive low-poly art across epochs. Prioritise actual compatible assets; do not claim a font is KayKit's actual typeface without verification.
+- Visuals first, symbols second, text on demand. Keep the world unobstructed with minimal permanent HUD (gold and essential controls). Show sector-specific resource details when selected or requested.
+- Use small floating contextual icons for upgrades, advisor guidance and meaningful conditions; hide indicators when no action is needed. Use Zzz, motion, construction scaffolding and expressive citizen animations instead of repeated text or dense statistics.
+- Avoid generic website-style controls, administrative dashboards and excessive floating numbers or labels. Use legible, recognisable symbols, sufficient contrast, generous touch areas and a compact dismissible dialogue/quiz interface.
+- Use commercially permitted fonts, verify licences and self-host approved fonts. Choose complementary readable fonts for English, Malay and Chinese, including appropriate Chinese glyph coverage. Exact font choice remains open to visual review.
+- Support desktop and mobile layouts, optional HUD hiding and on-demand explanations. Do not reveal surprise construction outcomes via icon labels, tooltips or notifications.
 
 ## 22. Parent Accounts and Child Profiles
 
@@ -326,7 +265,7 @@ Every significant development decision should support these principles.
 - Each parent account may create and manage up to four child profiles, with the maximum centrally configurable.
 - Children must not require individual email addresses or Google accounts.
 - Each child profile must have a unique, persistent identifier.
-- Character progression, Knowledge Points, skills, inventory, gold, territory, achievements and learning records must be stored independently for each child.
+- Civilisation progression, sector activity/resources, gold, building layouts, pending surprise construction jobs, language preferences, discoveries, achievements and learning records must be stored independently for each child.
 - Parents must be able to create, rename, select and delete child profiles.
 - Profile deletion must require explicit confirmation to prevent accidental progress loss.
 - Support switching between child profiles without requiring the parent to sign in again.
@@ -335,60 +274,19 @@ Every significant development decision should support these principles.
 - Prevent accidental overwriting of progress when the same child profile is accessed simultaneously from multiple devices.
 - Validate ownership and permissions for all child-profile data.
 - Do not collect unnecessary personal information about children.
-- Public multiplayer interfaces must display character names rather than parent account details.
+- Public multiplayer interfaces must display child-profile or civilisation display names rather than parent account details.
 - Account-level access entitlements must be separated from individual child progression.
 - Minimise Firebase reads by loading only the selected child's detailed gameplay data.
 - Do not continuously synchronise inactive child profiles.
 - Maintain architectural compatibility with potential future account integration across Lumvee, MiniSTEP and other games without unnecessarily coupling their gameplay data.
 - Keep Firebase projects independent at this stage; do not merge or migrate existing projects without explicit approval.
 
-## 23. Child-Friendly Gameplay Depth and Long-Term Direction
+## 23. Child-Friendly Depth, Phasing and Acceptance
 
-The governing design principle is **rich in possibilities, simple in execution**. Lumvee: Epochs is a cooperative educational civilisation-building adventure RPG. Players should experience the satisfaction of developing a civilisation from modest beginnings through exploration, creativity, practical achievements and knowledge.
-
-### Interconnected gameplay pillars
-
-- Exploration: discover locations, hidden paths, caves, ruins, treasures, species and resources.
-- Monster hunting: provide varied encounters, rare drops, equipment progression, bosses and optional cooperative hunts.
-- Resource gathering: collect, harvest, chop, mine and fish where appropriate to the epoch.
-- Farming and animal care: grow crops, discover seeds, care for animals and collect useful produce; keep care forgiving and avoid punitive maintenance.
-- Crafting and invention: turn resources into useful tools, equipment, furniture, buildings, components and technologies.
-- Territory development: construct, expand, upgrade and decorate personal settlements; introduce useful NPC residents and their requests where appropriate.
-- Learning and research: use approved MiniSTEP activities to earn permanent Knowledge Points and research meaningful capabilities and technologies.
-- Social and cooperative play: invite friends, visit territories, help with activities, undertake cooperative expeditions and quests, and allow selected trading only with appropriate permissions and economic safeguards.
-
-These pillars must reinforce one another rather than become disconnected minigames. Activities must have meaningful practical, progression, discovery or creative value. Preserve multiple viable ways to play, and avoid excessive grinding or redundant resource systems.
-
-### Always provide meaningful choices
-
-- At each playable progression stage, offer multiple accessible objectives rather than a single compulsory quest chain. Completing a quest or milestone must open or coexist with further meaningful activities.
-- Support a range of optional objective lengths: instant actions (approximately 10–30 seconds), short activities (1–3 minutes), medium projects (5–15 minutes), longer projects across sessions, and major civilisation milestones.
-- These durations are design targets, not time limits or mandatory play schedules.
-- A child with only five minutes to play should be able to accomplish something meaningful and stop without penalty.
-- Maintain repeatable activities such as gathering, hunting, farming, exploration, learning and creative territory development after scripted quests are completed.
-- Provide clear, concise suggestions for what to do next without forcing an activity or overwhelming the player with simultaneous objectives.
-- Make repeat visits worthwhile through optional discoveries and dynamic events, such as travelling merchants, rare encounters, resident requests, treasure, festivals or cooperative rescue missions.
-- Events must be opportunities, not obligations. No compulsory daily login, streak pressure, punitive expiry, permanent loss of progression due to inactivity, or designs that pressure children to play continuously. Solo progression must remain achievable without waiting for friends.
-
-### Simplicity and accessibility
-
-- Introduce mechanics progressively through short interactions, visual cues and contextual guidance; do not expose all systems or lengthy tutorials at the beginning.
-- Prefer simple visual recipes, readable icons with clear meanings, short quest objectives and context-sensitive interactions over nested menus, complex crafting trees and dense statistics.
-- Keep controls consistent and easy for children on desktop and mobile. Prefer automatic targeting and a simple primary attack action where compatible with the combat design.
-- Keep core combat statistics understandable (such as health, attack and defence). Avoid unnecessary character statistics, complex class restrictions and additional currencies. Gold, Knowledge Points and material inventories should be sufficient for the core economy unless a clearly justified change is approved.
-- Present research and mastery as approachable discoverable skills and inventions while preserving the existing Knowledge Point and mastery requirements.
-- Prefer forgiving mechanics over punishing survival systems; ordinary activities must remain accessible regardless of the player's learning progress.
-- Validate each feature for clarity, readability, touch usability, meaningful feedback and age-appropriate cognitive load. Complexity should be in the underlying interactions and possibilities, not the interface.
-
-### Meaningful education and epoch progression
-
-- Education must expand civilisation capabilities by unlocking researched skills, tools, buildings, inventions and technologies. Preserve the existing KP reward, permanence, access and anti-abuse rules.
-- Do not require a quiz for every ordinary action, attack, gathering interaction or movement. Learning should complement the adventure rather than continually interrupt it.
-- Each epoch must introduce distinctive gameplay possibilities, not merely reskin existing locations or increase enemy statistics. Earlier worlds, useful materials, unlocked skills and progression must remain accessible and relevant.
-- Planned examples: Forest Epoch — gathering, hunting, basic tools, farming and shelters; Medieval Epoch — blacksmithing, livestock, markets, mining and settlement construction; Modern Epoch — electricity, machines, vehicles, production and scientific inventions; Space Epoch — spacecraft, planetary expeditions, alien resources and colonies.
-- These epoch examples and activity pillars establish the approved long-term design direction, subject to asset availability, technical feasibility and incremental balancing. They do not require all features to be implemented in the next development phase.
-- Preserve the existing asset-first, data preservation, security, performance, cost sustainability and cooperative architecture rules. Build and verify small, coherent gameplay increments before adding further systems.
-
-### Feature acceptance criteria
-
-For each substantial gameplay addition, verify that it is understandable to a child, provides meaningful choices or progression, connects to the established gameplay loop, does not invalidate earlier content, remains accessible to solo players where relevant, avoids unnecessary interface complexity, and does not introduce avoidable recurring operating costs or pressure to play.
+- Establish the initial four-sector loop in a small, visually appealing settlement first; ensure tapping, autonomous work, bottlenecks, voluntary quizzes, surprise construction and freeform customisation all work together.
+- Suggested development sequence: camera/world and sector boundaries; purposeful citizens and visible activities; simple economy and activity decay; sector dependencies and compact advisor; quiz integration and surprise construction; paused freeform design mode; persistence and performance; additional sectors/epochs; later multiplayer. Implement in small coherent increments, with visual quality throughout. Exact sequence may be adjusted after inspecting existing code.
+- Introduce mechanics gradually with short visual cues, not lengthy tutorials. Provide meaningful short-session achievements and optional long-term projects, without compulsory sessions, streaks, expiring rewards or constant tapping.
+- Progress should be forgiving and accessible for solo children of differing learning abilities. No permanent penalties for imbalance or mistakes. Optional events and cooperation must be opportunities, not obligations.
+- Keep all tuning values data-driven. Numerical thresholds, tap decay, scoring weights, construction duration, epoch names, extra currencies' naming and optional features remain provisional until tested and approved; do not treat illustrative prior examples as fixed specifications.
+- For each substantial change verify child comprehension, mobile touch usability, visually appealing KayKit-compatible assets, observable autonomous activity, sector interdependency, nonpunitive progression, question bank preservation, safe persistence and reasonable operating costs.
+- Existing RPG implementation and README may still describe the earlier build until migration. Do not claim the redesign is implemented or deployed merely because these rules are updated. Update implementation documentation as actual features change.
