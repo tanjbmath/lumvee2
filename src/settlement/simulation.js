@@ -250,14 +250,12 @@ function developmentOptions(state, sector) {
   const builds = occupied(state);
   const { plots, extraPlots, developments, mature } = sectors[sector];
   const catalog = forestProgress(state).stageIndex >= townshipMilestone ? [...developments,mature] : developments;
-  const count = kind => builds.filter(item => item.id.startsWith('building-') && item.kind === kind && item.sector === sector).length;
+  const commissioned = kind => builds.some(item => item.id.startsWith('building-') && item.kind === kind && item.sector === sector);
   const id = `building-${state.nextId}`;
   const placement = (kind,preferred) => findPlacement({id,kind,sector},preferred,builds,state.ownedPlots);
 
-  const unique = catalog.filter(kind=>count(kind) === 0)
+  return catalog.filter(kind=>!commissioned(kind))
     .map(kind=>placement(kind,kind === mature ? [...extraPlots,...plots] : [...plots,...extraPlots])).filter(Boolean);
-  if (unique.length || state.districts[sector].level <= developments.length) return unique;
-  return developments.filter(kind=>count(kind) === 1).map(kind=>placement(kind,[...extraPlots,...plots])).filter(Boolean);
 }
 
 function findPlacement(item,preferred,placements,ownedPlots) {
@@ -429,19 +427,29 @@ export function settleLesson(state, request, result, random = Math.random) {
     state.discoveries.push(fishingReward);
     return {type:'fishing',sector};
   }
-  // Explicit rarity tiers, rather than model size, determine the weighted draw.
-  // The existing placement and township gates are applied before the draw.
-  let pose, upgrade = false;
-  if (options.length) {
+  const newDevelopment = options.length > 0;
+  const specialConstruction = ['pasture','lanternPost','smithYard'].includes(options[0]?.kind);
+  // Keep the first development available to establish each district. Once
+  // established, roll between construction and improving an existing site.
+  const roll = newDevelopment ? random() : 0;
+  const { improvementStart, improvementChance } = tuning.rewardRarity;
+  const improvementEnd = improvementStart + improvementChance;
+  const mixed = newDevelopment && !specialConstruction && state.districts[sector].level > 1;
+  const upgrade = !newDevelopment || (mixed && roll >= improvementStart && roll < improvementEnd);
+  let pose;
+  if (!upgrade) {
     const weighted = developmentWeights(sector,options,result);
-    let pick = random() * weighted.reduce((sum, weight) => sum + weight, 0);
+    const buildingRoll = mixed ? (roll < improvementStart ? roll : roll - improvementChance) / (1 - improvementChance) : roll;
+    let pick = buildingRoll * weighted.reduce((sum, weight) => sum + weight, 0);
     pose = options.find((_, i) => (pick -= weighted[i]) < 0) ?? options.at(-1);
   } else {
-    const local = state.buildings.filter(item => item.sector === sector && !['lanternPost','smithYard'].includes(item.kind) && !Object.hasOwn(goldStore,item.kind))
-      .sort((a, b) => a.level - b.level);
-    const target = local[Math.floor(random() * Math.min(2, local.length))];
+    const spec = sectors[sector];
+    const kinds = new Set([...spec.developments,spec.mature,...allStarters.filter(item => item.sector === sector).map(item => item.kind)]);
+    const local = state.buildings.filter(item => item.sector === sector && kinds.has(item.kind));
+    const lowestLevel = Math.min(...local.map(item => item.level));
+    const candidates = local.filter(item => item.level === lowestLevel);
+    const target = candidates[Math.floor(random() * candidates.length)];
     pose = { ...target, level: target.level + 1 };
-    upgrade = true;
   }
   pose.finish = rollFinish(strength,pose.finish,random);
   const style = buildings[pose.kind].style;

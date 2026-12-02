@@ -16,12 +16,30 @@ import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelt
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
 import { cartPosition, marketOpen, horseMotion, horsePosition } from './trade.js';
 
-const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb'],
+const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb',
+  '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,playBall,hayBale,berryBasket}.gltf'],
   { eager: true, query: '?url', import: 'default' });
 const URLs = Object.fromEntries(Object.entries(modelFiles).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
 const compactMedia = matchMedia('(max-width: 740px), (pointer: coarse)');
 const compact = () => compactMedia.matches;
 const walkingHeight = (x,z) => bridgeLane(x,z) ? Math.max(.03,elevation(x,z)) : elevation(x,z);
+const districtDressing = {
+  industry: { props: ['wood','barrel','flint'], upgrade: 'crate', flag: 'flagYellow' },
+  residential: { props: ['flowers','bench','bucket'], upgrade: 'flowers', flag: 'flagRed' },
+  agriculture: { props: ['hayBale','sack','bucket'], upgrade: 'sack', flag: 'flagYellow' },
+  entertainment: { props: ['playBall','bench','flowers'], upgrade: 'playBall', flag: 'banner' },
+  education: { props: ['bench','openJournal','flowers'], upgrade: 'openJournal', flag: 'flagBlue' },
+  commerce: { props: ['crate','barrel','sack'], upgrade: 'crate', flag: 'flagYellow' },
+  environment: { props: ['flowers','bucket','berryBasket'], upgrade: 'berryBasket', flag: 'flagGreen' },
+  healthcare: { props: ['bench','flowers','berryBasket'], upgrade: 'flowers', flag: 'flagBlue' },
+};
+const tentPalettes = {
+  camp: ['#ffe4cc','#fff0d0','#f3cca9'],
+  market: ['#b6ddee','#9ddce5','#abd8f4'],
+  festivalTent: ['#f5acb4','#f8c5a1','#f9df9b'],
+  storyPavilion: ['#c9a9ed','#d8bbee','#c7bee9'],
+  nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
+};
 
 export async function createSettlementView(container, state, village) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -88,6 +106,7 @@ export async function createSettlementView(container, state, village) {
   const names = new Set([
     ...Object.values(buildings).map(item => item.model).filter(name=>!['lanternPost','anvil'].includes(name)),
     ...buildingFinishes.flatMap(({flag,accent})=>[flag,accent]),
+    ...Object.values(districtDressing).flatMap(({props,upgrade,flag})=>[...props,upgrade,flag]),
     ...decor.map(item => item.name), 'hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
     'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone',
@@ -523,12 +542,27 @@ export async function createSettlementView(container, state, village) {
       object('crate', .7, mesh, 1.7,1.1);
       object('flowers', .9, mesh, -1.7,1.1);
       addBunting(mesh);
-      tintTent(structure,'#ffe4cc');
     }
     if (['festivalTent','market','tradeStall','greenMarket','storyPavilion','exchange'].includes(pose.kind)) addBunting(mesh);
+    if (pose.kind === 'market') {
+      structure.scale.y *= .79;
+      structure.scale.z *= .78;
+      object('bench',1.65,mesh,0,-.65);
+      object('fence',2.55,mesh,0,-1.56);
+      object('playBall',.55,mesh,-1.62,1.36);
+      object('playBall',.42,mesh,1.28,.96);
+    }
+    if (pose.kind === 'readingRoom') {
+      object('bench',1.2,mesh,-1.52,1.7);
+      object('openJournal',.62,mesh,-1.52,1.7,.42);
+    }
     if (pose.kind === 'nursery') {
       object('bucket',.6,mesh,-1.6,1.2);
       object('flowers',.82,mesh,1.4,1.5);
+    }
+    if (pose.kind === 'sawmill') {
+      object('wood',1.42,mesh,-1.56,1.45,0,.35);
+      object('wood',1.18,mesh,1.64,1.12,0,-.26);
     }
     if (pose.kind === 'joinery') {
       object('bench',1.48,mesh,1.34,2.03);
@@ -539,7 +573,6 @@ export async function createSettlementView(container, state, village) {
       object('barrel',.91,mesh,-2.03,1.61);
     }
     if (pose.kind === 'storyPavilion') {
-      tintTent(structure,'#c9a9ed');
       object('flowers',.94,mesh,1.8,1.3);
       object('bench',1.52,mesh,-1.62,1.25);
       object('flagBlue',2.1,mesh,1.8,-1.12);
@@ -555,10 +588,9 @@ export async function createSettlementView(container, state, village) {
       object('flowers',.96,mesh,-1.78,1.43);
     }
     if (pose.kind === 'restGarden') {
-      tintTent(structure,'#d7e2b0');
-      addBunting(mesh);
-      object('bench',1.48,mesh,-1.52,1.3);
-      object('flowers',1.02,mesh,1.65,1.39);
+      object('bench',1.3,mesh,-1.48,1.65);
+      object('flowers',.92,mesh,1.45,1.63);
+      object('flowers',.76,mesh,1.45,-1.6);
     }
     if (isPlotShelter(pose)) {
       tintTent(structure,pose.kind === 'beachPavilion' ? '#72efff' : '#d7e6a9');
@@ -580,11 +612,19 @@ export async function createSettlementView(container, state, village) {
       object('sack',.81,mesh,width*.32,depth*.31);
     }
     const finish = buildingFinishes[pose.finish];
+    const palette = tentPalettes[pose.kind];
+    if (palette) tintTent(structure,palette[(pose.finish ?? 0) % palette.length]);
     if (finish && !pasture && !lamp && !smith) {
       const side = pose.finish % 2 ? -1 : 1;
-      object(finish.flag,1.88 + Math.min(.46,size * .065),mesh,width*.38*side,depth*.34,.025,-.22);
-      object(finish.accent,finish.accent === 'bench' ? 1.16 : .92,mesh,-width*.35*side,depth*.37,0,.18);
-      if (model === 'tent') tintTent(structure,finish.tint);
+      const district = districtDressing[pose.sector];
+      const accent = district?.props[pose.finish % 3] ?? finish.accent;
+      object(district?.flag ?? finish.flag,1.88 + Math.min(.46,size * .065),mesh,width*.38*side,depth*.34,.025,-.22);
+      object(accent,accent === 'bench' ? 1.16 : .78,mesh,-width*.35*side,depth*.37,0,.18);
+      if (district && pose.level > 1) {
+        object(district.upgrade,.75,mesh,-width*.34*side,-depth*.35,0,-.3);
+        if (pose.level > 2) object(district.props[(pose.finish + 1) % 3],.68,mesh,width*.34*side,-depth*.35,0,.36);
+      }
+      if (model === 'tent' && !palette) tintTent(structure,finish.tint);
     } else if (pose.level > 1 && !pasture && !lamp && !smith) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
     const wheel = structure?.getObjectByName('building_watermill_wheel_blue');

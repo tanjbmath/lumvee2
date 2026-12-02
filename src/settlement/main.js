@@ -1012,7 +1012,10 @@ async function start() {
           progress = forestProgress(state);
           village.rebuild();
           for (const job of completed) view.reveal(job.pose);
-          let message = completed.length > 1 ? 'The crews have finished their projects!' : `${buildings[completed[0].pose.kind].name} is ready!`;
+          const [first] = completed;
+          const name = buildings[first.pose.kind].name;
+          let message = completed.length > 1 ? 'The crews have finished their projects!'
+            : first.upgrade ? `${name} has been improved!` : `${name} is ready!`;
           if (progress.ready && !previous.ready) message = 'Alderbrook has met its Forest milestones.';
           else if (progress.stageIndex > previous.stageIndex) message += ` Alderbrook is now a ${progress.stage.title.toLowerCase()}.`;
           notice(message,4800);
