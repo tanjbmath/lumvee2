@@ -487,6 +487,39 @@ test('all eight districts can reveal a new model and keep the rolled finish acro
   assert.notEqual(firstJob.pose.finish,secondJob.pose.finish);
 });
 
+test('an established district can draw construction, recruitment or an in-place improvement', () => {
+  const state = ample();
+  const score = { score:100, difficulty:'hard' };
+  const foundation = settleLesson(state,request('industry','foundation'),score,() => 0);
+  foundation.elapsed = foundation.duration;
+  stepSettlement(state,0);
+  const checkpoint = JSON.stringify(state);
+
+  const builds = decodeSettlement(checkpoint);
+  const construction = settleLesson(builds,request('industry','construction'),score,() => .99);
+  assert.equal(construction.upgrade,false);
+  assert.notEqual(construction.pose.kind,foundation.pose.kind);
+  assert.ok(sectors.industry.developments.includes(construction.pose.kind));
+
+  const hires = decodeSettlement(checkpoint);
+  const recruitment = settleLesson(hires,request('industry','recruitment'),score,() => 0);
+  assert.equal(recruitment.type,'recruitment');
+  assert.equal(hires.recruits.industry,foundation.pose.id);
+
+  const improves = decodeSettlement(checkpoint);
+  const improvement = settleLesson(improves,request('industry','improvement'),score,() => .6);
+  const original = state.buildings.find(pose => pose.id === improvement.pose.id);
+  assert.equal(improvement.upgrade,true);
+  assert.deepEqual(improvement.pose,{ ...original, level:original.level + 1, finish:improvement.pose.finish });
+  assert.notEqual(improvement.pose.finish,original.finish);
+  const restored = decodeSettlement(JSON.stringify(improves));
+  restored.jobs[0].elapsed = improvement.duration;
+  assert.equal(stepSettlement(restored,0).length,1);
+  assert.equal(restored.buildings.length,state.buildings.length);
+  assert.deepEqual(restored.buildings.find(pose => pose.id === original.id),improvement.pose);
+  assert.equal(restored.districts.industry.level,state.districts.industry.level + 1);
+});
+
 test('the Gold store requires owned land and saves paid landmarks until placement', () => {
   const state = ample();
   state.gold = 24000;

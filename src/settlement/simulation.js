@@ -1,5 +1,7 @@
 import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, goldStore, healthClinic, isPlotShelter,
   landPlots, sectors, startingBuildings, tuning } from './definitions.js';
+import { eraModel, hasMedievalModel, medievalEra } from './building-eras.js';
+import { animalRewards, animalRoutes } from './roaming-animals.js';
 import { placementProblem } from './layout.js';
 import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, validTrade } from './trade.js';
@@ -47,6 +49,7 @@ export function decodeSettlement(raw) {
   };
   const validPose = item => item && typeof item.id === 'string' && Object.hasOwn(buildings, item.kind)
     && validArea(item)
+    && (item.era == null || (Object.hasOwn(sectors,item.sector) && eraModel(item)))
     && (item.finish == null || (Number.isInteger(item.finish) && item.finish >= 0 && item.finish < buildingFinishes.length))
     && [item.x, item.z, item.angle].every(Number.isFinite)
     && Number.isSafeInteger(item.level) && item.level > 0;
@@ -250,14 +253,12 @@ function developmentOptions(state, sector) {
   const builds = occupied(state);
   const { plots, extraPlots, developments, mature } = sectors[sector];
   const catalog = forestProgress(state).stageIndex >= townshipMilestone ? [...developments,mature] : developments;
-  const count = kind => builds.filter(item => item.id.startsWith('building-') && item.kind === kind && item.sector === sector).length;
+  const commissioned = kind => builds.some(item => item.id.startsWith('building-') && item.kind === kind && item.sector === sector);
   const id = `building-${state.nextId}`;
   const placement = (kind,preferred) => findPlacement({id,kind,sector},preferred,builds,state.ownedPlots);
 
-  const unique = catalog.filter(kind=>count(kind) === 0)
+  return catalog.filter(kind=>!commissioned(kind))
     .map(kind=>placement(kind,kind === mature ? [...extraPlots,...plots] : [...plots,...extraPlots])).filter(Boolean);
-  if (unique.length || state.districts[sector].level <= developments.length) return unique;
-  return developments.filter(kind=>count(kind) === 1).map(kind=>placement(kind,[...extraPlots,...plots])).filter(Boolean);
 }
 
 function findPlacement(item,preferred,placements,ownedPlots) {
@@ -330,10 +331,22 @@ export function settleLesson(state, request, result, random = Math.random) {
     || !Object.hasOwn(tuning.scores, result.difficulty) || !canUpgrade(state, sector)
     || state.lessons.some(lesson => lesson.id === id)) return null;
 
-  const options = developmentOptions(state, sector);
   const strength = (result.score / 100) * tuning.scores[result.difficulty];
   const cost = upgradeCost(state, sector);
   const discount = 0.78 + 0.22 * (1 - clamp(strength, 0, 1));
+  const districtBuildings = state.buildings.filter(pose => pose.sector === sector && hasMedievalModel(pose.kind));
+  const medievalDistrict = districtBuildings.some(pose => pose.era === medievalEra);
+  // Use the stable building order and let a queued project settle before the
+  // next quiz. Existing jobs and saved sites retain their identity and pose.
+  if (medievalDistrict || forestProgress(state).ready) {
+    const next = districtBuildings.find(pose => !pose.era);
+    if (next) {
+      const pose = { ...next, era:medievalEra, level:next.level + 1 };
+      return startLessonProject(state,request,pose,true,strength,cost,discount);
+    }
+  }
+
+  const options = developmentOptions(state, sector);
   const site = recruitSite(state,sector);
   // Only roll for a worker when a suitable finished workplace exists.
   // Rarity odds increase with difficulty and accuracy, not eligibility.
@@ -429,21 +442,48 @@ export function settleLesson(state, request, result, random = Math.random) {
     state.discoveries.push(fishingReward);
     return {type:'fishing',sector};
   }
-  // Explicit rarity tiers, rather than model size, determine the weighted draw.
-  // The existing placement and township gates are applied before the draw.
-  let pose, upgrade = false;
-  if (options.length) {
+  const animal = animalRewards.find(reward => reward.sector === sector && !state.discoveries.includes(reward.id)
+    && reward.eligible(state));
+  if (animal && !['pasture','lanternPost','smithYard'].includes(options[0]?.kind)
+    && random() < recruitmentChance(result) && animalRoutes(animal,occupied(state),state.ownedPlots).length) {
+    state.gold -= Math.floor(cost.gold * discount);
+    state.districts[sector].resource -= Math.floor(cost.resource * discount);
+    state.lessons.push({id,activity});
+    state.nextId++;
+    state.districts[sector].level++;
+    state.discoveries.push(animal.id);
+    return {type:'animals',sector,discovery:animal.id};
+  }
+  const newDevelopment = options.length > 0;
+  const specialConstruction = ['pasture','lanternPost','smithYard'].includes(options[0]?.kind);
+  // Keep the first development available to establish each district. Once
+  // established, roll between construction and improving an existing site.
+  const roll = newDevelopment ? random() : 0;
+  const { improvementStart, improvementChance } = tuning.rewardRarity;
+  const improvementEnd = improvementStart + improvementChance;
+  const mixed = newDevelopment && !specialConstruction && state.districts[sector].level > 1;
+  const upgrade = !newDevelopment || (mixed && roll >= improvementStart && roll < improvementEnd);
+  let pose;
+  if (!upgrade) {
     const weighted = developmentWeights(sector,options,result);
-    let pick = random() * weighted.reduce((sum, weight) => sum + weight, 0);
+    const buildingRoll = mixed ? (roll < improvementStart ? roll : roll - improvementChance) / (1 - improvementChance) : roll;
+    let pick = buildingRoll * weighted.reduce((sum, weight) => sum + weight, 0);
     pose = options.find((_, i) => (pick -= weighted[i]) < 0) ?? options.at(-1);
+    if (medievalDistrict && hasMedievalModel(pose.kind)) pose.era = medievalEra;
   } else {
-    const local = state.buildings.filter(item => item.sector === sector && !['lanternPost','smithYard'].includes(item.kind) && !Object.hasOwn(goldStore,item.kind))
-      .sort((a, b) => a.level - b.level);
-    const target = local[Math.floor(random() * Math.min(2, local.length))];
+    const spec = sectors[sector];
+    const kinds = new Set([...spec.developments,spec.mature,...allStarters.filter(item => item.sector === sector).map(item => item.kind)]);
+    const local = state.buildings.filter(item => item.sector === sector && kinds.has(item.kind));
+    const lowestLevel = Math.min(...local.map(item => item.level));
+    const candidates = local.filter(item => item.level === lowestLevel);
+    const target = candidates[Math.floor(random() * candidates.length)];
     pose = { ...target, level: target.level + 1 };
-    upgrade = true;
   }
   pose.finish = rollFinish(strength,pose.finish,random);
+  return startLessonProject(state,request,pose,upgrade,strength,cost,discount);
+}
+
+function startLessonProject(state,{ id, sector, activity },pose,upgrade,strength,cost,discount) {
   const style = buildings[pose.kind].style;
   const job = {
     id: `project-${state.nextId++}`, pose, upgrade, elapsed: 0,
