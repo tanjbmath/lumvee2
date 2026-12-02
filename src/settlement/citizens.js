@@ -1,6 +1,6 @@
 import { buildings, buildAreas, distance, healthClinic, landPlots, orchardTrees, tradeYard, tuning, workSites as sites } from './definitions.js';
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
-import { deliver, healthcareConditions, occupied } from './simulation.js';
+import { deliver, healthcareConditions, occupied, townBonuses } from './simulation.js';
 import { exportsByRole, marketHasRoom, stockMarket } from './trade.js';
 
 export const roster = [
@@ -86,6 +86,7 @@ function validRecord(record) {
 
 export function createCitizens(state, random = Math.random) {
   let nav = makeNavigation(occupied(state),state.ownedPlots);
+  let bonuses = townBonuses(state);
   function citizenFrom(person, fallback) {
     const saved = Array.isArray(state.citizens) && state.citizens.find(record => record?.id === person.id);
     const hasPlace = !interiorPhases.has(saved?.phase) || state.buildings.some(pose => pose.id === saved.placeId);
@@ -158,7 +159,8 @@ export function createCitizens(state, random = Math.random) {
       person.path = direct ? [target] : nav.route(person, target);
       if (!person.path) return false;
     }
-    const pace = person.phase === 'careTravel' ? care.walkSpeed : ['enter','exit','dispatch','returnInside'].includes(person.phase) ? .64 : 1;
+    const pace = person.phase === 'careTravel' ? care.walkSpeed
+      : ['enter','exit','dispatch','returnInside'].includes(person.phase) ? .64 : direct ? 1 : bonuses.walking;
     let budget = dt * person.speed * pace;
     while (person.path.length && budget > 0) {
       const next = person.path[0], gap = distance(person, next);
@@ -370,7 +372,7 @@ export function createCitizens(state, random = Math.random) {
         if (ready) phase(person, 'water', 1.7);
         break;
       case 'water':
-        if (ready) phase(person, 'grow', 3.5);
+        if (ready) phase(person, 'grow', 3.5 / bonuses.crops);
         break;
       case 'grow':
         if (ready) phase(person, 'harvest', 1.65);
@@ -534,6 +536,7 @@ export function createCitizens(state, random = Math.random) {
   }
   function rebuild(movedId) {
     nav = makeNavigation(occupied(state),state.ownedPlots);
+    bonuses = townBonuses(state);
     welcomeTownshipCitizens();
     for (const person of people) {
       person.path = null;
@@ -634,5 +637,5 @@ export function createCitizens(state, random = Math.random) {
       if (person.sector === sector && person.phase === 'sleep') phase(person, 'wake', 0.95);
     }
   };
-  return { people, step, snapshot, rebuild, visual, details, followPoint, wakeDistrict };
+  return { people, step, snapshot, rebuild, visual, details, followPoint, wakeDistrict, get bonuses() { return bonuses; } };
 }

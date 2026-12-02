@@ -1,15 +1,15 @@
 import './style.css';
 import { adviceTopic, advise } from './advisor.js';
 import { createCitizens } from './citizens.js';
-import { buildings, buildAreas, landPlots, sectorAt, sectors, tuning } from './definitions.js';
+import { buildings, buildAreas, goldStore, landPlots, sectorAt, sectors, tuning } from './definitions.js';
 import { fillSymbols, symbol } from './icons.js';
 import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
-import { buyPlot, canReachPlot, canUpgrade, energize, languages, occupied, plotNeighbors, plotPrice,
-  settleLesson, startPlotBuilding, stepSettlement, upgradeCost } from './simulation.js';
+import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, occupied, plotNeighbors, plotPrice,
+  settleLesson, startPlotBuilding, stepSettlement, storePreview, upgradeCost } from './simulation.js';
 import { marketCapacity, marketFull, marketOpen } from './trade.js';
 import { createSettlementView } from './view.js';
 
@@ -30,6 +30,7 @@ let selected = null, citizen = null, design = false, draft = null, draftIssue = 
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
 let pendingSave = null;
 let layoutUndo = null;
+let draftPurchase = false, purchasePending = false;
 
 fillSymbols();
 const storage = settlementStorage(message => {
@@ -286,11 +287,12 @@ function drawLayout() {
   const content = el('layout-content');
   el('districts').disabled = Boolean(draft);
   if (draft) {
+    const buyLabel = draftPurchase ? `Buy for ${count(goldStore[draft.kind].price)} Gold` : 'Confirm move';
     content.innerHTML = `
       <div class="layout-adjust">
         <label>Rotate <input id="rotation" type="range" min="-180" max="180" step="1" value="${Math.round(draft.angle * 180 / Math.PI)}"></label>
-        <button id="cancel-placement" class="text-btn" type="button" aria-label="Cancel move">${symbol('close')}</button>
-        <button id="confirm-placement" class="primary-btn" type="button" aria-label="Confirm move">${symbol('check')}</button>
+        <button id="cancel-placement" class="text-btn" type="button" aria-label="${draftPurchase ? 'Cancel purchase' : 'Cancel move'}">${symbol('close')}</button>
+        <button id="confirm-placement" class="primary-btn" type="button" aria-label="${buyLabel}">${symbol('check')}</button>
       </div>
       <p id="placement-hint" class="placement-hint"></p>`;
     el('rotation').addEventListener('input', event => adjustDraft({ angle: Number(event.target.value) * Math.PI / 180 }));
@@ -329,25 +331,31 @@ function drawLayout() {
   }
 }
 
-function startPlacement(pose) {
+function startPlacement(pose, purchase = false) {
+  draftPurchase = purchase;
   draft = { ...pose, angle: Math.atan2(Math.sin(pose.angle),Math.cos(pose.angle)) };
   view.lookAt(pose.x,pose.z + 1.9,true);
   drawLayout();
 }
 
 function adjustDraft(changes = {}) {
-  if (!draft) return;
+  if (!draft || purchasePending) return;
   Object.assign(draft,changes);
   draftIssue = placementProblem(draft, occupied(state),state.ownedPlots);
   const hint = el('placement-hint');
-  hint.textContent = draftIssue || 'Drag the model, rotate, then tap the check mark.';
-  hint.classList.toggle('invalid',Boolean(draftIssue));
-  el('confirm-placement').disabled = Boolean(draftIssue);
+  const price = draftPurchase ? goldStore[draft.kind].price : 0;
+  const shortfall = state.gold < price;
+  hint.textContent = draftIssue || (draftPurchase
+    ? `${buildings[draft.kind].name} · ${count(price)} Gold${shortfall ? ' · Insufficient Gold' : ''}`
+    : 'Drag the model, rotate, then tap the check mark.');
+  hint.classList.toggle('invalid',Boolean(draftIssue) || shortfall);
+  el('confirm-placement').disabled = Boolean(draftIssue) || shortfall;
   view.setPreview(draft,!draftIssue);
 }
 
 function cancelDraft(redraw = true) {
   draft = null;
+  draftPurchase = false;
   el('districts').disabled = false;
   if (!view) return;
   view.setPreview(null);
@@ -356,6 +364,10 @@ function cancelDraft(redraw = true) {
 
 function commitPlacement() {
   if (!draft || draftIssue) return;
+  if (draftPurchase) {
+    void commitStorePurchase();
+    return;
+  }
   const { id, x, z, angle } = draft;
   const item = state.buildings.find(pose => pose.id === id);
   if (item.x !== x || item.z !== z || item.angle !== angle) {
@@ -366,6 +378,29 @@ function commitPlacement() {
     chime([440,588]);
   }
   cancelDraft();
+}
+
+async function commitStorePurchase() {
+  if (purchasePending) return;
+  const pending = draft;
+  purchasePending = true;
+  el('confirm-placement').disabled = true;
+  let placed;
+  try {
+    placed = await storage.transact(village.snapshot,() => draft === pending ? buyStoreItem(state,pending.kind,pending) : null);
+  } catch {
+    notice('The purchase could not be saved.');
+  } finally {
+    purchasePending = false;
+  }
+  if (placed) {
+    village.rebuild();
+    view.reveal(placed);
+    cancelDraft();
+    chime([440,588,659]);
+    notice(`${buildings[placed.kind].name} is ready!`);
+    updateStats();
+  } else if (draft === pending) adjustDraft();
 }
 
 function undoLastMove() {
@@ -387,6 +422,36 @@ function setDialog(html, embedded = false) {
     wasDesign = design;
     dialog.showModal();
   }
+}
+
+function openGoldStore() {
+  if (draft) return;
+  setDialog(`
+    <h2 id="dialog-title">Village store</h2>
+    <div class="store-balance">${symbol('coin')} ${count(state.gold)} Gold</div>
+    <div class="store-list">${Object.entries(goldStore).map(([kind,item])=>{
+      const owned = state.buildings.some(pose=>pose.kind === kind);
+      return `<article class="store-item" style="--district:${sectors[item.sector].color}">
+        <span class="pin-icon">${symbol(item.icon)}</span>
+        <div><strong>${buildings[kind].name}</strong><small>${sectors[item.sector].name}</small>
+          <p>${item.effect}</p></div>
+        ${owned ? '<span class="store-owned">Placed</span>' :
+          `<button class="text-btn" type="button" data-store-item="${kind}" aria-label="Preview ${buildings[kind].name}">Preview · ${count(item.price)} Gold</button>`}
+      </article>`;
+    }).join('')}</div>
+    <p class="selection-copy" id="store-message" role="status" hidden></p>`);
+  for (const button of dialog.querySelectorAll('[data-store-item]')) button.addEventListener('click',() => {
+    const pose = storePreview(state,button.dataset.storeItem);
+    if (!pose) {
+      el('store-message').textContent = 'Make room in this district to place the building.';
+      el('store-message').hidden = false;
+      return;
+    }
+    dialog.close();
+    setDesign(true);
+    chooseDistrict(pose.sector);
+    startPlacement(pose,true);
+  });
 }
 
 function openDistricts() {
@@ -526,8 +591,8 @@ function updateStats() {
   updateCitizen();
   const gold = el('gold'), total = count(state.gold);
   gold.textContent = narrowHud.matches && state.gold >= 10_000 ? compactGold.format(state.gold) : total;
-  gold.parentElement.setAttribute('aria-label',`${total} Gold`);
-  gold.parentElement.title = `${total} Gold`;
+  gold.parentElement.setAttribute('aria-label',`Open village store, ${total} Gold`);
+  gold.parentElement.title = `Village store · ${total} Gold`;
   el('day').textContent = `Day ${Math.floor(state.time / tuning.dayLength) + 1}`;
   const night = state.time % tuning.dayLength > tuning.dayLength * .59;
   const dayIcon = el('day-icon'), daySymbol = night ? 'moon' : 'sun';
@@ -661,6 +726,7 @@ async function start() {
   });
 
   bind('design',() => setDesign(!design));
+  bind('gold-store',openGoldStore);
   bind('village-progress',openMilestones);
   bind('exit-design',() => setDesign(false));
   bind('guide',openGuide);

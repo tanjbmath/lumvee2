@@ -4,52 +4,52 @@ export const sectors = {
     bounds: [-21, -2.2, -26.5, -2.55], badge: [-14, -12],
     plots: [[-6, -12], [-17.5, -6], [-17.4, -13.4], [-7.1, -7.6], [-12, -13.8], [-5.08, -8.4]],
     extraPlots: [[-8,-22.2],[-16.3,-22.6],[-17.3,-15.8]],
-    developments: ['sawmill', 'forge', 'mine'], mature: 'joinery',
+    developments: ['sawmill', 'forge', 'mine', 'brassForge'], mature: 'joinery',
   },
   residential: {
     name: 'Hearthside', short: 'Homes', currency: 'Community', icon: 'home', color: '#eac480',
     bounds: [2.2, 26.5, -22.5, -2.55], badge: [9.8, -13.8],
     plots: [[14.6, -12.8], [17.3, -6.3], [4.8, -13.2], [11.7, -5.8], [18, -13.4]],
     extraPlots: [[21.2, -17.8], [10.8, -18.4]],
-    developments: ['cottageRed', 'cottageBlue', 'well'], mature: 'guestHouse',
+    developments: ['cottageRed', 'cottageBlue', 'well', 'roseCottage'], mature: 'guestHouse',
   },
   agriculture: {
     name: 'Sunmeadow', short: 'Farms', currency: 'Growth', icon: 'wheat', color: '#c5da84',
     bounds: [-21, -2.2, 2.55, 22.5], badge: [-13, 4],
     plots: [[-5.6, 12.5], [-16.6, 12.9], [-17.7, 6.3], [-10.5, 13.8], [-4.8, 6]],
     extraPlots: [[-15.5, 18.4], [-7.2, 18.5]],
-    developments: ['mill', 'secondField', 'farmWell'], mature: 'granary',
+    developments: ['mill', 'secondField', 'farmWell', 'cloverMill'], mature: 'granary',
   },
   entertainment: {
     name: 'Lantern Green', short: 'Recreation', currency: 'Joy', icon: 'music', color: '#e9b0c9',
     bounds: [2.2, 26.5, 2.55, 22.5], badge: [13.5, 4.2],
     plots: [[5.6, 11], [15.5, 12.3], [16.4, 6.8], [7, 5.6], [10.5, 13.7]],
     extraPlots: [[21.3, 14], [11.5, 18.6]],
-    developments: ['market', 'festivalTent', 'lodge'], mature: 'storyPavilion',
+    developments: ['market', 'festivalTent', 'lodge', 'hearthHall'], mature: 'storyPavilion',
   },
   education: {
     name: 'Owlcrest', short: 'Education & research', currency: 'Knowledge', icon: 'guide', color: '#b6cfef',
     bounds: [2.2, 26.5, -45, -27.2], badge: [12, -33.5], supply: [17, -24.6],
     plots: [[19.5, -35.8], [7, -39.8], [12.4, -42], [22, -41.3]],
-    extraPlots: [[10.1, -32.7], [23.1, -30.6]], developments: ['studyTower', 'readingRoom', 'school'], mature: 'mapmakersTower',
+    extraPlots: [[10.1, -32.7], [23.1, -30.6]], developments: ['studyTower', 'readingRoom', 'school', 'owlArchive'], mature: 'mapmakersTower',
   },
   commerce: {
     name: 'Coppercross', short: 'Commerce', currency: 'Commerce', icon: 'shop', color: '#f2c486',
     bounds: [31.1, 53.5, -22.5, -2.55], badge: [39.2, -11.3], supply: [40, -1.5],
     plots: [[46.2, -8.5], [46.3, -16.3], [36, -16.7], [50, -13]],
-    extraPlots: [[50, -6], [41.4, -19]], developments: ['greenMarket', 'tradersHall', 'tradeStall'], mature: 'exchange',
+    extraPlots: [[50, -6], [41.4, -19]], developments: ['greenMarket', 'tradersHall', 'tradeStall', 'weighHouse'], mature: 'exchange',
   },
   environment: {
     name: 'Fernbank', short: 'Environment', currency: 'Nature', icon: 'sprout', color: '#a7d7a5',
     bounds: [31.1, 53.5, 2.55, 22.5], badge: [38.8, 7.25], supply: [40, 1.5],
     plots: [[46, 9.3], [38, 17.3], [47.5, 18.1], [34.6, 10.3]],
-    extraPlots: [[49.7, 6.4], [48, 13.2]], developments: ['greenWell', 'rangersLodge', 'nursery'], mature: 'orchard',
+    extraPlots: [[49.7, 6.4], [48, 13.2]], developments: ['greenWell', 'rangersLodge', 'nursery', 'gardenGate'], mature: 'orchard',
   },
   healthcare: {
     name: 'Willowrest', short: 'Healthcare', currency: 'Care', icon: 'care', color: '#d4d6a7',
     bounds: [2.3, 26.5, 27.4, 45.5], badge: [10.2, 31.9], supply: [1.9, 29.5],
     plots: [[7.7, 37.7], [18.8, 32.4], [19.7, 39.1], [9.3, 42.4]],
-    extraPlots: [[22.9, 42.6], [23.3, 34.6]], developments: ['apothecary', 'restGarden', 'careSpring'], mature: 'recoveryLodge',
+    extraPlots: [[22.9, 42.6], [23.3, 34.6]], developments: ['apothecary', 'restGarden', 'careSpring', 'birchInfirmary'], mature: 'recoveryLodge',
   },
 };
 
@@ -110,9 +110,35 @@ export const buildings = {
   restGarden: { name: 'Willow Rest Garden', model: 'tent', size: 4.95, width: 4.65, depth: 4.45, style: 'fair' },
   careSpring: { name: 'Willow Spring', model: 'careSpring', size: 2.85, width: 2.55, depth: 2.4, style: 'frame' },
   recoveryLodge: { name: 'Meadow Recovery Lodge', model: 'recoveryLodge', size: 6.6, width: 4.9, depth: 6.1, style: 'frame', indoor: true },
+  brassForge: { name: 'Brassleaf Smithy', model: 'brassForge', size: 6.0, width: 5.7, depth: 5.65, style: 'work', indoor: true },
+  roseCottage: { name: 'Rosehip Cottage', model: 'roseCottage', size: 5.15, width: 4.4, depth: 4.5, style: 'frame', indoor: true },
+  cloverMill: { name: 'Cloverwind Mill', model: 'cloverMill', size: 7.15, width: 4.4, depth: 4.8, style: 'mill', indoor: true },
+  hearthHall: { name: 'Fireside Hall', model: 'hearthHall', size: 6.2, width: 5.2, depth: 5.75, style: 'frame', indoor: true },
+  owlArchive: { name: 'Redroof Archive', model: 'owlArchive', size: 7.05, width: 4.65, depth: 4.6, style: 'frame', indoor: true },
+  weighHouse: { name: 'Coppercross Weigh House', model: 'weighHouse', size: 5.85, width: 5.6, depth: 5.5, style: 'work', indoor: true },
+  gardenGate: { name: 'Fernbank Garden Gate', model: 'gardenGate', size: 4.7, width: 5.0, depth: 2.9, style: 'frame' },
+  birchInfirmary: { name: 'Birch Infirmary', model: 'birchInfirmary', size: 5.05, width: 4.55, depth: 4.55, style: 'frame', indoor: true },
+  trailStone: { name: 'Trailkeepers’ Waystone', model: 'tent', size: 4.75, width: 5.35, depth: 4.55, style: 'fair' },
+  irrigationWheel: { name: 'Sunmeadow Waterwheel', model: 'irrigationWheel', size: 6.1, width: 5.95, depth: 5.95, style: 'frame' },
+  moonbellHall: { name: 'Moonbell Hall', model: 'moonbellHall', size: 7.65, width: 6.6, depth: 6.35, style: 'frame' },
   beachPavilion: { name: 'Beach Pavilion', model: 'tent', size: 5.4, width: 5, depth: 4.85, style: 'fair', price: 220 },
   woodlandShelter: { name: 'Woodland Shelter', model: 'tent', size: 5, width: 4.75, depth: 4.6, style: 'fair', price: 220 },
 };
+
+export const goldStore = {
+  trailStone: { sector:'residential', price:900, icon:'compass', effect:'Citizens walk 8% faster outdoors.', multiplier:1.08, place:[17.9,-11.8] },
+  irrigationWheel: { sector:'agriculture', price:1500, icon:'wheat', effect:'Crops grow and regrow 20% faster.', multiplier:1.2, place:[-6.8,14.3] },
+  moonbellHall: { sector:'entertainment', price:750, icon:'spark', effect:'An ornamental landmark for Lantern Green.', place:[18.7,15.3] },
+};
+
+export const buildingFinishes = [
+  { flag:'flagYellow', accent:'flowers', tint:'#fff0b2' },
+  { flag:'flagBlue', accent:'bench', tint:'#bddfff' },
+  { flag:'flagRed', accent:'barrel', tint:'#ffcdc2' },
+  { flag:'flagGreen', accent:'flowers', tint:'#c5efb6' },
+  { flag:'banner', accent:'crate', tint:'#e2c3f3' },
+  { flag:'flagBlue', accent:'bucket', tint:'#aff7df' },
+];
 
 export const startingBuildings = [
   { id: 'shop', kind: 'workshop', sector: 'industry', x: -10.7, z: -8.4, angle: 0.12 },

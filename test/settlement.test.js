@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advise } from '../src/settlement/advisor.js';
 import { createCitizens } from '../src/settlement/citizens.js';
-import { healthClinic, landPlots, riverAt, tuning } from '../src/settlement/definitions.js';
+import { goldStore, healthClinic, landPlots, riverAt, sectors, tuning } from '../src/settlement/definitions.js';
 import { entrance, makeNavigation, placementProblem } from '../src/settlement/layout.js';
 import { chooseLesson, lessonMessage } from '../src/settlement/lessons.js';
 import {
-  buyPlot, canReachPlot, canUpgrade, conditions, decodeSettlement, energize, healthcareConditions, newSettlement, occupied,
-  plotNeighbors, plotPrice, saveKey, settleLesson, settlementMilestone, startPlotBuilding, stepSettlement, upgradeCost,
+  buyPlot, buyStoreItem, canReachPlot, canUpgrade, conditions, decodeSettlement, energize, healthcareConditions, newSettlement, occupied,
+  plotNeighbors, plotPrice, saveKey, settleLesson, settlementMilestone, startPlotBuilding, stepSettlement, storePreview, townBonuses, upgradeCost,
 } from '../src/settlement/simulation.js';
 import { advanceTrade, cartPosition, marketCapacity, marketFull, shipmentValue, stockMarket } from '../src/settlement/trade.js';
 
@@ -462,4 +462,57 @@ test('a Coppercross upgrade adds storage and the cart waits until the expanded s
   assert.equal(marketFull(state),false);
   assert.equal(state.trade.stock.length,3);
   assert.equal(state.gold,gold);
+});
+
+test('all eight districts can reveal a new model and keep the rolled finish across a save', () => {
+  const state = ample();
+  for (const [id,spec] of Object.entries(sectors)) {
+    const job = settleLesson(state,request(id,id),{score:96,difficulty:'hard'},() => .9999);
+    assert.equal(job.pose.kind,spec.developments.at(-1),id);
+    assert.ok(Number.isInteger(job.pose.finish),id);
+  }
+  const loaded = decodeSettlement(JSON.stringify(state));
+  assert.deepEqual(loaded.jobs,state.jobs);
+  for (const job of loaded.jobs) job.elapsed = job.duration;
+  stepSettlement(loaded,0);
+  for (const job of state.jobs) assert.equal(loaded.buildings.find(p=>p.id===job.pose.id).finish,job.pose.finish);
+
+  const first = ample(), second = ample();
+  const firstDraws = [0,.02], secondDraws = [0,.98];
+  const firstJob = settleLesson(first,request('industry'),result,() => firstDraws.shift());
+  const secondJob = settleLesson(second,request('industry'),result,() => secondDraws.shift());
+  assert.equal(firstJob.pose.kind,secondJob.pose.kind);
+  assert.notEqual(firstJob.pose.finish,secondJob.pose.finish);
+});
+
+test('the Gold store previews free and applies bonuses only to valid, placed landmarks', () => {
+  const state = ample();
+  state.gold = 5700;
+  const village = createCitizens(state,noIllness);
+  const trail = storePreview(state,'trailStone');
+  const wheel = storePreview(state,'irrigationWheel');
+  assert.ok(trail && wheel);
+  assert.equal(state.gold,5700);
+  assert.deepEqual(village.bonuses,{walking:1,crops:1});
+  assert.equal(buyStoreItem(state,'trailStone',{...trail,x:500}),null);
+  assert.equal(state.gold,5700);
+  assert.deepEqual(buyStoreItem(state,'trailStone',trail),trail);
+  assert.equal(buyStoreItem(state,'trailStone',trail),null);
+  assert.equal(state.gold,5700 - goldStore.trailStone.price);
+  assert.deepEqual(buyStoreItem(state,'irrigationWheel',wheel),wheel);
+  assert.equal(state.gold,5700 - goldStore.trailStone.price - goldStore.irrigationWheel.price);
+  village.rebuild();
+  assert.deepEqual(village.bonuses,{walking:1.08,crops:1.2});
+  const restored = decodeSettlement(JSON.stringify(state));
+  assert.deepEqual(townBonuses(restored),village.bonuses);
+  assert.equal(restored.buildings.find(pose=>pose.id===trail.id).x,trail.x);
+  assert.equal(restored.discoveries.length,0);
+  assert.equal(restored.districts.agriculture.level,1);
+  assert.equal(restored.districts.residential.level,1);
+  const farmer = village.people.find(person=>person.id === 'poppy');
+  farmer.phase = 'water';
+  farmer.duration = farmer.elapsed = 0;
+  village.step(.01);
+  assert.equal(farmer.phase,'grow');
+  assert.ok(farmer.duration < 3.5);
 });
