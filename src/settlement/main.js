@@ -11,6 +11,7 @@ import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
+import { animalRewards } from './roaming-animals.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
@@ -658,7 +659,7 @@ function openMilestones() {
       <span data-symbol="leaf"></span>
       <div><small>Forest Epoch</small><strong>${progress.stage.title}</strong></div>
     </div>
-    ${progress.ready ? '<p>Alderbrook has met the milestones for a new epoch. You can keep growing and arranging it at your pace.</p>' :
+    ${progress.ready ? '<p>District upgrades can now rebuild existing sites in Medieval style.</p>' :
       `<h3 class="milestone-next">${progress.next.title}</h3>
       <ul class="milestone-goals">${progress.goals.map(({label,current,target})=>`
         <li><span>${label}</span><strong>${count(Math.min(current,target))} / ${count(target)}</strong>${current >= target ? symbol('check') : ''}</li>`).join('')}</ul>`}`);
@@ -733,6 +734,12 @@ async function completeLesson(event) {
           const newcomer = village.people.find(person => person.id === `recruit-${job.sector}`);
           if (newcomer) view.lookAt(newcomer.x,newcomer.z,true);
           notice('Someone new has arrived. Watch the village!',4800);
+        } else if (job.type === 'animals') {
+          progress = forestProgress(state);
+          const animal = animalRewards.find(reward => reward.id === job.discovery);
+          const [x,z] = animal.homes[0];
+          view.lookAt(x,z,true);
+          notice(animal.label,4800);
         } else if (job.type === 'crop') {
           progress=forestProgress(state);
           const field=state.buildings.find(pose=>pose.id===job.field);
@@ -761,6 +768,10 @@ async function completeLesson(event) {
 
 function updateStats() {
   updateCitizen();
+  const epochLabel = document.querySelector('.epoch-name');
+  if (epochLabel.textContent === 'Forest Epoch' && state.buildings.some(pose => pose.era)) {
+    epochLabel.textContent = 'Forest & Medieval';
+  }
   const gold = el('gold'), total = count(state.gold);
   gold.textContent = narrowHud.matches && state.gold >= 10_000 ? compactGold.format(state.gold) : total;
   gold.parentElement.setAttribute('aria-label',`Open village store, ${total} Gold`);

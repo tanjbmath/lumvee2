@@ -1,0 +1,74 @@
+{
+  "creator": "Quaternius",
+  "license": "CC0-1.0",
+  "licenseSource": "https://quaternius.com/packs/medievalvillage.html",
+  "repository": "trebeljahr/quaternius-showcase",
+  "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+  "assets": [
+    {
+      "file": "House_1.glb",
+      "path": "public/glb/medieval_village_pack/House_1.glb",
+      "blob": "b2733641f276a98615436b998d8f0d1c5e68a441"
+    },
+    {
+      "file": "House_2.glb",
+      "path": "public/glb/medieval_village_pack/House_2.glb",
+      "blob": "daaa54f0be323aa63a3d1b54843a2327130c3e8c"
+    },
+    {
+      "file": "House_3.glb",
+      "path": "public/glb/medieval_village_pack/House_3.glb",
+      "blob": "8beb250ade5125a93f9ce2e3a3c6bb3abfe3efec"
+    },
+    {
+      "file": "House_4.glb",
+      "path": "public/glb/medieval_village_pack/House_4.glb",
+      "blob": "74e71b5fd358ef9933e298b4ae6f89d86963505b"
+    },
+    {
+      "file": "Blacksmith.glb",
+      "path": "public/glb/medieval_village_pack/Blacksmith.glb",
+      "blob": "83917c55b132d8e51e6c2b969911e14c857956a8"
+    },
+    {
+      "file": "Sawmill.glb",
+      "path": "public/glb/medieval_village_pack/Sawmill.glb",
+      "blob": "61bb00a510792562bcad524ab874f8dcd6542b86"
+    },
+    {
+      "file": "Inn.glb",
+      "path": "public/glb/medieval_village_pack/Inn.glb",
+      "blob": "773f9184c4c80f20ec37de300b3f7e4106754e83"
+    },
+    {
+      "file": "Bell_Tower.glb",
+      "path": "public/glb/medieval_village_pack/Bell_Tower.glb",
+      "blob": "8b3941789f75e5a8e9a960f57b921fe1f7935950"
+    },
+    {
+      "file": "MarketStand_1.glb",
+      "path": "public/glb/medieval_village_pack/MarketStand_1.glb",
+      "blob": "3894530a8476c5411cb685278eafcaedd90e1249"
+    },
+    {
+      "file": "MarketStand_2.glb",
+      "path": "public/glb/medieval_village_pack/MarketStand_2.glb",
+      "blob": "049e04ad14ee535ce134a3e41bccf6e20da79cfa"
+    },
+    {
+      "file": "Well.glb",
+      "path": "public/glb/medieval_village_pack/Well.glb",
+      "blob": "80996c09cdb0680e5f62b62535cdb8bbebba700b"
+    },
+    {
+      "file": "Mill.glb",
+      "path": "public/glb/medieval_village_pack/Mill.glb",
+      "blob": "bf421e0d3493f6192971a90b25e91969f27c14de"
+    },
+    {
+      "file": "Stable.glb",
+      "path": "public/glb/medieval_village_pack/Stable.glb",
+      "blob": "0a5d8cf36222f8a579bb44c9402a8f8df1b50da6"
+    }
+  ]
+}

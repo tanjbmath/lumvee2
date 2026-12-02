@@ -31,7 +31,7 @@ export function unpack(raw){
   }catch{return null;}
 }
 const pick=(obj,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(obj??{},k)).map(k=>[k,obj[k]]));
-const poseKeys=['id','kind','sector','x','z','angle','level','finish'];
+const poseKeys=['id','kind','sector','x','z','angle','level','finish','era'];
 const personKeys=['id','x','z','facing','phase','elapsed','duration','round','placeId','projectId','row','resume','careSlot','moving'];
 const cowKeys=['x','z','facing','phase','elapsed','round','feedUntil'];
 const clone=x=>JSON.parse(JSON.stringify(x));

@@ -55,10 +55,14 @@ test('horse transport changes only future shipments, preserves cargo and settles
 
 test('residential lantern is a one-time affordable surprise, with safe movable placement and reload',()=>{
   const state=newSettlement();
+  const constructionDraw = () => {
+    const rolls = [.999,0,0];
+    return () => rolls.shift();
+  };
   finish(state,lesson(state,'residential','cottage'));
   assert.equal(lesson(state,'residential','recruit').type,'recruitment');
-  finish(state,lesson(state,'residential','blue'));
-  const well=finish(state,lesson(state,'residential','well'));
+  finish(state,lesson(state,'residential','blue',constructionDraw()));
+  const well=finish(state,lesson(state,'residential','well',constructionDraw()));
   assert.equal(well.kind,'well');
   const lamp=lesson(state,'residential','lamp');
   assert.equal(lamp.pose.kind,'lanternPost');
@@ -68,7 +72,7 @@ test('residential lantern is a one-time affordable surprise, with safe movable p
   assert.equal(pending.buildings.filter(p=>p.kind==='lanternPost').length,1);
   const restored=decodeSettlement(JSON.stringify(pending));
   assert.deepEqual(restored.buildings,pending.buildings);
-  const next=lesson(restored,'residential','next');
+  const next=lesson(restored,'residential','next',constructionDraw());
   assert.notEqual(next.pose.kind,'lanternPost');
   assert.equal(settleLesson(restored,{id:'lamp',sector:'residential',activity:'arithmetic-practice'},result,()=>assert.fail('Reroll')),null);
 });

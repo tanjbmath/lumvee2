@@ -124,3 +124,35 @@ test('mixed building and recruitment rewards preserve the route to epoch readine
   assert.equal(forestProgress(state).ready,true);
   assert.equal(forestProgress(decodeSettlement(JSON.stringify(state))).ready,true);
 });
+
+test('districts rebuild their existing buildings before drawing new developments', () => {
+  const state = newSettlement();
+  state.districts.industry.level = 20;
+  for (const sector of districtIds.filter(id => id !== 'industry')) state.districts[sector].level = 4;
+  state.discoveries = districtIds.flatMap(id => [...sectors[id].developments,sectors[id].mature]);
+  const second = {
+    id:'building-100', kind:'forge', sector:'industry', x:-6, z:-12, angle:.25, level:1,
+  };
+  state.buildings.push(second);
+  assert.ok(forestProgress(state).ready);
+
+  const shop = state.buildings.find(pose => pose.id === 'shop');
+  const first = commission(state,'industry','rebuild-shop',0);
+  assert.equal(first.upgrade,true);
+  assert.deepEqual(first.pose,{ ...shop, era:'medieval', level:shop.level + 1 });
+  assert.equal(shop.era,undefined);
+  assert.equal(commission(state,'industry','busy'),null);
+
+  const restored = decodeSettlement(JSON.stringify(state));
+  finish(restored,restored.jobs[0]);
+  const following = commission(restored,'industry','rebuild-forge',.999);
+  assert.equal(following.upgrade,true);
+  assert.deepEqual(following.pose,{ ...second, era:'medieval', level:second.level + 1 });
+  assert.equal(restored.recruits.industry,undefined);
+  finish(restored,following);
+
+  const addition = commission(restored,'industry','new-site',.999);
+  assert.equal(addition.upgrade,false);
+  assert.equal(addition.pose.era,'medieval');
+  assert.ok(restored.buildings.filter(pose => pose.sector !== 'industry').every(pose => pose.era == null));
+});
