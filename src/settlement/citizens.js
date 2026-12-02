@@ -4,6 +4,7 @@ import { deliver, healthcareConditions, occupied, townBonuses } from './simulati
 import { exportsByRole, marketHasRoom, stockMarket } from './trade.js';
 import { recruitSpecs } from './recruits.js';
 import { pastureOf } from './husbandry.js';
+import { smithYard, smithPoint, smithPhases, smithLocalPhases, smithPayload } from './smithing.js';
 
 export const roster = [
   { id: 'moss', name: 'Moss', role: 'chop', sector: 'industry', model: 'hero', tint: '#ffe0ac', x: -15, z: -8.3, speed: 2.2 },
@@ -46,7 +47,7 @@ const illnessEligible = new Set(['idle','travel','work','door','rest','social'])
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
   'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
   'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft',
-  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...patientPhases]);
+  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...patientPhases]);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
@@ -62,6 +63,9 @@ const outwardTasks = {
   story: 'Walking to the pavilion', joiner: 'Heading to the workbench',
 };
 const actions = {
+  smithTravel:'Walking to the smithing yard', smithApproach:'Approaching the anvil',
+  smithStrike:'Hammering metal at the anvil', smithPick:'Collecting finished goods',
+  smithExit:'Leaving the smithing yard', smithCarry:'Delivering crafted goods', smithDrop:'Unloading crafted goods',
   feedTravel: 'Taking feed to the pasture', feedCow: 'Feeding the cow',
   idle: 'Getting ready for the next task', farmApproach: 'Walking to a crop row',
   till: 'Preparing the soil', plant: 'Planting seeds', water: 'Watering the crop row',
@@ -316,6 +320,9 @@ export function createCitizens(state, random = Math.random) {
         } else if (person.id === 'poppy' && state.cow && pastureOf(state) && person.round % 3 === 0) {
           person.placeId=pastureOf(state).id;
           phase(person,'feedTravel');
+        } else if (person.id==='recruit-industry' && smithYard(state) && person.round%2===0) {
+          person.placeId=smithYard(state).id;
+          phase(person,'smithTravel');
         } else if (role === 'staff') {
           person.placeId = person.recruitSite;
           phase(person,'door');
@@ -386,6 +393,32 @@ export function createCitizens(state, random = Math.random) {
         }
         break;
       }
+      case 'smithTravel':
+        if (!namedPlace || namedPlace.kind!=='smithYard') {finish(person);break;}
+        if (move(person,entrance(namedPlace),dt)) phase(person,'smithApproach');
+        break;
+      case 'smithApproach':
+        if(move(person,smithPoint(namedPlace),dt,true)){face(person,namedPlace);phase(person,'smithStrike',5.4);}
+        break;
+      case 'smithStrike':
+        if(ready)phase(person,'smithPick',1);
+        break;
+      case 'smithPick':
+        if(ready)phase(person,'smithExit');
+        break;
+      case 'smithExit':
+        if(move(person,entrance(namedPlace),dt,true)){
+          person.placeId=person.recruitSite;phase(person,'smithCarry');
+        }
+        break;
+      case 'smithCarry':
+        if(move(person,entrance(namedPlace),dt)){
+          face(person,namedPlace);phase(person,'smithDrop',1);
+        }
+        break;
+      case 'smithDrop':
+        if(ready){deliver(state,person.sector);finish(person);}
+        break;
       case 'feedTravel':
         if (!namedPlace || !state.cow) {finish(person);break;}
         if (move(person,entrance(namedPlace),dt)) {
@@ -594,6 +627,15 @@ export function createCitizens(state, random = Math.random) {
         if (person.phase === 'enter') phase(person, 'inside', 7);
       } else if (movedId && movedId === person.placeId && person.role === 'farm' && fieldPhases.has(person.phase)) {
         Object.assign(person,table(person).fieldWork);
+      } else if (smithLocalPhases.includes(person.phase)) {
+        // A paused layout edit must not move the artisan through the anvil.
+        if (movedId === person.placeId) {
+          Object.assign(person,nav.project(person));
+          phase(person,'smithTravel');
+        }
+      } else if (movedId && movedId === person.placeId && person.phase === 'smithDrop') {
+        Object.assign(person,nav.project(person));
+        phase(person,'smithCarry');
       } else if (movedId && movedId === person.placeId && person.phase === 'careRest') {
         Object.assign(person,patientSeat(person));
       } else if (movedId && movedId === person.placeId && person.phase === 'carePour') {
@@ -608,7 +650,7 @@ export function createCitizens(state, random = Math.random) {
   }
   function visual(person) {
     const { phase: mode, elapsed: time, role } = person;
-    const carry = mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
+    const carry = (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
       || mode === 'leaveField' || (mode === 'drop' && time < 0.55)
       || (['pick','harvest'].includes(mode) && time > 0.62);
     const payload = { chop: 'wood', joiner: 'wood', mine: 'flint', farm: 'sack', builder: 'crate', trade: 'crate' }[role];
@@ -627,6 +669,10 @@ export function createCitizens(state, random = Math.random) {
     if (mode === 'careRest') motion = 'sit';
     if (mode === 'careStand' || mode === 'careRise') motion = 'wake';
     if (mode === 'carePour') { motion = 'pour'; tool = 'mug'; }
+    if(mode==='smithStrike'){motion='hammer';tool='mallet';}
+    if(mode==='smithPick'){motion='pick';tool=time>.62?'crate':null;}
+    if(smithPayload(mode))tool=carry?'crate':null;
+    if(mode==='smithDrop')motion='drop';
     if (mode === 'feedTravel') tool='sack';
     if (mode === 'feedCow') {motion='drop';tool=time<.55?'sack':null;}
     if (mode === 'social') {
@@ -677,7 +723,7 @@ export function createCitizens(state, random = Math.random) {
       case 'tendReturn': activity = `Returning to ${placeName ?? 'the nursery'}`; break;
       case 'sleep': activity = person.resume === 'rise' ? 'Sleeping' : 'Resting'; break;
     }
-    return { occupation: person.recruitSite ? recruitSpecs[person.sector].occupation : occupations[role], district, activity: activity ?? actions.idle };
+    return { occupation: smithPhases.includes(mode) ? 'Blacksmith' : person.recruitSite ? recruitSpecs[person.sector].occupation : occupations[role], district, activity: activity ?? actions.idle };
   }
   function followPoint(person) {
     const place = (person.phase === 'inside' || person.phase === 'standby') && byId(person.placeId);
