@@ -1,6 +1,6 @@
 # District upgrade models
 
-This library contains 24 selected CC0 models for future district rewards. Original source model names, pinned source revisions, blob hashes, texture/buffer provenance, use and modifications are recorded in [manifest.json](manifest.json). KayKit is the primary source; Quaternius supplements it for animals, growing crops and village props. The GLB archive is a third-party mirror, with pack licenses independently checked on the creator's pages. The KayKit glTF files are self-contained. The Quaternius GLBs preserve their original rigs and animation clips; only nonviolent clips are intended for the settlement.
+This library contains 26 selected CC0 models for future district rewards. Original source model names, pinned source revisions, blob hashes, texture/buffer provenance, use and modifications are recorded in [manifest.json](manifest.json). KayKit is the primary source; Quaternius supplements it for animals, growing crops and village props. The GLB archive is a third-party mirror, with pack licenses independently checked on the creator's pages. The KayKit glTF files are self-contained. The Quaternius GLBs preserve their original rigs and animation clips; only nonviolent clips are intended for the settlement.
 
 | Use | Models |
 | --- | --- |
@@ -24,3 +24,5 @@ The transport/lighting phase activates the horse and lanternPost. Horse-haulage 
 The outdoor smithing yard activates the original KayKit anvil; a recruited artisan alternates indoor work with a navigated smithing/collection/delivery cycle. Existing mallet and material props are reused. The yard uses placement validation and retains its identity when moved. Model-to-hand contact, timing and scale still need browser visual inspection.
 
 Wheelbarrow haulage uses the existing original KayKit wheelbarrow, not an imported replacement. The source indexed mesh is split by connected components at runtime to animate its real wheel. Wren loads timber, pushes it to the original workshop, unloads once, returns the empty barrow and resumes indoor work. Clearance-aware navigation is checked before reward eligibility and after layout edits. Existing hand-carry and export routines remain available. Visual grip alignment remains subject to browser testing.
+
+Advanced carpentry adds two original KayKit Resource Bits plank models. Wren alternates the existing hammering work with a reciprocal hand-saw action at the existing joinery bench, using hand-slot IK, sawdust and visible cut timber. Output follows the existing export, wheelbarrow or indoor delivery paths. No existing assets were modified. Visual reach and saw-to-plank contact still require browser testing.

@@ -6,6 +6,7 @@ import { recruitSpecs } from './recruits.js';
 import { pastureOf } from './husbandry.js';
 import { smithYard, smithPoint, smithPhases, smithLocalPhases, smithPayload } from './smithing.js';
 import { barrowReward, barrowPhases, barrowMoving, planBarrow } from './logistics.js';
+import { sawReward, sawPhases } from './carpentry.js';
 
 export const roster = [
   { id: 'moss', name: 'Moss', role: 'chop', sector: 'industry', model: 'hero', tint: '#ffe0ac', x: -15, z: -8.3, speed: 2.2 },
@@ -48,7 +49,7 @@ const illnessEligible = new Set(['idle','travel','work','door','rest','social'])
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
   'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
   'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft',
-  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...patientPhases]);
+  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...patientPhases]);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
@@ -64,6 +65,7 @@ const outwardTasks = {
   story: 'Walking to the pavilion', joiner: 'Heading to the workbench',
 };
 const actions = {
+  saw:'Sawing timber into planks', sawPick:'Collecting the cut timber',
   barrowFetch:'Carrying timber to the wheelbarrow', barrowLoad:'Loading timber',
   barrowPush:'Pushing the loaded wheelbarrow', barrowUnload:'Unloading timber at the workshop',
   barrowReturn:'Returning the empty wheelbarrow', barrowPark:'Parking the wheelbarrow',
@@ -87,6 +89,7 @@ const actions = {
 function validRecord(record) {
   return record && phases.has(record.phase) && [record.x, record.z, record.facing, record.elapsed, record.duration].every(Number.isFinite)
     && record.elapsed >= 0 && record.duration >= 0 && Number.isSafeInteger(record.round) && record.round >= 0
+    && (record.joinerCycles == null || (Number.isSafeInteger(record.joinerCycles) && record.joinerCycles >= 0))
     && (record.row == null || (Number.isInteger(record.row) && record.row >= 0 && record.row < 6))
     && (record.placeId == null || typeof record.placeId === 'string')
     && (record.resume == null || ['wake','rise'].includes(record.resume))
@@ -103,7 +106,8 @@ export function createCitizens(state, random = Math.random) {
   function citizenFrom(person, fallback) {
     const saved = Array.isArray(state.citizens) && state.citizens.find(record => record?.id === person.id);
     const hasPlace = (!interiorPhases.has(saved?.phase) || state.buildings.some(pose => pose.id === saved.placeId))
-      && (!barrowPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(barrowReward)));
+      && (!barrowPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(barrowReward)))
+      && (!sawPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(sawReward) && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery')));
     const start = hasPlace && validRecord(saved) ? saved : fallback;
     return { ...person, ...start, wellUntil: start.wellUntil ?? state.time + care.grace,
       careSlot: patientPhases.has(start.phase) ? start.careSlot : null, path: null, moving: false };
@@ -150,8 +154,8 @@ export function createCitizens(state, random = Math.random) {
   };
 
   function snapshot() {
-    state.citizens = people.map(({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot }) =>
-      ({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot }));
+    state.citizens = people.map(({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles }) =>
+      ({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles }));
   }
   function face(person, target) {
     person.facing = Math.atan2(target.x - person.x, target.z - person.z);
@@ -362,7 +366,14 @@ export function createCitizens(state, random = Math.random) {
           const front = entrance(namedPlace,.78,joiner ? 1.34 : 0);
           if (move(person,front,dt)) {
             face(person,joiner ? entrance(namedPlace,-.08,1.34) : entrance(namedPlace,2.9));
-            phase(person,role === 'story' ? 'social' : 'craft',role === 'story' ? 7.1 : 5.4);
+            // Count actual workshop visits, not rest/healthcare rounds.
+            let sawing=false;
+            if(joiner && state.discoveries.includes(sawReward)){
+              const visit=person.joinerCycles??0;
+              sawing=visit%2===0;
+              person.joinerCycles=(visit+1)%2;
+            }
+            phase(person,role === 'story' ? 'social' : sawing?'saw':'craft',role === 'story' ? 7.1 : sawing?5.76:5.4);
           }
           break;
         }
@@ -533,6 +544,10 @@ export function createCitizens(state, random = Math.random) {
       case 'build':
         if (ready) phase(person, 'prepare');
         break;
+      case 'saw':
+        if(ready)phase(person,'sawPick',1);
+        break;
+      case 'sawPick':
       case 'craft':
         if (ready) {
           if (exportsThisRound(person)) phase(person,'exportCarry');
@@ -691,7 +706,7 @@ export function createCitizens(state, random = Math.random) {
         phase(person,'careSupplies');
       } else if (!interiorPhases.has(person.phase) && !fieldPhases.has(person.phase)) {
         Object.assign(person,nav.project(person));
-        if (movedId && movedId === person.placeId && ['craft','social','tend','feedTravel','feedCow'].includes(person.phase)) {
+        if (movedId && movedId === person.placeId && ['craft','social','tend','feedTravel','feedCow',...sawPhases].includes(person.phase)) {
           phase(person,person.phase==='feedTravel'||person.phase==='feedCow'?'feedTravel':'travel');
         }
       }
@@ -699,13 +714,15 @@ export function createCitizens(state, random = Math.random) {
   }
   function visual(person) {
     const { phase: mode, elapsed: time, role } = person;
-    const carry = mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
+    const carry = (mode==='sawPick'&&time>.62) || mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
       || mode === 'leaveField' || (mode === 'drop' && time < 0.55)
       || (['pick','harvest'].includes(mode) && time > 0.62);
     const payload = { chop: 'wood', joiner: 'wood', mine: 'flint', farm: 'sack', builder: 'crate', trade: 'crate' }[role];
     let motion = person.moving ? (role === 'builder' && !carry ? 'run' : 'walk') : 'idle';
     let tool = carry ? payload : null;
     if (mode === 'work') { motion = role; tool = role === 'chop' ? 'tool' : 'pickaxe'; }
+    if(mode==='saw'){motion='saw';tool='handSaw';}
+    if(mode==='sawPick'){motion='pick';tool=time>.62?'wood':null;}
     if (mode === 'build' || mode === 'craft') { motion = 'hammer'; tool = 'mallet'; }
     if (mode === 'till') { motion = 'till'; tool = 'shovel'; }
     if (mode === 'water' || mode === 'tend') { motion = 'water'; tool = 'bucket'; }
