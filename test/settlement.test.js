@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advise } from '../src/settlement/advisor.js';
 import { createCitizens } from '../src/settlement/citizens.js';
+import { healthClinic, tuning } from '../src/settlement/definitions.js';
 import { entrance, makeNavigation, placementProblem } from '../src/settlement/layout.js';
 import { chooseLesson, lessonMessage } from '../src/settlement/lessons.js';
 import {
-  canUpgrade, conditions, decodeSettlement, energize, newSettlement, occupied, saveKey, settleLesson,
+  canUpgrade, conditions, decodeSettlement, energize, healthcareConditions, newSettlement, occupied, saveKey, settleLesson,
   settlementMilestone, stepSettlement, upgradeCost,
 } from '../src/settlement/simulation.js';
 
@@ -18,6 +19,7 @@ const ample = () => {
 
 const request = (sector, id = 'round-1') => ({ sector, id, activity: 'arithmetic-practice' });
 const result = { score: 80, difficulty: 'medium' };
+const noIllness = () => 1;
 
 function tick(state, village, seconds) {
   const seen = Object.fromEntries(village.people.map(person => [person.id,new Set()]));
@@ -32,7 +34,7 @@ function tick(state, village, seconds) {
 
 test('districts produce together, sleep, and recover without cancelling stress', () => {
   const state = newSettlement();
-  const village = createCitizens(state);
+  const village = createCitizens(state,noIllness);
   const phases = tick(state,village,85);
   assert.ok(state.gold > 34);
   assert.equal(state.districts.industry.activity,0);
@@ -65,13 +67,13 @@ test('lesson settlement is atomic, rolls once, and completes after reload', () =
   assert.ok(state.gold < initialGold && state.gold >= initialGold - cost.gold);
   assert.equal(canUpgrade(state,'industry'),false);
   assert.equal(settleLesson(state,request('industry'),result,() => assert.fail('Duplicate quiz rerolled')),null);
-  const village = createCitizens(state);
+  const village = createCitizens(state,noIllness);
   tick(state,village,10);
   village.snapshot();
   const restored = decodeSettlement(JSON.stringify(state));
   assert.deepEqual(restored.jobs,state.jobs);
   const elapsed = restored.jobs[0].elapsed;
-  const phases = tick(restored,createCitizens(restored),30);
+  const phases = tick(restored,createCitizens(restored,noIllness),30);
   assert.ok(elapsed > 0);
   assert.deepEqual(restored.discoveries,['sawmill']);
   assert.ok(phases.ash.has('build'));
@@ -86,7 +88,7 @@ test('citizens work, transport and enter buildings, and alternate projects get t
   const state = ample();
   const jobs = Object.keys(state.districts).map(sector => settleLesson(state,request(sector,sector),result,() => 0));
   assert.ok(jobs.every(Boolean));
-  const village = createCitizens(state);
+  const village = createCitizens(state,noIllness);
   const phases = tick(state,village,56);
   for (const [id, expected] of [
     ['moss',['work','pick','carry','drop','inside','exit']],
@@ -162,7 +164,7 @@ test('the expanded map migrates existing saves with their placements, citizens a
   const legacy = ample();
   legacy.version = 1;
   legacy.time = 216.4;
-  for (const id of ['education','commerce','environment']) delete legacy.districts[id];
+  for (const id of ['education','commerce','environment','healthcare']) delete legacy.districts[id];
   legacy.buildings = legacy.buildings.filter(pose => Object.hasOwn(legacy.districts,pose.sector));
   legacy.buildings[0].x = -9.3;
   legacy.citizens = [{ id: 'moss', x: -12, z: -7, phase: 'carry', elapsed: 4, duration: 0, round: 3, facing: .4 }];
@@ -172,14 +174,14 @@ test('the expanded map migrates existing saves with their placements, citizens a
   }];
   legacy.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(legacy));
-  assert.equal(restored.version,2);
+  assert.equal(restored.version,3);
   assert.equal(restored.time,legacy.time);
   assert.equal(restored.gold,legacy.gold);
   assert.deepEqual(restored.buildings.slice(0,legacy.buildings.length),legacy.buildings);
   assert.deepEqual(restored.jobs,legacy.jobs);
   assert.equal(createCitizens(restored).people[0].phase,'carry');
   assert.equal(restored.districts.education.energizedAt,legacy.time);
-  assert.equal(restored.buildings.length,legacy.buildings.length + 3);
+  assert.equal(restored.buildings.length,legacy.buildings.length + 4);
   assert.deepEqual(decodeSettlement(JSON.stringify(restored)),restored);
 });
 
@@ -195,7 +197,7 @@ test('expanded land supports layouts and developments beyond the original map', 
     const job = settleLesson(state,request(sector,sector),result,() => 0);
     assert.equal(job.pose.sector,sector);
   }
-  const phases = tick(state,createCitizens(state),60);
+  const phases = tick(state,createCitizens(state,noIllness),60);
   for (const [id,expected] of [['clover','inside'],['saffron','drop'],['fern','tend']]) {
     assert.ok(phases[id].has(expected),`${id} never entered ${expected}`);
   }
@@ -207,4 +209,102 @@ test('expanded land supports layouts and developments beyond the original map', 
   assert.ok(after.industry > before.industry);
   assert.ok(after.entertainment > before.entertainment);
   assert.ok(after.agriculture > before.agriculture);
+});
+
+test('project costs rise across all districts while the quiz discount still settles once', () => {
+  const state = newSettlement();
+  for (const sector of Object.keys(state.districts)) {
+    assert.deepEqual(upgradeCost(state,sector),{ gold: 110, resource: 54 });
+    state.districts[sector].level = 3;
+    assert.deepEqual(upgradeCost(state,sector),{ gold: 166, resource: 86 });
+  }
+  state.gold = 166;
+  state.districts.healthcare.resource = 85;
+  assert.equal(canUpgrade(state,'healthcare'),false);
+  state.districts.healthcare.resource = 86;
+  const job = settleLesson(state,request('healthcare'),{ score:100,difficulty:'easy' },() => 0);
+  assert.equal(job.pose.kind,'apothecary');
+  assert.equal(166 - state.gold,Math.floor(166 * .78));
+  assert.equal(86 - state.districts.healthcare.resource,Math.floor(86 * .78));
+  assert.equal(canUpgrade(state,'healthcare'),false);
+});
+
+test('seven-district saves add Willowrest without replacing paid work or resetting progress', () => {
+  const prior = ample();
+  prior.version = 2;
+  prior.time = 178;
+  prior.forestMilestoneFloor = 2;
+  delete prior.districts.healthcare;
+  prior.buildings = prior.buildings.filter(pose=>pose.id !== healthClinic.id);
+  prior.buildings.find(pose=>pose.id === 'home-east').x += .8;
+  // A version 2 save already paid for this project at its then-current price.
+  const job = { id:'project-1', pose:{ id:'building-1', sector:'industry', kind:'sawmill', x:-6,z:-12,angle:0,level:1 },
+    elapsed:15, duration:25, upgrade:false };
+  prior.jobs = [job];
+  prior.lessons = [{ id:'finished-quiz', activity:'arithmetic-practice' }];
+  prior.citizens = [{ id:'moss', x:-12,z:-7,facing:.4,phase:'carry',elapsed:4,duration:0,round:3 }];
+  prior.nextId = 2;
+  const restored = decodeSettlement(JSON.stringify(prior));
+  assert.equal(restored.version,3);
+  assert.equal(restored.gold,prior.gold);
+  assert.equal(restored.time,prior.time);
+  assert.equal(restored.forestMilestoneFloor,prior.forestMilestoneFloor);
+  assert.deepEqual(restored.jobs,prior.jobs);
+  assert.deepEqual(restored.citizens,prior.citizens);
+  assert.deepEqual(restored.lessons,prior.lessons);
+  assert.deepEqual(restored.buildings,[...prior.buildings,{ ...healthClinic,level:1 }]);
+  assert.equal(restored.districts.healthcare.level,1);
+  assert.deepEqual(decodeSettlement(JSON.stringify(restored)),restored);
+});
+
+test('industrial productivity raises illness risk and healthcare improves prevention and recovery', () => {
+  const state = newSettlement();
+  state.districts.industry.activity = 20;
+  const quiet = healthcareConditions(state);
+  state.districts.industry.activity = 100;
+  assert.ok(healthcareConditions(state).illnessRate > quiet.illnessRate);
+  state.districts.industry.level = 6;
+  const busy = healthcareConditions(state);
+  assert.ok(busy.illnessRate > quiet.illnessRate * 3);
+  state.districts.healthcare.level = 5;
+  const supported = healthcareConditions(state);
+  assert.ok(supported.illnessRate < busy.illnessRate / 4);
+  assert.ok(supported.restSeconds < busy.restSeconds);
+});
+
+test('unwell citizens stop work, visit Willowrest, and recover across a reload and clinic move', () => {
+  const state = newSettlement();
+  state.time = 100;
+  const village = createCitizens(state,() => 0);
+  const moss = village.people.find(person=>person.id === 'moss');
+  moss.wellUntil = 0;
+  village.step(.1);
+  assert.equal(village.visual(moss).motion,'sitDown');
+  assert.equal(village.visual(moss).unwell,true);
+  assert.match(village.details(moss).activity,/Feeling unwell/);
+  const phases = tick(state,village,45);
+  assert.ok(phases.moss.has('careTravel'));
+  assert.ok(phases.moss.has('careRest'));
+  assert.equal(moss.phase,'careRest');
+  assert.ok(phases.sage.has('carePour'));
+  village.snapshot();
+
+  const restored = decodeSettlement(JSON.stringify(state));
+  const reloaded = createCitizens(restored,() => 0);
+  const patient = reloaded.people.find(person=>person.id === moss.id);
+  assert.equal(patient.phase,'careRest');
+  assert.equal(patient.elapsed,moss.elapsed);
+  assert.ok(reloaded.visual(patient).unwell);
+  const clinic = restored.buildings.find(pose=>pose.id === healthClinic.id);
+  const moved = { ...clinic, x:clinic.x + 3.8,angle:1.2 };
+  assert.equal(placementProblem(moved,occupied(restored)),'');
+  Object.assign(clinic,moved);
+  reloaded.rebuild(clinic.id);
+  assert.notEqual(patient.x,moss.x);
+  assert.equal(patient.elapsed,moss.elapsed);
+  const recovered = tick(restored,reloaded,tuning.healthcare.restSeconds + 3);
+  assert.ok(recovered.moss.has('careRise'));
+  assert.equal(reloaded.visual(patient).unwell,false);
+  assert.ok(patient.wellUntil > restored.time);
+  assert.ok(reloaded.people.filter(person=>person.careSlot != null).length <= tuning.healthcare.capacity);
 });

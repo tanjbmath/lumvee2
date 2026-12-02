@@ -92,7 +92,9 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .district-pin.working .pin-state { background: #f3bc85 }
 .pin-flash { animation: wake-pin .33s ease-out }
 @keyframes wake-pin { 45% { translate: 0 -6px; filter: brightness(1.35) } }
-.sleep-tag { position: absolute; top: 0; left: 0; translate: -50% -50%; color: #fff2de; font: 600 .85rem var(--display); text-shadow: 0 1px 3px #102827, 0 0 8px #5f93cb; }
+.citizen-tag { position: absolute; top: 0; left: 0; translate: -50% -50%; color: #fff2de; font: 600 .85rem var(--display); text-shadow: 0 1px 3px #102827, 0 0 8px #5f93cb; }
+.citizen-tag[data-kind="care"] { padding: 3px; border-radius: 50%; color: #604522; background: #fee0a9; box-shadow: 0 1px 4px #2c3e27b5; }
+.citizen-tag svg { display: block; width: 16px; height: 16px }
 
 .bottom-bar {
   position: absolute; left: max(24px,env(safe-area-inset-left)); right: max(24px,env(safe-area-inset-right)); bottom: max(21px,env(safe-area-inset-bottom));

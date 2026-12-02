@@ -213,6 +213,21 @@ export async function createSettlementView(container, state, village) {
       object('flagBlue',2.1,mesh,1.8,-1.12);
     }
     if (pose.kind === 'exchange') object('crate',.83,mesh,1.7,1.24);
+    if (pose.kind === 'clinic') {
+      object('flagBlue',2.2,mesh,2.08,1.55,.02,-.2);
+      object('flowers',1.06,mesh,-1.95,1.65);
+      object('bench',1.32,mesh,1.56,1.82);
+    }
+    if (pose.kind === 'apothecary') {
+      object('barrel',.62,mesh,1.7,1.18);
+      object('flowers',.96,mesh,-1.78,1.43);
+    }
+    if (pose.kind === 'restGarden') {
+      tintTent(structure,'#d7e2b0');
+      addBunting(mesh);
+      object('bench',1.48,mesh,-1.52,1.3);
+      object('flowers',1.02,mesh,1.65,1.39);
+    }
     if (pose.level > 1) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
     return { mesh, structure, crops, level: pose.level };
@@ -412,7 +427,8 @@ export async function createSettlementView(container, state, village) {
       }
       // Loop repeated tool use in sync with environmental contact.
       if (['chop','mine','hammer','till'].includes(motion)) entry.setDuration(1.35);
-      if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise'].includes(motion)) entry.setDuration(person.duration);
+      if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise','pour'].includes(motion)) entry.setDuration(person.duration);
+      if (motion === 'walk') entry.timeScale = person.phase === 'careTravel' ? tuning.healthcare.walkSpeed : 1;
       actor.mixer.update(dt);
       if (carry) actor.lockCarry();
       if (['chop','mine','hammer','till','water'].includes(motion)) {
@@ -722,7 +738,7 @@ function makeActor(scene, person, assets) {
     if (!clip) throw new Error(`KayKit animation missing: ${name}`);
     // Several task phases use the same authored animation with different timing.
     const action = mixer.clipAction(clip.clone());
-    if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise'].includes(id)) {
+    if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise','pour'].includes(id)) {
       action.setLoop(THREE.LoopOnce,1);
       action.clampWhenFinished = true;
     }

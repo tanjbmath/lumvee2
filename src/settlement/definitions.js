@@ -45,6 +45,12 @@ export const sectors = {
     plots: [[46, 9.3], [38, 17.3], [47.5, 18.1], [34.6, 10.3]],
     extraPlots: [[49.7, 6.4], [48, 13.2]], developments: ['greenWell', 'rangersLodge', 'nursery'], mature: 'orchard',
   },
+  healthcare: {
+    name: 'Willowrest', short: 'Healthcare', currency: 'Care', icon: 'care', color: '#d4d6a7',
+    bounds: [2.3, 26.5, 27.4, 45.5], badge: [10.2, 31.9], supply: [1.9, 29.5],
+    plots: [[7.7, 37.7], [18.8, 32.4], [19.7, 39.1], [9.3, 42.4]],
+    extraPlots: [[22.9, 42.6], [23.3, 34.6]], developments: ['apothecary', 'restGarden', 'careSpring'], mature: 'recoveryLodge',
+  },
 };
 
 export const buildings = {
@@ -80,6 +86,11 @@ export const buildings = {
   exchange: { name: 'Coppercross Exchange', model: 'exchange', size: 6.0, width: 5.65, depth: 4.25, style: 'fair' },
   orchard: { name: 'Fernbank Orchard', model: 'treeSmall', size: 3.0, width: 6.2, depth: 5.45, style: 'orchard' },
   lodge: { name: 'Firefly Lodge', model: 'lodge', size: 6.5, width: 5.5, depth: 6, style: 'frame', indoor: true },
+  clinic: { name: 'Willowrest Clinic', model: 'clinic', size: 5.65, width: 4.65, depth: 4.95, style: 'frame', indoor: true },
+  apothecary: { name: 'Herbalist’s Cottage', model: 'apothecary', size: 4.95, width: 4.3, depth: 4.45, style: 'frame', indoor: true },
+  restGarden: { name: 'Willow Rest Garden', model: 'tent', size: 4.95, width: 4.65, depth: 4.45, style: 'fair' },
+  careSpring: { name: 'Willow Spring', model: 'careSpring', size: 2.85, width: 2.55, depth: 2.4, style: 'frame' },
+  recoveryLodge: { name: 'Meadow Recovery Lodge', model: 'recoveryLodge', size: 6.6, width: 4.9, depth: 6.1, style: 'frame', indoor: true },
 };
 
 export const startingBuildings = [
@@ -96,7 +107,9 @@ export const expansionBuildings = [
   { id: 'fernbank-nursery', kind: 'nursery', sector: 'environment', x: 39.3, z: 10.8, angle: -.18 },
 ];
 
-export const settlementBounds = { left: -23, right: 56, top: -47, bottom: 25 };
+export const healthClinic = { id: 'willowrest-clinic', kind: 'clinic', sector: 'healthcare', x: 12.6, z: 36.4, angle: .08 };
+
+export const settlementBounds = { left: -23, right: 56, top: -47, bottom: 48 };
 
 const sectorEntries = Object.entries(sectors);
 
@@ -124,12 +137,16 @@ export const tuning = {
   activityRest: 27,
   activityDecay: 1.6,
   passive: 0.43,
-  baseGold: 44,
-  baseResource: 18,
-  goldStep: 9,
-  resourceStep: 5,
+  baseGold: 110,
+  baseResource: 54,
+  goldStep: 28,
+  resourceStep: 16,
   scores: { easy: 1, medium: 1.2, hard: 1.45 },
   construction: { frame: 25, field: 19, mill: 30, fair: 24, work: 26, orchard: 22 },
+  healthcare: {
+    capacity: 3, grace: 50, recoveryGrace: 75, onset: .0022, productivityRisk: .0017, workloadRisk: .0023,
+    protectionPerLevel: 1.15, restSeconds: 19, shortestRest: 6, walkSpeed: .67,
+  },
 };
 
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));

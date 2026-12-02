@@ -68,15 +68,14 @@ const districtMarkers = Object.entries(sectors).map(([id,spec]) => {
 });
 const sectorButtons = Object.fromEntries(districtMarkers.map(({id,button}) => [id,button]));
 
-const rests = [];
-function restTag(index) {
-  if (rests[index]) return rests[index];
+const citizenTags = [];
+function citizenTag(index) {
+  if (citizenTags[index]) return citizenTags[index];
   const tag = document.createElement('span');
-  tag.className = 'sleep-tag';
+  tag.className = 'citizen-tag';
   tag.hidden = true;
-  tag.textContent = 'Zzz';
   el('activity-effects').append(tag);
-  rests[index] = tag;
+  citizenTags[index] = tag;
   return tag;
 }
 
@@ -191,6 +190,7 @@ function updateSelection() {
     </div>
     <div class="district-details"><span>${spec.currency}</span><strong id="district-resource"></strong></div>
     <div id="activity-bar" class="activity-bar" role="meter" aria-label="District activity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    ${selected === 'healthcare' ? '<p id="district-health" class="selection-copy"></p>' : ''}
     <p id="district-progress" class="selection-copy"></p>
     <button id="district-lesson" class="primary-btn" type="button" hidden>${symbol('spark')} Start a MiniSTEP challenge</button>`;
   bind('close-district',clearDistrict);
@@ -344,6 +344,7 @@ function openGuide() {
     <div class="guide-steps">
       <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
       <div>${symbol('eye')} <span>Tap a citizen to see what they’re doing and follow them up close.</span></div>
+      <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode to pause the village and rearrange buildings.</span></div>
       <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
@@ -372,7 +373,7 @@ function openMilestones() {
 }
 
 function openAdvisor() {
-  const topic = adviceTopic(state) ?? 'welcome';
+  const topic = activeTopic ?? 'welcome';
   advisorPrevious = advise(topic,state.language,advisorPrevious);
   setDialog(`<h2 id="dialog-title">Rowan</h2><p lang="${advisorPrevious.language}">${advisorPrevious.message}</p>${topic === 'welcome'
     ? '<button id="rowan-action" class="primary-btn" type="button">Village guide</button>'
@@ -457,7 +458,8 @@ function updateStats() {
     button.classList.toggle('working',state.jobs.some(job => job.pose.sector === id));
     button.classList.toggle('sleeping',state.districts[id].activity < 24);
   }
-  if (!design || activeTopic === undefined) activeTopic = adviceTopic(state);
+  const patients = village.people.filter(person => person.careSlot != null).length;
+  if (!design || activeTopic === undefined) activeTopic = adviceTopic(state,patients);
   el('advisor').hidden = design || !(activeTopic || state.hasSeenGuide || sawTap);
   el('starter-tip').hidden = state.hasSeenGuide || sawTap || design || progress.projects > 0;
   if (design || !selected || districtInfo.hidden) return;
@@ -466,6 +468,10 @@ function updateStats() {
   const project = state.jobs.find(job => job.pose.sector === selected);
   const eligible = canUpgrade(state,selected);
   el('district-resource').textContent = count(district.resource);
+  if (selected === 'healthcare') {
+    el('district-health').textContent = patients === 0 ? 'Everyone is feeling well.' :
+      patients === 1 ? 'One neighbour is getting care.' : `${patients} neighbours are getting care.`;
+  }
   const activity = Math.floor(district.activity);
   el('activity-bar').setAttribute('aria-valuenow',activity);
   el('activity-bar').firstElementChild.style.width = `${activity}%`;
@@ -482,12 +488,19 @@ function viewLabels() {
     if (!holder.hidden) holder.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
   }
   village.people.forEach((person,i) => {
-    if (!village.visual(person).sleeping) {
-      if (rests[i]) rests[i].hidden = true;
+    const { sleeping, unwell } = village.visual(person);
+    if (!sleeping && !unwell) {
+      if (citizenTags[i]) citizenTags[i].hidden = true;
       return;
     }
-    const tag = restTag(i);
-    const p = view.project(person.x,person.z,1.45 + Math.sin(state.time * 1.7 + i) * .12);
+    const tag = citizenTag(i);
+    const kind = unwell ? 'care' : 'sleep';
+    if (tag.dataset.kind !== kind) {
+      tag.dataset.kind = kind;
+      tag.innerHTML = unwell ? symbol('care') : 'Zzz';
+    }
+    const lift = unwell && person.phase === 'careTravel' ? 2.05 : 1.45;
+    const p = view.project(person.x,person.z,lift + Math.sin(state.time * 1.7 + i) * .12);
     tag.hidden = !p.visible;
     if (!tag.hidden) tag.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
   });

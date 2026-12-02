@@ -77,7 +77,7 @@ test('normal projects reach the Forest milestones in order and readiness still n
 
 test('completed township buildings bring new routines and those citizens survive reload', () => {
   const state = newSettlement();
-  const village = createCitizens(state);
+  const village = createCitizens(state,() => 1);
   for (let round = 0; round < 3; round++) {
     for (const sector of districtIds) finish(state,commission(state,sector,undefined,.999));
   }

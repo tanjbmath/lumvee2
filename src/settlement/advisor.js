@@ -16,6 +16,11 @@ const lines = {
     ms: ['Tukul pun perlukan cuti! Jom sediakan tempat bermain di Lantern Green.', 'Pekerja nampak letih. Mari bergembira seketika di Lantern Green.'],
     zh: ['连小锤子也想放假啦！去灯笼草地给大家找点乐子吧。', '大家有点累了。在灯笼草地玩一会儿，精神就回来啦！'],
   },
+  healthcare: {
+    en: ['Some neighbours are feeling under the weather. Sage has a warm drink waiting at Willowrest.', 'Busy workshops mean more people need rest. Growing Willowrest helps the whole village stay well.'],
+    ms: ['Ada jiran yang kurang sihat. Sage sudah sediakan minuman hangat di Willowrest.', 'Apabila bengkel sibuk, lebih ramai jiran perlu berehat. Mari majukan Willowrest untuk menjaga kesihatan kampung.'],
+    zh: ['有些邻居不太舒服。塞奇在柳荫诊所准备了热饮。', '工坊越忙，需要休息的邻居就越多。发展柳荫诊所，让大家保持健康。'],
+  },
   welcome: {
     en: ['Hello, I’m Rowan! Tap a district to wake its citizens and watch them work.', 'Try watching the woodcutters at Timberworks. Follow the logs to see where they go!'],
     ms: ['Hai, saya Rowan! Ketik sebuah kawasan untuk membangunkan penduduk dan lihat mereka bekerja.', 'Lihat penebang kayu di Timberworks. Ke mana agaknya mereka bawa kayu itu?'],
@@ -23,8 +28,9 @@ const lines = {
   },
 };
 
-export function adviceTopic(state) {
+export function adviceTopic(state, patients = 0) {
   const { food, workers } = conditions(state);
+  if (patients) return 'healthcare';
   if (food < .75) return 'agriculture';
   if (workers < .68) return 'residential';
   if (state.stress > .28) return 'entertainment';

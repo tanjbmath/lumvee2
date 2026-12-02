@@ -1,12 +1,12 @@
-import { buildings, clamp, expansionBuildings, sectors, startingBuildings, tuning } from './definitions.js';
+import { buildings, clamp, expansionBuildings, healthClinic, sectors, startingBuildings, tuning } from './definitions.js';
 import { placementProblem } from './layout.js';
 import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
 const ids = Object.keys(sectors);
-const originalIds = [...new Set(startingBuildings.map(building => building.sector))];
-const allStarters = [...startingBuildings, ...expansionBuildings];
+const previousStarters = [...startingBuildings, ...expansionBuildings];
+const allStarters = [...previousStarters, healthClinic];
 const newDistrict = (time = 0) => ({ resource: 11, activity: 79, energizedAt: time, level: 1 });
 const sectorMap = factory => Object.fromEntries(ids.map(id => [id, factory(id)]));
 const nonnegative = n => Number.isFinite(n) && n >= 0;
@@ -14,7 +14,7 @@ const isLanguage = language => Object.hasOwn(languages, language);
 
 export function newSettlement() {
   return {
-    version: 2, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
+    version: 3, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
     districts: sectorMap(() => newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], nextId: 1, citizens: null, crops: {}, felledAt: null, forestMilestoneFloor: 0,
@@ -27,15 +27,16 @@ export function decodeSettlement(raw) {
   const validPose = item => item && typeof item.id === 'string' && Object.hasOwn(buildings, item.kind)
     && Object.hasOwn(sectors, item.sector) && [item.x, item.z, item.angle].every(Number.isFinite)
     && Number.isSafeInteger(item.level) && item.level > 0;
-  const legacy = state?.version === 1;
-  if (!state || (!legacy && state.version !== 2) || ![state.time, state.gold, state.stress].every(nonnegative)
+  const version = state?.version;
+  const requiredStarters = version === 1 ? startingBuildings : version === 2 ? previousStarters : allStarters;
+  if (![1,2,3].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
     || !isLanguage(state.language) || !Number.isSafeInteger(state.nextId) || state.nextId < 1
-    || typeof state.hasSeenGuide !== 'boolean' || !(legacy ? originalIds : ids).every(id => {
-      const d = state.districts?.[id];
+    || typeof state.hasSeenGuide !== 'boolean' || !requiredStarters.every(({ sector }) => {
+      const d = state.districts?.[sector];
       return d && [d.resource, d.activity, d.energizedAt].every(nonnegative) && Number.isSafeInteger(d.level) && d.level >= 1;
     })
     || !Array.isArray(state.buildings) || !state.buildings.every(validPose)
-    || !(legacy ? startingBuildings : allStarters).every(start => state.buildings.some(building => building.id === start.id && building.kind === start.kind && building.sector === start.sector))
+    || !requiredStarters.every(start => state.buildings.some(building => building.id === start.id && building.kind === start.kind && building.sector === start.sector))
     || new Set(state.buildings.map(building => building.id)).size !== state.buildings.length
     || !Array.isArray(state.jobs) || !state.jobs.every(job => validPose(job.pose)
       && typeof job.id === 'string' && nonnegative(job.elapsed) && nonnegative(job.duration) && job.duration > 0
@@ -47,12 +48,13 @@ export function decodeSettlement(raw) {
     || !Array.isArray(state.discoveries) || !Array.isArray(state.lessons)
     || !state.lessons.every(lesson => typeof lesson?.id === 'string' && typeof lesson?.activity === 'string')
   ) throw new Error('Invalid Forest Epoch save');
-  if (legacy) {
-    for (const { sector, ...pose } of expansionBuildings) {
-      state.districts[sector] ??= newDistrict(state.time);
-      state.buildings.push({ ...pose, sector, level: 1 });
+  if (version < 3) {
+    const additions = version === 1 ? [...expansionBuildings, healthClinic] : [healthClinic];
+    for (const pose of additions) {
+      state.districts[pose.sector] ??= newDistrict(state.time);
+      state.buildings.push({ ...pose, level: 1 });
     }
-    state.version = 2;
+    state.version = 3;
   }
   state.crops ??= {};
   state.felledAt ??= null;
@@ -79,11 +81,25 @@ export function conditions(state) {
     education: clamp(workers * .51 + food * .49,.50,1.25),
     commerce: clamp(food * .42 + .46 + presence('industry') * .1,.55,1.4),
     environment: clamp(.68 + workers * .28 + research * .04,.6,1.3),
+    healthcare: clamp(.65 + food * .34 + research * .045,.65,1.35),
   };
 }
 
 const productivity = (district, support) =>
   (tuning.passive + (1 - tuning.passive) * district.activity / 100) * (0.92 + district.level * 0.08) * support;
+
+export function healthcareConditions(state) {
+  const { industry, healthcare } = state.districts;
+  const care = tuning.healthcare;
+  const protection = 1 + (healthcare.level - 1) * care.protectionPerLevel;
+  const output = productivity(industry,conditions(state).industry);
+  const workload = (industry.level - 1) * (.45 + .55 * industry.activity / 100);
+  return {
+    illnessRate: (care.onset + care.productivityRisk * clamp(output,0,4)
+      + care.workloadRisk * clamp(workload,0,6)) / protection,
+    restSeconds: Math.max(care.shortestRest,care.restSeconds / protection),
+  };
+}
 
 export function stepSettlement(state, seconds) {
   const dt = clamp(seconds, 0, 1);

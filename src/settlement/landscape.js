@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadDistance, roadPaths } from './layout.js';
-import { sectorAt, workSites } from './definitions.js';
+import { sectorAt, settlementBounds, workSites } from './definitions.js';
 
 export function randomSource(seed) {
   return () => {
@@ -12,10 +12,12 @@ export function randomSource(seed) {
 const river = z => -27 + 2.25 * Math.sin(z / 9) + 1.6 * Math.cos(z / 15);
 const riverWidth = z => 2.65 + Math.cos(z / 11) * 0.47;
 const waterDistance = (x, z) => Math.abs(x - river(z)) - riverWidth(z);
+const southEdge = x => 25 + (settlementBounds.bottom - 26)
+  * THREE.MathUtils.smoothstep(x,-4,2) * (1 - THREE.MathUtils.smoothstep(x,26,33));
 export function elevation(x, z) {
   const bank = waterDistance(x, z);
   if (bank < 0.9) return THREE.MathUtils.lerp(-1.25, 0.08, THREE.MathUtils.smoothstep(bank, -1.35, 0.85));
-  const rim = Math.max(-x - 23,x - 55,-z - 46,z - 25);
+  const rim = Math.max(-x - 23,x - 55,-z - 46,z - southEdge(x));
   const outer = THREE.MathUtils.smoothstep(rim,0,19);
   const meadow = 0.075 * (Math.sin(x * 0.32 + z * 0.2) + Math.cos(z * 0.4 - x * 0.19));
   return meadow + outer * (1.3 + Math.cos(x / 6 + z / 8) * 0.82 + Math.sin(z / 9 - x / 6) * 0.88);
@@ -34,7 +36,7 @@ function groundMesh() {
   const random = randomSource(405);
   const clearing = {
     education: new THREE.Color('#93a964'), commerce: new THREE.Color('#a4a051'),
-    environment: new THREE.Color('#648d52'),
+    environment: new THREE.Color('#648d52'), healthcare: new THREE.Color('#a6ad69'),
   };
   for (let i = 0; i < points.count; i++) {
     const x = points.getX(i) + 13 + (random() - 0.5) * 0.43;
@@ -48,7 +50,7 @@ function groundMesh() {
     const x = (vertices.getX(i) + vertices.getX(i + 1) + vertices.getX(i + 2)) / 3;
     const z = (vertices.getZ(i) + vertices.getZ(i + 1) + vertices.getZ(i + 2)) / 3;
     const bank = waterDistance(x, z);
-    const outer = THREE.MathUtils.smoothstep(Math.max(-x-22,x-54,-z-45,z-23),0,18);
+    const outer = THREE.MathUtils.smoothstep(Math.max(-x-22,x-54,-z-45,z-southEdge(x)+2),0,18);
     const grass = groundColors.grass.clone().lerp(groundColors.woodland, outer * 0.72);
     const tint = clearing[sectorAt(x,z)];
     if (tint) grass.lerp(tint,.53);
@@ -129,6 +131,7 @@ export function addLandscape(scene) {
     [[39.7,.1],[39.5,-2.8],[39.95,-5.77]],
     [[38.2,.1],[39,3.7],[39.5,7.1]],
     [[38,2.1],[34.9,5.9],[34.0,11.2],[35.2,13.1]],
+    [[1.4,40],[4.6,40.2],[8.6,40.6],[12.8,40.6]],
   ]) scene.add(pathMesh(path, 0.63, '#b3a064'));
   const water = addRiver(scene);
 
@@ -204,6 +207,9 @@ export function landscapeDecor() {
   at('flowers', [[-20.45,4.05,1.17],[-20.39,4.72,.87],[3.54,-3.68,.87],[13.25,11.71,.99],[13.74,12.45,1.11]]);
   at('barrel', [[16.4,2.8,1,0],[15.85,3.1,.74,0]]);
   at('flowers', [[8.9,-3.15,1.4],[5.3,-3.1,1.1],[16.5,-3.1,1.3],[4.4,3.3,1.15],[8.4,4.9,.85],[17.7,8.9,1.1],[-17.9,7.8,.97],[-13.4,13.7,1.2]]);
+  at('flowers', [[3.1,29.6,1.25],[4.2,29.9,.85],[3.1,41.4,1.1],[5.8,41.6,.94],[9.7,41.65,.9]]);
+  at('treeSmall', [[-.85,31,3.2],[-.8,39.5,3.5],[27.2,30.7,4.3],[24.7,46.9,4.1]]);
+  at('sack', [[2.3,29.95,.73,.2]]);
   const { fire } = workSites;
   for (let i = 0; i < 9; i++) {
     const a = i / 9 * Math.PI * 2;
