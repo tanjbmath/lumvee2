@@ -86,7 +86,6 @@ export function decodeSettlement(raw) {
   state.unplacedLandmarks = unplaced;
   state.trade = version >= 5 ? state.trade : newTrade();
   state.trade.staffed ??= true;
-  state.trade.horseUnlocked ??= false;
   state.recruits = version >= 7 ? state.recruits : {};
   state.version = 7;
   state.crops ??= {};

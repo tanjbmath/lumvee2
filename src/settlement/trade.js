@@ -8,7 +8,7 @@ const goods = {
   produce: { sector: 'agriculture', gold: 48 },
 };
 
-export const newTrade = () => ({ stock: [], cart: null, staffed: true, horseUnlocked: false });
+export const newTrade = () => ({ stock: [], cart: null, staffed: true });
 export const travelTime = cart => cart.horse ? rules.horseTravelTime : rules.travelTime;
 export const marketOpen = state => state.trade.staffed && state.districts.commerce.activity >= rules.minActivity;
 export const marketCapacity = state => Math.min(rules.stockLimit,rules.baseCapacity + state.districts.commerce.level - 1);

@@ -165,7 +165,7 @@ export async function createSettlementView(container, state, village) {
     const atStock = loading && beat >= .24 && beat < .68;
     const hasGoods = loading && beat >= .68;
     const offset = loading ? Math.max(0,1 - Math.abs(beat - .45) * 2.22) : 0;
-    const lead=horse?.65:1.99;
+    const lead = horse ? .65 : 1.99;
     const x = loading ? pose.x - .98 - offset * .38 : pose.x + Math.sin(pose.angle) * lead;
     const z = loading ? pose.z - .85 - offset * .88 : pose.z + Math.cos(pose.angle) * lead;
     const angle = loading ? (hasGoods ? .35 : -2.77) : pose.angle;
