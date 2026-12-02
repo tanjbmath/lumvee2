@@ -4,6 +4,8 @@ import { assetObject, prepareAsset } from '../view/models.js';
 import { createUpgradeAssetLoader } from './upgrade-assets.js';
 import { carrotModels, cowWorld, cropStage, pastureOf } from './husbandry.js';
 import { smithYard } from './smithing.js';
+import { barrowAttached, barrowMoving, barrowLoaded, barrowPose, barrowScale } from './logistics.js';
+import { splitBarrowGeometry, gripArm } from './wheelbarrow-rig.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
 import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
@@ -220,6 +222,43 @@ export async function createSettlementView(container, state, village) {
   function extraObject(name,size,group,x=0,z=0,y=0) {
     const model=assetObject(extras.get(name),size);
     model.position.set(x,y,z);group.add(model);return model;
+  }
+  let barrow=null;
+  const gripTarget=new THREE.Vector3();
+  function renderBarrow(dt){
+    const plan=village.barrowPlan;
+    if(!plan){if(barrow)barrow.group.visible=false;return;}
+    const actor=people.find(a=>a.person.id==='wren');
+    if(!actor)return;
+    if(!barrow){
+      const group=object('wheelbarrow',barrowScale,scene);
+      const original=group.getObjectByName('wheelbarrow');
+      const {body,rotating,center,radius}=splitBarrowGeometry(original.geometry);
+      original.geometry=body;
+      const wheel=new THREE.Mesh(rotating,original.material);
+      wheel.position.copy(center);wheel.castShadow=true;wheel.receiveShadow=true;
+      original.add(wheel);
+      const cargo=object('wood',.58,group,0,-.05,.33,Math.PI/2);
+      // object() sizes relative to its parent: compensate for the scaled group.
+      cargo.scale.divideScalar(group.scale.x);cargo.position.divideScalar(group.scale.x);
+      const handles=[-.079,.079].map(x=>{
+        const handle=new THREE.Object3D();
+        handle.position.set(x,.154,-.202);original.add(handle);return handle;
+      });
+      barrow={group,wheel,cargo,handles,radius:radius*group.scale.x,last:null};
+    }
+    const person=actor.person, attached=barrowAttached.includes(person.phase);
+    const angle=attached?person.facing:plan.start.angle;
+    const pose=barrowPose(attached?person:plan.start,angle);
+    const {group,wheel,cargo}=barrow;
+    group.visible=true;
+    if(barrow.last&&attached&&barrowMoving.includes(person.phase)&&dt){
+      const d=Math.hypot(pose.x-barrow.last.x,pose.z-barrow.last.z);
+      if(d<1)wheel.rotation.x+=d/barrow.radius;
+    }
+    barrow.last=pose;setPosition(group,pose);
+    cargo.visible=barrowLoaded(person.phase,person.elapsed);
+    group.updateMatrixWorld(true);
   }
   let horseActor=null;
   function renderHorse(cart,pose,dt){
@@ -615,6 +654,7 @@ export async function createSettlementView(container, state, village) {
     water.light.value = .64 + daylight * .36;
     renderTrade(dt);
     renderCow(dt);
+    renderBarrow(dt);
     if(state.cropField) for(const name of [...carrotModels,'carrotHarvest']) wantExtra(name);
     const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;
     fire.scale.y = fire.scale.x * (1 + flutter);
@@ -677,10 +717,16 @@ export async function createSettlementView(container, state, village) {
       if (['chop','mine','hammer','till'].includes(motion)) entry.setDuration(1.35);
       if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise','pour'].includes(motion)) entry.setDuration(person.duration);
       if (motion === 'walk' || motion === 'run') {
-        entry.timeScale = person.phase === 'careTravel' ? tuning.healthcare.walkSpeed : village.bonuses.walking;
+        entry.timeScale = barrowMoving.includes(person.phase) ? .76 : person.phase === 'careTravel' ? tuning.healthcare.walkSpeed : village.bonuses.walking;
       }
       actor.mixer.update(dt);
       if (carry) actor.lockCarry();
+      if(barrow?.group.visible && person.id==='wren' && barrowMoving.includes(person.phase)){
+        for(let i=0;i<2;i++){
+          barrow.handles[i].getWorldPosition(gripTarget);
+          gripArm(actor.grips[i].slot,actor.grips[i].joints,gripTarget);
+        }
+      }
       if (['chop','mine','hammer','till','water'].includes(motion)) {
         const impact = Math.floor((person.elapsed + .64) / 1.35);
         const active = motion === 'water' ? person.elapsed > .35 : impact > 0;
@@ -1003,8 +1049,12 @@ function makeActor(scene, person, assets) {
       lower.rotateX(-.44);
     }
   };
+  const grips=['r','l'].map(side=>({
+    slot:group.getObjectByName('handslot'+side)??group.getObjectByName('handslot.'+side),
+    joints:['lowerarm','upperarm'].map(name=>group.getObjectByName(name+side)??group.getObjectByName(name+'.'+side)),
+  }));
   scene.add(group);
-  return { person, group, height, hand, mixer, clips, tools, lockCarry };
+  return { person, group, height, hand, mixer, clips, tools, lockCarry, grips };
 }
 
 function makeParticles(scene) {

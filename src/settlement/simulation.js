@@ -6,6 +6,7 @@ import { advanceTrade, newTrade, validTrade } from './trade.js';
 import { recruitSite, validRecruits } from './recruits.js';
 import { developmentWeights, recruitmentChance } from './rarity.js';
 import { newCow, pastureOf, stepCow, validFarmExtras } from './husbandry.js';
+import { barrowReward, planBarrow } from './logistics.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
@@ -392,6 +393,17 @@ export function settleLesson(state, request, result, random = Math.random) {
     const yard=findPlacement({id:`building-${state.nextId}`,kind:'smithYard',sector},
       sectors.industry.plots,occupied(state),state.ownedPlots);
     if(yard && random()<recruitmentChance(result)) options.splice(0,options.length,yard);
+  }
+  if(sector==='industry' && state.buildings.some(p=>p.kind==='joinery')
+    && !state.discoveries.includes(barrowReward) && options[0]?.kind!=='smithYard'
+    && random()<recruitmentChance(result) && planBarrow(occupied(state),state.ownedPlots)){
+    state.gold-=Math.floor(cost.gold*discount);
+    state.districts[sector].resource-=Math.floor(cost.resource*discount);
+    state.lessons.push({id,activity});
+    state.nextId++;
+    state.districts[sector].level++;
+    state.discoveries.push(barrowReward);
+    return {type:'equipment',sector};
   }
   // Explicit rarity tiers, rather than model size, determine the weighted draw.
   // The existing placement and township gates are applied before the draw.
