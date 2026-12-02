@@ -1,0 +1,625 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { assetObject, prepareAsset } from '../view/models.js';
+import { animations, fieldRows } from './citizens.js';
+import { buildings, clamp, sectors, tuning, workSites } from './definitions.js';
+import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
+
+const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb'],
+  { eager: true, query: '?url', import: 'default' });
+const URLs = Object.fromEntries(Object.entries(modelFiles).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
+const compact = () => matchMedia('(max-width: 740px)').matches;
+
+export async function createSettlementView(container, state, village) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.14;
+  renderer.domElement.setAttribute('aria-label', '3D view of Alderbrook');
+  container.append(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const sky = new THREE.Color('#b7cfaa');
+  scene.background = sky;
+  scene.fog = new THREE.Fog(sky, 42, 136);
+  const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,180);
+  const target = new THREE.Vector3(0,0,0.25);
+  let yaw = 0.18, pitch = 0.77, span = 38;
+  let dirty = true;
+  const defaultSpan = () => compact() ? 40 : 38;
+  function resize() {
+    dirty = true;
+    const { clientWidth: width, clientHeight: height } = container;
+    if (!width || !height) return;
+    const ratio = width / height;
+    const size = Math.max(span, (compact() ? 43 : 30) / ratio * span / defaultSpan());
+    camera.left = -size * ratio / 2;
+    camera.right = -camera.left;
+    camera.top = size / 2;
+    camera.bottom = -camera.top;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(devicePixelRatio, compact() ? 1.2 : 1.5));
+    renderer.setSize(width,height,false);
+  }
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  const resizeOnBreakpoint = matchMedia('(max-width: 740px)');
+  resizeOnBreakpoint.addEventListener('change', resetCamera);
+  span = defaultSpan();
+  resize();
+
+  const hemi = new THREE.HemisphereLight('#fff4cf','#668157',2.16);
+  const sun = new THREE.DirectionalLight('#ffe0a0',2.15);
+  sun.position.set(-29,46,18);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(compact() ? 768 : 1280);
+  Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 36, bottom: -36, near: 0.5, far: 108 });
+  sun.shadow.bias = -0.00032;
+  sun.shadow.normalBias = .055;
+  scene.add(sun,hemi);
+  const water = addLandscape(scene);
+  const decor = landscapeDecor();
+
+  const names = new Set([
+    ...Object.values(buildings).map(item => item.model),
+    ...decor.map(item => item.name), 'hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
+    'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
+    'bucket','mug','flame','rockTall','bridge',
+  ]);
+  const loader = new GLTFLoader();
+  const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
+    [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
+  addInstances(scene, decor, assets);
+
+  function object(name, size, group, x = 0, z = 0, y = 0, angle = 0) {
+    const mesh = assetObject(assets[name],size);
+    mesh.position.set(x,y,z);
+    mesh.rotation.y = angle;
+    group.add(mesh);
+    return mesh;
+  }
+  const bridge = object('bridge',1,scene);
+  const bridgeDeck = new THREE.Group();
+  scene.add(bridgeDeck);
+  bridgeDeck.add(bridge);
+  bridge.rotation.y = Math.PI / 3;
+  bridge.scale.setScalar(1);
+  const bridgeBounds = new THREE.Box3().setFromObject(bridge,true).getSize(new THREE.Vector3());
+  bridgeDeck.scale.set(7.8 / bridgeBounds.x, .94, 2.92 / bridgeBounds.z);
+  bridgeDeck.position.set(-25.16,-.94,.72);
+  const setPosition = (mesh, pose) => {
+    mesh.position.set(pose.x,elevation(pose.x,pose.z),pose.z);
+    mesh.rotation.y = pose.angle ?? 0;
+  };
+  const tree = object('treeLarge',6.75,scene);
+  const treeScale = tree.scale.x;
+  setPosition(tree, { ...workSites.chop, angle: -.34 });
+  const stump = object('stump',1.08,scene);
+  setPosition(stump, workSites.chop);
+  const ore = object('rockTall',2.35,scene);
+  setPosition(ore, { ...workSites.mine, angle: .42 });
+  const timber = object('wood',.82,scene);
+  const stone = object('flint',.69,scene);
+  const fire = object('flame',1.55,scene);
+  setPosition(fire, workSites.fire);
+  const fireGlow = new THREE.PointLight('#ffb54e',11,8,1.7);
+  fireGlow.position.set(workSites.fire.x,0.7,workSites.fire.z);
+  scene.add(fireGlow);
+
+  const particles = makeParticles(scene);
+  const houses = new Map(), projects = new Map();
+  function removeOwned(group) {
+    scene.remove(group);
+    group.traverse(node => {
+      if (node.userData.ownsGeometry) node.geometry.dispose();
+      if (node.userData.ownsMaterial) node.material.dispose();
+    });
+  }
+
+  const soilMaterial = new THREE.MeshStandardMaterial({color:'#9e7044', roughness: .96});
+  function addField(group, pose, withCrops = true) {
+    const { width, depth } = buildings[pose.kind];
+    const w = width * .455, d = depth * .435;
+    const bed = new THREE.Shape();
+    for (const [i,[x,z]] of [[-w,-d+.3],[-w+.4,-d],[w-.35,-d],[w,-d+.33],[w-.09,d-.28],[w-.47,d],
+      [-w+.43,d],[-w,d-.35]].entries()) {
+      if (i) bed.lineTo(x,z);
+      else bed.moveTo(x,z);
+    }
+    const patch = new THREE.Mesh(new THREE.ShapeGeometry(bed).rotateX(-Math.PI / 2),soilMaterial);
+    patch.position.y = .032;
+    patch.receiveShadow = true;
+    patch.userData.ownsGeometry = true;
+    group.add(patch);
+    return fieldRows(pose).map(pos => {
+      const { size } = buildings[pose.kind];
+      const dx = pos.x - pose.x, dz = pos.z - pose.z;
+      const x = dx * Math.cos(pose.angle) - dz * Math.sin(pose.angle);
+      const z = dx * Math.sin(pose.angle) + dz * Math.cos(pose.angle);
+      object('farmSoil', size, group, x, z, .024);
+      const mesh = withCrops ? object('farmCrop', size, group, x, z, .04) : null;
+      if (mesh) mesh.scale.y *= 1.28;
+      return { mesh, scale: mesh?.scale.y ?? 1 };
+    });
+  }
+  function buildingMesh(pose, group = scene) {
+    const { model, size, style } = buildings[pose.kind];
+    const mesh = new THREE.Group();
+    group.add(mesh);
+    const crops = style === 'field' ? addField(mesh, pose) : null;
+    const structure = crops ? null : object(model, size, mesh);
+    if (pose.id === 'green') {
+      object('crate', .7, mesh, 1.7,1.1);
+      object('flowers', .9, mesh, -1.7,1.1);
+      addBunting(mesh);
+      mesh.traverse(node => {
+        if (!node.isMesh || !/tent/.test(node.name)) return;
+        node.material = node.material.clone();
+        node.material.color.multiply(new THREE.Color('#ffe4cc'));
+        node.userData.ownsMaterial = true;
+      });
+    }
+    if (pose.kind === 'festivalTent' || pose.kind === 'market') addBunting(mesh);
+    if (pose.level > 1) object('flowers', .66, mesh, -1.52,1.75);
+    setPosition(mesh, pose);
+    return { mesh, structure, crops, level: pose.level };
+  }
+  function syncBuildings() {
+    for (const pose of state.buildings) {
+      let entry = houses.get(pose.id);
+      if (!entry || entry.level !== pose.level) {
+        if (entry) removeOwned(entry.mesh);
+        entry = buildingMesh(pose);
+        houses.set(pose.id,entry);
+      }
+      setPosition(entry.mesh, pose);
+    }
+    for (const [id, entry] of projects) {
+      if (state.jobs.some(job => job.id === id)) continue;
+      removeOwned(entry.mesh);
+      projects.delete(id);
+    }
+    for (const job of state.jobs) {
+      if (!projects.has(job.id)) projects.set(job.id, projectMesh(job));
+    }
+  }
+  function projectMesh(job) {
+    const pose = job.pose, { style, size } = buildings[pose.kind];
+    const mesh = new THREE.Group();
+    setPosition(mesh, pose);
+    scene.add(mesh);
+    const stages = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
+    mesh.add(...stages);
+    for (let i = 0; i < stages.length; i++) {
+      const stage = stages[i];
+      if (job.upgrade) {
+        object('wheelbarrow', 1.28, stage, -1.37, 1.5,0,.6);
+        if (i > 0) object(style === 'field' ? 'sack' : 'scaffold', style === 'field' ? .96 : 2.5, stage,1.12,1.4);
+        if (i === 2) object('flowers',.69,stage,-1.5,1.72);
+      } else if (style === 'field') {
+        addField(stage, pose, false);
+        if (i > 0) {
+          const crop = object('farmCrop', size, stage, -.75,-.82,.1);
+          crop.scale.y *= 0.6;
+          if (i === 2) object('farmCrop', size, stage, 1.25,.85,.07);
+        }
+      } else if (style === 'mill') {
+        if (i === 0) object('projectBase',4,stage);
+        if (i > 0) {
+          const body = object('mill',size,stage);
+          body.traverse(node => {
+            if (/fan/.test(node.name) || (i === 1 && /windmill_top/.test(node.name))) node.visible = false;
+          });
+          object('scaffold',i === 1 ? 3.1 : 4.2,stage,-1.35);
+        }
+      } else if (style === 'fair') {
+        object('wheelbarrow',1.55,stage,-1.45,1.4,0,.43);
+        if (i > 0) object('fence', Math.min(4.1,size),stage,0,-1.25);
+        if (i === 2) {
+          object('flagBlue',2.45,stage,-1.7,-1.0);
+          object('flagYellow',2.45,stage,1.7,-1.0);
+          object('sack',1,stage,1.45,-.25);
+        }
+      } else if (style === 'work') {
+        object('wood',1.65,stage,-1.6,.55);
+        object('flint',1.45,stage,1.4,-.35);
+        if (i > 0) object(i === 1 ? 'projectBase' : 'scaffold',size * .85,stage);
+        if (i === 2) object('bench',1.75,stage,1.1,1.4);
+      } else {
+        object(['projectBase','projectFrame','projectWall'][i], Math.min(size,4.4),stage);
+      }
+      object('crate',.82,stage,.97,1.68);
+    }
+    return { mesh, stages };
+  }
+
+  const highlights = Object.fromEntries(Object.entries(sectors).map(([id, sector]) => {
+    const outline = districtOutline(sector);
+    scene.add(outline);
+    return [id,outline];
+  }));
+  let preview = null;
+  const footprintMat = new THREE.MeshBasicMaterial({ color: '#8af087', transparent: true, opacity: .47, depthWrite: false });
+  const previewFoot = new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2), footprintMat);
+  previewFoot.visible = false;
+  scene.add(previewFoot);
+
+  function setSelection(id, design) {
+    dirty = true;
+    for (const [key, outline] of Object.entries(highlights)) {
+      outline.visible = key === id;
+      outline.material.opacity = design ? .92 : .3;
+    }
+  }
+  function setPreview(pose, valid) {
+    dirty = true;
+    if (preview && (!pose || preview.id !== pose.id)) {
+      removeOwned(preview.mesh);
+      preview = null;
+    }
+    if (pose && !preview) preview = { ...buildingMesh(pose), id: pose.id };
+    previewFoot.visible = Boolean(pose);
+    for (const [id, entry] of houses) entry.mesh.visible = id !== pose?.id;
+    if (!pose) return;
+    setPosition(preview.mesh, pose);
+    const spec = buildings[pose.kind];
+    previewFoot.position.set(pose.x,elevation(pose.x,pose.z) + .16,pose.z);
+    previewFoot.rotation.y = pose.angle;
+    previewFoot.scale.set(spec.width + .32,1,spec.depth + .32);
+    footprintMat.color.set(valid ? '#8af087' : '#fc6548');
+  }
+
+  const people = village.people.map(person => makeActor(scene, person, assets));
+  const smoke = makeSmoke(scene);
+  const random = randomSource(26);
+  const sunDay = new THREE.Color('#ffe0a0'), sunNight = new THREE.Color('#c9d9fe');
+  const skyDay = new THREE.Color('#b8cfae'), skyNight = new THREE.Color('#4d6385');
+  const cameraOffset = new THREE.Vector3();
+  const projection = new THREE.Vector3();
+  const cursor = new THREE.Vector2();
+  const raycast = new THREE.Raycaster();
+  let lastEffect = new Set();
+  let baseTime = 0, shadowsAt = -1;
+
+  function render(dt) {
+    if (!dt && !dirty) return;
+    const redraw = dirty;
+    dirty = false;
+    baseTime = state.time;
+    syncBuildings();
+    const day = Math.cos((baseTime / tuning.dayLength - .19) * Math.PI * 2);
+    const daylight = THREE.MathUtils.smoothstep(day,-.68,.2);
+    sky.copy(skyNight).lerp(skyDay, daylight);
+    scene.fog.color.copy(sky);
+    sun.color.copy(sunNight).lerp(sunDay,daylight);
+    sun.intensity = .66 + daylight * 1.48;
+    hemi.intensity = 1.52 + daylight * .66;
+    water.time.value = baseTime;
+    water.light.value = .64 + daylight * .36;
+    const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;
+    fire.scale.y = fire.scale.x * (1 + flutter);
+    fireGlow.intensity = (7 + flutter * 10) * (1.26 - daylight * .65);
+    cameraOffset.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(68);
+    camera.position.copy(target).add(cameraOffset);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+
+    for (const job of state.jobs) {
+      const entry = projects.get(job.id), progress = job.elapsed / job.duration;
+      const stage = Math.min(2, Math.floor(progress * 3));
+      entry.stages.forEach((mesh, i) => { mesh.visible = i === stage; });
+    }
+
+    for (const [id, entry] of houses) {
+      entry.crops?.forEach(({mesh,scale}, row) => {
+        const harvested = state.crops[id]?.[row];
+        const recovery = harvested == null ? 1 : clamp((baseTime - harvested - 9) / 11,0,1);
+        mesh.scale.y = scale * recovery;
+        mesh.visible = recovery > .06;
+      });
+      const fan = entry.structure?.getObjectByName('building_windmill_top_fan_yellow');
+      if (fan) fan.rotation.z = baseTime * .87;
+    }
+    const effects = new Set();
+    const indoors = new Map();
+    for (const actor of people) {
+      const { person } = actor;
+      const { motion, tool, hidden, carry } = village.visual(person);
+      actor.group.visible = !hidden;
+      if (hidden) {
+        if (person.phase === 'standby') continue;
+        indoors.set(person.placeId, (indoors.get(person.placeId) ?? 0) + 1);
+        continue;
+      }
+      const floor = elevation(person.x,person.z);
+      const entering = ['enter','returnInside'].includes(person.phase);
+      const exiting = ['exit','dispatch'].includes(person.phase);
+      const stepHeight = (entering || exiting) ? clamp(entering ? person.elapsed : 1.4 - person.elapsed,0,1.15) * .30 : 0;
+      actor.group.position.set(person.x,floor + stepHeight,person.z);
+      actor.group.rotation.y += Math.atan2(Math.sin(person.facing - actor.group.rotation.y), Math.cos(person.facing - actor.group.rotation.y)) * (dt ? Math.min(1, dt * 16) : 0);
+      for (const [kind, item] of actor.tools) item.visible = tool === kind;
+      const entry = actor.clips[motion] ?? actor.clips.idle;
+      if (entry !== actor.running) {
+        actor.running?.fadeOut(.15);
+        entry.reset().fadeIn(.15).play();
+        actor.running = entry;
+      }
+      // Loop repeated tool use in sync with environmental contact.
+      if (['chop','mine','hammer','till'].includes(motion)) entry.setDuration(1.35);
+      if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise'].includes(motion)) entry.setDuration(person.duration);
+      actor.mixer.update(dt);
+      if (carry) actor.lockCarry();
+      if (['chop','mine','hammer','till','water'].includes(motion)) {
+        const impact = Math.floor((person.elapsed + .64) / 1.35);
+        const active = motion === 'water' ? person.elapsed > .35 : impact > 0;
+        if (active) {
+          const key = `${person.id}-${motion}-${person.round}-${impact}`;
+          effects.add(key);
+          if (!lastEffect.has(key) && dt) {
+            const poi = workSites[motion];
+            const hand = actor.hand;
+            const tip = new THREE.Vector3(person.x + Math.sin(person.facing) * .9,.36,person.z + Math.cos(person.facing) * .9);
+            if (hand && motion === 'water') hand.getWorldPosition(tip);
+            if (motion === 'chop' || motion === 'mine') {
+              tip.x = poi.x; tip.z = poi.z; tip.y = elevation(tip.x,tip.z) + (motion === 'chop' ? .83 : .49);
+            }
+            particles.emit(tip, { chop: '#edc381', mine: '#ced0ba', hammer: '#f5d097', till: '#be9260', water: '#89edff' }[motion], 5);
+          }
+        }
+      }
+      if (person.role === 'farm' && person.row !== null && person.row !== undefined) {
+        const crop = houses.get(person.placeId)?.crops?.[person.row];
+        if (crop && ['till','plant','water','grow','harvest'].includes(person.phase)) {
+          const growth = person.phase === 'grow' ? clamp(person.elapsed / person.duration, .06, 1) : Number(person.phase === 'harvest');
+          crop.mesh.visible = growth > 0 && !(person.phase === 'harvest' && person.elapsed > .62);
+          crop.mesh.scale.y = crop.scale * growth;
+        }
+      }
+    }
+    lastEffect = effects;
+    const cutter = village.people[0], miner = village.people[1];
+    const regrowth = state.felledAt == null ? 1 : clamp((baseTime - state.felledAt - 5) / 5,.06,1);
+    tree.visible = regrowth > .1;
+    tree.scale.setScalar(treeScale * regrowth);
+    stump.visible = regrowth < .36;
+    const strike = cutter.phase === 'work' && cutter.elapsed % 1.35;
+    tree.rotation.z = strike ? Math.exp(-Math.abs(strike - .71) * 13) * Math.sin(strike * 33) * .1 : 0;
+    const tap = miner.phase === 'work' && miner.elapsed % 1.35;
+    ore.rotation.z = tap ? Math.exp(-Math.abs(tap - .71) * 14) * Math.sin(tap * 37) * .16 : 0;
+    for (const [worker, drop, site] of [[cutter,timber,workSites.chop],[miner,stone,workSites.mine]]) {
+      drop.visible = worker.phase === 'pick' && worker.elapsed < .62;
+      setPosition(drop,{ x: site.x + (site.reach ?? 0) - .53, z: site.z + .25 });
+    }
+    if (dt) {
+      for (const pose of state.buildings) {
+        if (!indoors.has(pose.id) || baseTime % 1.3 >= dt) continue;
+        const spec = buildings[pose.kind];
+        smoke.emit(new THREE.Vector3(pose.x - .27,elevation(pose.x,pose.z) + spec.size * .67,pose.z + .18), random);
+      }
+    }
+    smoke.update(dt);
+    particles.update(dt);
+    if (redraw || baseTime - shadowsAt > .13) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowsAt = baseTime;
+    }
+    renderer.render(scene,camera);
+  }
+  function project(x,z,lift = 0) {
+    projection.set(x,elevation(x,z) + lift,z).project(camera);
+    return { x: (projection.x + 1) * container.clientWidth / 2, y: (1 - projection.y) * container.clientHeight / 2,
+      visible: Math.abs(projection.x) < .95 && Math.abs(projection.y) < .94 };
+  }
+  function groundPoint(clientX,clientY) {
+    const bounds = container.getBoundingClientRect();
+    cursor.set((clientX - bounds.left) / bounds.width * 2 - 1, 1 - (clientY - bounds.top) / bounds.height * 2);
+    raycast.setFromCamera(cursor,camera);
+    const ray = raycast.ray;
+    const hit = new THREE.Vector3();
+    let y = 0;
+    for (let i = 0; i < 4; i++) {
+      ray.at((y - ray.origin.y) / ray.direction.y,hit);
+      y = elevation(hit.x,hit.z);
+    }
+    return hit;
+  }
+  function pan(dx,dy) {
+    dirty = true;
+    const factor = (camera.top - camera.bottom) / container.clientHeight;
+    target.x = clamp(target.x + factor * (-dx * Math.cos(yaw) + dy * Math.sin(yaw) / Math.sin(pitch)), -29, 29);
+    target.z = clamp(target.z + factor * (dx * Math.sin(yaw) + dy * Math.cos(yaw) / Math.sin(pitch)), -26, 27);
+  }
+  function orbit(dx,dy) {
+    dirty = true;
+    yaw -= dx * .006;
+    pitch = clamp(pitch + dy * .0045,.38,1.36);
+  }
+  function zoom(factor) {
+    span = clamp(span * factor,15,62);
+    resize();
+  }
+  function lookAt(x,z,detail) {
+    target.set(x,0,z);
+    if (detail) span = compact() ? 25 : 26;
+    resize();
+  }
+  function resetCamera() {
+    yaw = .18;
+    pitch = .77;
+    span = defaultSpan();
+    lookAt(0,.25,false);
+  }
+  function reveal(pose) {
+    particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
+  }
+  return { render, project, groundPoint, pan, orbit, zoom, lookAt, resetCamera, setSelection, setPreview, reveal };
+}
+
+function addBunting(group) {
+  const points = [];
+  const geometry = new THREE.BufferGeometry();
+  const positions = [], colors = [];
+  const palette = ['#dd6e54','#f9c966','#79b0a5','#e69bb4'];
+  const rise = x => 2.25 + .17 * x * x;
+  for (let i = 0; i <= 14; i++) {
+    const x = -1.65 + i * 3.3 / 14;
+    points.push(new THREE.Vector3(x,rise(x),1.6));
+    if (i % 2 || i === 14) continue;
+    positions.push(x,rise(x),1.602,x + .31,rise(x + .31),1.602,x + .19,rise(x)-.29,1.615);
+    const rgb = new THREE.Color(palette[i / 2 % palette.length]).toArray();
+    colors.push(...rgb,...rgb,...rgb);
+  }
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.computeVertexNormals();
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({ color:'#76563d' }));
+  const flags = new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true }));
+  for (const object of [line,flags]) {
+    object.userData.ownsGeometry = true;
+    object.userData.ownsMaterial = true;
+    group.add(object);
+  }
+}
+
+function districtOutline(sector) {
+  const [left,right,top,bottom] = sector.bounds;
+  const corners = [[left,top],[right,top],[right,bottom],[left,bottom]];
+  const points = corners.flatMap(([x,z], i) => {
+    const [nx,nz] = corners[(i + 1) % 4];
+    return Array.from({length:32},(_,j) => {
+      const f = j / 32, a = THREE.MathUtils.lerp(x,nx,f), b = THREE.MathUtils.lerp(z,nz,f);
+      return new THREE.Vector3(a,elevation(a,b) + .115,b);
+    });
+  });
+  const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points),
+    new THREE.LineDashedMaterial({ color: sector.color, transparent: true, dashSize: .45, gapSize: .22 }));
+  outline.computeLineDistances();
+  outline.visible = false;
+  return outline;
+}
+
+function makeActor(scene, person, assets) {
+  const asset = assets[person.model];
+  const height = person.role === 'builder' ? 1.68 : person.id === 'oat' ? 1.51 : 1.66;
+  const group = assetObject(asset, height * Math.max(...asset.size) / asset.size.y);
+  group.rotation.y = person.facing;
+  let hand;
+  group.traverse(node => {
+    if (/^(Knife|1H_Wand|2H_Staff|Spellbook|1H_Sword|2H_Sword|.*Shield)(?:_.*)?$/i.test(node.name)) node.visible = false;
+    if (/^handslot[._]?r$/i.test(node.name)) hand = node;
+    if (!node.isMesh) return;
+    node.material = node.material.clone();
+    node.material.color.multiply(new THREE.Color(person.tint));
+    node.frustumCulled = false;
+  });
+  if (!hand) throw new Error('KayKit hand slot missing');
+  const toolSizes = { tool: .94,pickaxe: .97,shovel: 1.14,mallet: .84,bucket: .61,wood: .68,flint: .57,sack: .55,crate: .64,mug: .43 };
+  const tools = new Map();
+  for (const [name, size] of Object.entries(toolSizes)) {
+    const mesh = ['tool','pickaxe','shovel','mallet'].includes(name) ? assets[name].scene.clone(true) : assetObject(assets[name],size / group.scale.x);
+    if (['tool','pickaxe','shovel','mallet'].includes(name)) {
+      const asset = assets[name];
+      mesh.scale.setScalar(size / (Math.max(...asset.size) * group.scale.x));
+    } else {
+      mesh.position.y -= size * .34 / group.scale.x;
+      mesh.rotation.x = Math.PI / 2;
+    }
+    mesh.visible = false;
+    hand.add(mesh);
+    tools.set(name,mesh);
+  }
+  const mixer = new THREE.AnimationMixer(group);
+  const clips = Object.fromEntries(Object.entries(animations).map(([id,name]) => {
+    const clip = [...assets.workAnimations.animations,...asset.animations].find(clip => clip.name === name);
+    if (!clip) throw new Error(`KayKit animation missing: ${name}`);
+    // Several task phases use the same authored animation with different timing.
+    const action = mixer.clipAction(clip.clone());
+    if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise'].includes(id)) {
+      action.setLoop(THREE.LoopOnce,1);
+      action.clampWhenFinished = true;
+    }
+    return [id,action];
+  }));
+  // Carrying keeps the right arm closer to the torso while the lower-body walk cycle plays.
+  const upper = group.getObjectByName('upperarmr');
+  const lower = group.getObjectByName('lowerarmr');
+  const lockCarry = () => {
+    if (upper && lower) {
+      upper.rotateZ(.14);
+      lower.rotateX(-.44);
+    }
+  };
+  scene.add(group);
+  return { person, group, hand, mixer, clips, tools, lockCarry };
+}
+
+function makeParticles(scene) {
+  const random = randomSource(188);
+  const geometry = new THREE.IcosahedronGeometry(.075,0);
+  const mesh = new THREE.InstancedMesh(geometry,new THREE.MeshBasicMaterial(),72);
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const active = [];
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  scene.add(mesh);
+  return {
+    emit(origin, tint, amount, large = false) {
+      for (let i = 0; i < amount && active.length < 72; i++) {
+        const life = (large ? 1.28 : .62) + random() * .3;
+        active.push({ pos: origin.clone(), vel: new THREE.Vector3((random() - .5) * 3.8, 1 + random() * 2.9,(random() - .5) * 3.8), life, time: 0, tint });
+      }
+    },
+    update(dt) {
+      for (let i = active.length - 1; i >= 0; i--) {
+        const p = active[i];
+        p.time += dt;
+        if (p.time >= p.life) { active.splice(i,1); continue; }
+        p.vel.y -= dt * 5.8;
+        p.pos.addScaledVector(p.vel,dt);
+        dummy.position.copy(p.pos);
+        dummy.scale.setScalar(Math.min(1.45, (p.life - p.time) * 3.5));
+        dummy.rotation.set(p.time * 2.7,p.time * 3.4,p.time);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i,dummy.matrix);
+        mesh.setColorAt(i,color.set(p.tint));
+      }
+      mesh.count = active.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    },
+  };
+}
+
+function makeSmoke(scene) {
+  const geo = new THREE.IcosahedronGeometry(.28,1);
+  const pool = Array.from({length:12}, () => {
+    const mesh = new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:'#e4dbb8', transparent: true, opacity:.4,depthWrite:false}));
+    mesh.visible = false;
+    scene.add(mesh);
+    return { mesh, time: 0 };
+  });
+  return {
+    emit(origin, random) {
+      const p = pool.find(p => p.time <= 0);
+      if (!p) return;
+      p.mesh.visible = true;
+      p.mesh.position.copy(origin);
+      p.mesh.position.x += random() * .35;
+      p.time = 2.7 + random();
+    },
+    update(dt) {
+      for (const p of pool) {
+        if (p.time <= 0) continue;
+        p.time -= dt;
+        p.mesh.visible = p.time > 0;
+        p.mesh.position.x += dt * .21;
+        p.mesh.position.y += dt * .47;
+        p.mesh.material.opacity = Math.min(.31,p.time / 4);
+        p.mesh.scale.setScalar((4 - p.time) * .43);
+      }
+    },
+  };
+}

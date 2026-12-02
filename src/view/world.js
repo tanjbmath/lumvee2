@@ -6,18 +6,12 @@ import { placedObjects, buildings, footprintRadius, territoryBounds } from '../g
 import { classes } from '../game/classes.js';
 import { harvestDuration } from '../game/play.js';
 import { addTerrain } from './terrain.js';
+import { assetObject, prepareAsset } from './models.js';
 
 const models = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/*.gltf'], { eager: true, query: '?url', import: 'default' });
 const modelURLs = Object.fromEntries(Object.entries(models).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
 const mobile = () => matchMedia('(pointer: coarse), (max-width: 760px)').matches;
 const modelLoader = new GLTFLoader();
-
-function prepareAsset(gltf) {
-  gltf.scene.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(gltf.scene);
-  const size = bounds.getSize(new THREE.Vector3());
-  return { ...gltf, bounds, size, center: bounds.getCenter(new THREE.Vector3()) };
-}
 
 export async function createWorld(container, game, scenery) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -323,21 +317,6 @@ export async function createWorld(container, game, scenery) {
   }
 
   return { render, project, setPlacement, groundPoint };
-}
-
-function assetObject(asset, maximum) {
-  const content = clone(asset.scene);
-  content.position.set(-asset.center.x, -asset.bounds.min.y, -asset.center.z);
-  content.traverse(child => {
-    if (child.isMesh) {
-      child.castShadow = maximum > 0.7;
-      child.receiveShadow = true;
-    }
-  });
-  const group = new THREE.Group();
-  group.scale.setScalar(maximum / Math.max(asset.size.x, asset.size.y, asset.size.z));
-  group.add(content);
-  return group;
 }
 
 function addScenery(scene, scenery, assets) {
