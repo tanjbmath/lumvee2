@@ -1,0 +1,24 @@
+{
+  "creator": "Kay Lousberg",
+  "license": "CC0-1.0",
+  "source": "https://kaylousberg.itch.io/kaykit-adventurers",
+  "revision": "672074b73ba276876a19e8816ecdc5241817ab47",
+  "assets": [
+    {
+      "file": "village-worker.glb",
+      "originalPath": "addons/kaykit_character_pack_adventures/Characters/gltf/Rogue.glb",
+      "sourceBlob": "c8827661105eef7b2bfbef3bc676d41a47625733",
+      "sha256": "dd79322c7f636fdcb3e3fce9eec2d0b24f556741fbebae791ff744533b97354a",
+      "bytes": 243836,
+      "modifications": "Removed unused meshes, attachments and animation tracks. Skin, mesh and atlas data are unchanged."
+    },
+    {
+      "file": "bearded-head.glb",
+      "originalPath": "addons/kaykit_character_pack_adventures/Characters/gltf/Barbarian.glb",
+      "sourceBlob": "66d312ab6dc02b35fb648e7585bfdddb4e02eeef",
+      "sha256": "539b8688b4ca0bb85cae5512b3c8964efecfea9c795d20bc813177ad18aa198e",
+      "bytes": 73908,
+      "modifications": "Removed unused meshes, attachments and animation tracks. Skin, mesh and atlas data are unchanged."
+    }
+  ]
+}

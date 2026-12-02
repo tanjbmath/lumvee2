@@ -42,31 +42,3 @@ export function styleMedievalModel(group, dye) {
   });
   return windows;
 }
-
-export function createClothDyer() {
-  const atlases = new Map();
-  return (original,dye) => {
-    if (!atlases.has(original)) atlases.set(original,new Map());
-    const colors = atlases.get(original);
-    if (colors.has(dye)) return colors.get(dye);
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 256;
-    const ctx = canvas.getContext('2d',{willReadFrequently:true});
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(original.image,0,0,256,256);
-    const image = ctx.getImageData(0,0,256,256);
-    const color = new THREE.Color(dye).getRGB(new THREE.Color(),THREE.SRGBColorSpace);
-    for (let i=0; i<image.data.length; i+=4) {
-      const light = .64 + (.2126*image.data[i] + .7152*image.data[i+1] + .0722*image.data[i+2])/375;
-      image.data[i] = color.r * 255 * light;
-      image.data[i+1] = color.g * 255 * light;
-      image.data[i+2] = color.b * 255 * light;
-    }
-    ctx.putImageData(image,0,0);
-    const texture = original.clone();
-    texture.source = new THREE.Source(canvas);
-    texture.needsUpdate = true;
-    colors.set(dye,texture);
-    return texture;
-  };
-}

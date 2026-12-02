@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
 import { storeLandmark, storeLandmarks } from './store-landmarks.js';
 import { occupied } from './simulation.js';
-import { createClothDyer, medievalDye, medievalDyes, styleMedievalModel } from './medieval-appearance.js';
+import { createMedievalWardrobe } from './medieval-citizens.js';
+import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
 import { eraModel } from './building-eras.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { createUpgradeAssetLoader } from './upgrade-assets.js';
@@ -27,7 +28,6 @@ const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest
 const URLs = Object.fromEntries(Object.entries(modelFiles).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
 const compactMedia = matchMedia('(max-width: 740px), (pointer: coarse)');
 const compact = () => compactMedia.matches;
-const white = new THREE.Color('#ffffff');
 const walkingHeight = (x,z) => bridgeLane(x,z) ? Math.max(.03,elevation(x,z)) : elevation(x,z);
 const districtDressing = {
   industry: { props: ['wood','barrel','flint'], upgrade: 'crate', flag: 'flagYellow' },
@@ -161,7 +161,7 @@ export async function createSettlementView(container, state, village) {
     wheel.position.copy(pivot.position).negate();
     return pivot;
   });
-  const carter = makeActor(scene,{ id:'carter',role:'trade',model:'keeper',tint:'#f9d6a7',facing:0 },assets);
+  const carter = makeActor(scene,{ id:'carter',role:'trade',sector:'commerce',model:'keeper',tint:'#f9d6a7',facing:0 },assets);
   const cargoModel = { timber:'wood', stone:'flint', produce:'sack' };
 
   function syncCargo(group, cargo, aboard, horse = false) {
@@ -240,7 +240,6 @@ export async function createSettlementView(container, state, village) {
 
   const particles = makeParticles(scene);
   const houses = new Map(), projects = new Map();
-  const dyeCloth = createClothDyer();
   const extras = new Map(), loadingExtras = new Set(), retryExtras = new Map();
   function wantExtra(name) {
     if (extras.has(name) || loadingExtras.has(name) || (retryExtras.get(name)??0)>performance.now()) return;
@@ -249,6 +248,7 @@ export async function createSettlementView(container, state, village) {
       .catch(error=>{retryExtras.set(name,performance.now()+15000);console.warn('District model unavailable:',name,error);})
       .finally(()=>loadingExtras.delete(name));
   }
+  const dressMedieval = createMedievalWardrobe(assets,extras,wantExtra);
   const carrotsReady=()=>carrotModels.every(name=>extras.has(name));
   function extraObject(name,size,group,x=0,z=0,y=0) {
     const model=assetObject(extras.get(name),size);
@@ -1040,6 +1040,8 @@ export async function createSettlementView(container, state, village) {
     hemi.intensity = 1.52 + daylight * .66;
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;
+    const medievalDistricts = new Set(state.buildings.filter(eraModel).map(pose=>pose.sector));
+    if (state.trade.cart) dressMedieval(carter,medievalDistricts);
     renderTrade(dt);
     renderCow(dt);
     renderRoamingAnimals(dt);
@@ -1074,7 +1076,6 @@ export async function createSettlementView(container, state, village) {
     prepareFishing();hideFishing();
     const effects = new Set();
     const indoors = new Map();
-    const medievalDistricts = new Set(state.buildings.filter(eraModel).map(pose=>pose.sector));
     for (const actor of people) {
       const { person } = actor;
       const { motion, tool, hidden, carry } = village.visual(person);
@@ -1088,16 +1089,7 @@ export async function createSettlementView(container, state, village) {
       projection.set(person.x,floor + .8,person.z).project(camera);
       if (Math.abs(projection.x) > 1.24 || Math.abs(projection.y) > 1.25) continue;
       actor.group.visible = true;
-      const dye = person.source !== 'goldStore' && medievalDistricts.has(person.sector)
-        ? medievalDyes[person.sector][0] : null;
-      if (dye !== actor.dye) {
-        for (const {material,map,color} of actor.cloth) {
-          material.map = dye && map ? dyeCloth(map,dye) : map;
-          material.color.copy(dye && map ? white : color);
-          material.needsUpdate = true;
-        }
-        actor.dye = dye;
-      }
+      dressMedieval(actor,medievalDistricts);
       const entering = ['enter','returnInside'].includes(person.phase);
       const exiting = ['exit','dispatch'].includes(person.phase);
       const stepHeight = (entering || exiting) ? clamp(entering ? person.elapsed : 1.4 - person.elapsed,0,1.15) * .30 : 0;
@@ -1443,7 +1435,7 @@ function makeActor(scene, person, assets) {
   const group = assetObject(asset, height * Math.max(...asset.size) / asset.size.y);
   group.rotation.y = person.facing;
   let hand;
-  const cloth = [];
+  const originalMeshes = [];
   group.traverse(node => {
     if (/^(Knife|1H_Wand|2H_Staff|Spellbook|1H_Sword|2H_Sword|.*Shield)(?:_.*)?$/i.test(node.name)) node.visible = false;
     if (/^handslot[._]?r$/i.test(node.name)) hand = node;
@@ -1451,9 +1443,7 @@ function makeActor(scene, person, assets) {
     node.material = node.material.clone();
     node.material.color.multiply(new THREE.Color(person.tint));
     node.userData.ownsMaterial = true;
-    if (/(?:Cape|Mage_Hat)$/i.test(node.name)) {
-      cloth.push({material:node.material,map:node.material.map,color:node.material.color.clone()});
-    }
+    if (node.visible) originalMeshes.push(node);
     node.frustumCulled = false;
   });
   if (!hand) throw new Error('KayKit hand slot missing');
@@ -1502,7 +1492,7 @@ function makeActor(scene, person, assets) {
     joints:['lowerarm','upperarm'].map(name=>group.getObjectByName(name+side)??group.getObjectByName(name+'.'+side)),
   }));
   scene.add(group);
-  return { person, group, height, hand, mixer, clips, tools, lockCarry, grips, cloth, dye:null };
+  return { person, group, height, hand, mixer, clips, tools, lockCarry, grips, originalMeshes };
 }
 
 function makeParticles(scene) {
