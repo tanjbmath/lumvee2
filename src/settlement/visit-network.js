@@ -7,7 +7,7 @@ function loadPeer(){
     const script=document.createElement('script');
     script.src=new URL('../vendor/peerjs-1.5.5.min.js',import.meta.url).href;
     script.onload=()=>window.Peer?resolve(window.Peer):reject(Error('PeerJS unavailable'));
-    script.onerror=()=>reject(Error('Could not load PeerJS'));
+    script.onerror=()=>{script.remove();reject(Error('Could not load PeerJS'));};
     document.head.append(script);
   }).catch(e=>{library=null;throw e;});
   return library;
@@ -45,6 +45,8 @@ export function createVisitSession(hooks,env={}){
         const frame=hooks.scene();
         const key=JSON.stringify(frame);
         // Throttle scene updates; during a pause send only a periodic heartbeat.
+        // Avoid building a queue of outdated scene snapshots on slow connections.
+        if((conn?.dataChannel?.bufferedAmount??0)>128000)return;
         if(key!==lastSent||now()-lastSend>2000){
           if(send('scene',{scene:frame})){lastSent=key;lastSend=now();}
         }

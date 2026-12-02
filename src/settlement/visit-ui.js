@@ -5,6 +5,7 @@ import { symbol } from './icons.js';
 export function bindVisits({root,view,state,village,dialog,setDialog,notice,canAct,wakeSector,wakeCitizen,onVisit}){
   const el=id=>document.getElementById(id),gate=el('visit-gateway'),sessionButton=el('visit-session'),approval=el('visit-approval'),overlay=el('visit-overlay'),frame=el('visit-frame');
   let visiting=false,remote=null,ready=false,menuOpen=false;
+  const underlying=Array.from(root.children).filter(node=>node!==overlay);
   function tell(text){notice(text,4500);}
   function forward(){
     if(ready&&remote&&frame.contentWindow)frame.contentWindow.postMessage({channel:'lumvee-visit-local',type:'scene',scene:remote},location.origin);
@@ -27,7 +28,9 @@ export function bindVisits({root,view,state,village,dialog,setDialog,notice,canA
     if(!visiting)return;
     visiting=false;ready=false;remote=null;overlay.hidden=true;
     frame.removeAttribute('src');
+    for(const node of underlying)node.inert=false;
     onVisit(false);
+    gate.focus({preventScroll:true});
   }
   const session=createVisitSession({
     status,message:tell,
@@ -42,7 +45,9 @@ export function bindVisits({root,view,state,village,dialog,setDialog,notice,canA
     joined(){
       if(dialog.open)dialog.close();
       visiting=true;ready=false;remote=null;onVisit(true);
+      for(const node of underlying)node.inert=true;
       overlay.hidden=false;frame.src='./visit.html';
+      el('visit-return').focus({preventScroll:true});
     },
     frame(data){
       if(!visiting)return;

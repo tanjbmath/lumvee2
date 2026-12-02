@@ -89,7 +89,7 @@ const actions = {
   careRest: 'Resting at Willowrest Clinic', careRise: 'Feeling better after a rest',
 };
 
-function validRecord(record) {
+export function validRecord(record) {
   return record && phases.has(record.phase) && [record.x, record.z, record.facing, record.elapsed, record.duration].every(Number.isFinite)
     && record.elapsed >= 0 && record.duration >= 0 && Number.isSafeInteger(record.round) && record.round >= 0
     && (record.farmTurns == null || (Number.isSafeInteger(record.farmTurns) && record.farmTurns >= 0 && record.farmTurns <= 1))

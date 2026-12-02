@@ -1,4 +1,5 @@
 import { newSettlement, decodeSettlement } from './simulation.js';
+import { validRecord } from './citizens.js';
 import { buildings, sectors, landPlots, settlementBounds } from './definitions.js';
 
 export const protocolVersion=1;
@@ -47,7 +48,7 @@ export function publicScene(state,village,running){
     trade:{stock:[...state.trade.stock],staffed:state.trade.staffed,horseUnlocked:state.trade.horseUnlocked,
       cart:state.trade.cart?pick(state.trade.cart,['phase','elapsed','capacity','order','cargo','horse']):null},
     crops:state.crops,cropField:state.cropField,cow:state.cow?pick(state.cow,cowKeys):null,felledAt:state.felledAt,
-    citizens:village.people.map(p=>pick(p,personKeys)),
+    citizens:village.people.map(p=>Object.fromEntries(personKeys.map(k=>[k,p[k]??null]))),
   });
 }
 const pointOK=p=>p&&finite(p.x,settlementBounds.left-20,settlementBounds.right+30)&&finite(p.z,settlementBounds.top-20,settlementBounds.bottom+20);
@@ -59,7 +60,7 @@ export function decodeScene(raw){
       ||!Array.isArray(raw.buildings)||raw.buildings.length>160||!raw.buildings.every(poseOK)
       ||!Array.isArray(raw.jobs)||raw.jobs.length>32||!raw.jobs.every(j=>j&&safeId(j.id)&&poseOK(j.pose)&&finite(j.elapsed,0,1e8)&&finite(j.duration,.001,1e8)&&typeof j.upgrade==='boolean')
       ||!Array.isArray(raw.citizens)||raw.citizens.length>40||new Set(raw.citizens.map(p=>p?.id)).size!==raw.citizens.length
-      ||!raw.citizens.every(p=>pointOK(p)&&safeId(p.id)&&finite(p.facing,-100,100)&&typeof p.phase==='string'&&p.phase.length<32&&finite(p.elapsed,0,1e8)&&finite(p.duration,0,1e8)&&Number.isSafeInteger(p.round)&&p.round>=0&&typeof p.moving==='boolean')
+      ||!raw.citizens.every(p=>pointOK(p)&&safeId(p.id)&&finite(p.facing,-100,100)&&typeof p.phase==='string'&&p.phase.length<32&&finite(p.elapsed,0,1e8)&&finite(p.duration,0,1e8)&&Number.isSafeInteger(p.round)&&p.round>=0&&typeof p.moving==='boolean'&&validRecord(p)&&(p.projectId==null||safeId(p.projectId))&&(p.placeId==null||safeId(p.placeId)))
       ||!Array.isArray(raw.discoveries)||raw.discoveries.length>256||!raw.discoveries.every(s=>safeId(s))
       ||!Array.isArray(raw.ownedPlots)||raw.ownedPlots.length>Object.keys(landPlots).length
       ||!raw.recruits||Object.keys(raw.recruits).length>Object.keys(sectors).length
