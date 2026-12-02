@@ -238,24 +238,29 @@ export async function createSettlementView(container, state, village) {
       const wheel=new THREE.Mesh(rotating,original.material);
       wheel.position.copy(center);wheel.castShadow=true;wheel.receiveShadow=true;
       original.add(wheel);
-      const cargo=object('wood',.58,group,0,-.05,.33,Math.PI/2);
-      // object() sizes relative to its parent: compensate for the scaled group.
-      cargo.scale.divideScalar(group.scale.x);cargo.position.divideScalar(group.scale.x);
+      // Tilt the whole loaded chassis around the original wheel axle, rather
+      // than raising the wheel off the ground when the worker lifts the handles.
+      const chassis=new THREE.Group(), holder=original.parent;
+      chassis.position.copy(center);
+      holder.add(chassis);chassis.add(original);original.position.sub(center);
+      const cargo=object('wood',.58/group.scale.x,original,0,-.025,.135,Math.PI/2);
       const handles=[-.079,.079].map(x=>{
         const handle=new THREE.Object3D();
         handle.position.set(x,.154,-.202);original.add(handle);return handle;
       });
-      barrow={group,wheel,cargo,handles,radius:radius*group.scale.x,last:null};
+      barrow={group,wheel,chassis,cargo,handles,radius:radius*group.scale.x,last:null};
     }
     const person=actor.person, attached=barrowAttached.includes(person.phase);
     const angle=attached?person.facing:plan.start.angle;
     const pose=barrowPose(attached?person:plan.start,angle);
-    const {group,wheel,cargo}=barrow;
+    const {group,wheel,chassis,cargo}=barrow;
     group.visible=true;
     if(barrow.last&&attached&&barrowMoving.includes(person.phase)&&dt){
       const d=Math.hypot(pose.x-barrow.last.x,pose.z-barrow.last.z);
       if(d<1)wheel.rotation.x+=d/barrow.radius;
     }
+    const tilt=barrowMoving.includes(person.phase)? .23:0;
+    chassis.rotation.x += (tilt-chassis.rotation.x)*(dt?Math.min(1,dt*10):1);
     barrow.last=pose;setPosition(group,pose);
     cargo.visible=barrowLoaded(person.phase,person.elapsed);
     group.updateMatrixWorld(true);
