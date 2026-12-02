@@ -69,6 +69,42 @@
       "file": "Stable.glb",
       "path": "public/glb/medieval_village_pack/Stable.glb",
       "blob": "0a5d8cf36222f8a579bb44c9402a8f8df1b50da6"
+    },
+    {
+      "file": "Cauldron.glb",
+      "path": "public/glb/medieval_village_pack/Cauldron.glb",
+      "blob": "144156e4beb1b084ee6a17cc9502aa5ee07f0703",
+      "licenseSource": "https://quaternius.com/packs/medievalvillage.html"
+    },
+    {
+      "file": "Bonfire_Lit.glb",
+      "path": "public/glb/medieval_village_pack/Bonfire_Lit.glb",
+      "blob": "f1d44c5f2f5edfa18eb1b56e9d55faf9585b9255",
+      "licenseSource": "https://quaternius.com/packs/medievalvillage.html"
+    },
+    {
+      "file": "PointyTower.glb",
+      "path": "public/glb/modular_medieval_buildings_pack/PointyTower.glb",
+      "blob": "4e8d2ce8f6b20f5822760696ac6d409396699a97",
+      "licenseSource": "https://quaternius.com/packs/modularmedievalbuildings.html"
+    },
+    {
+      "file": "WallEntranceBricks.glb",
+      "path": "public/glb/modular_medieval_buildings_pack/WallEntranceBricks.glb",
+      "blob": "1baff9fd5aa532c44b6454a22ca977ffe7b3facb",
+      "licenseSource": "https://quaternius.com/packs/modularmedievalbuildings.html"
+    },
+    {
+      "file": "SmallSquareTower.glb",
+      "path": "public/glb/modular_medieval_buildings_pack/SmallSquareTower.glb",
+      "blob": "1fb3e213144d3d23d149b1f7c679f5d3c57d0d23",
+      "licenseSource": "https://quaternius.com/packs/modularmedievalbuildings.html"
+    },
+    {
+      "file": "Door.glb",
+      "path": "public/glb/modular_medieval_buildings_pack/Door.glb",
+      "blob": "22a90578e8056ecb870800460d0d1fb2b705978c",
+      "licenseSource": "https://quaternius.com/packs/modularmedievalbuildings.html"
     }
   ]
 }

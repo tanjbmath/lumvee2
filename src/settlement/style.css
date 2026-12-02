@@ -256,6 +256,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 }
 .store-card:hover { border-color: var(--gold); background: #334d38 }
 .store-card strong { font: 600 .99rem var(--display); padding: 0 3px }
+.store-card small { color: var(--gold); padding: 0 3px; font-weight: 700 }
 .store-card img, .store-detail-picture {
   display: block; width: 100%; height: auto; object-fit: contain; border-radius: 8px;
   background: radial-gradient(ellipse at 50% 66%, #778e59, #3c593c 78%);

@@ -73,9 +73,16 @@ export function decodeSettlement(raw) {
     || state.buildings.filter(pose=>pose.kind==='smithYard').length>1
     || (version >= 7 && !validRecruits(state,state.recruits))
     || !validFarmExtras(state)
-    || !Array.isArray(state.jobs) || !state.jobs.every(job => validPose(job.pose) && !Object.hasOwn(goldStore,job.pose.kind)
-      && typeof job.id === 'string' && nonnegative(job.elapsed) && nonnegative(job.duration) && job.duration > 0
-      && typeof job.upgrade === 'boolean' && (!job.upgrade || state.buildings.some(building => building.id === job.pose.id)))
+    || !Array.isArray(state.jobs) || !state.jobs.every(job => {
+      if (!job || !validPose(job.pose) || Object.hasOwn(goldStore,job.pose.kind) || typeof job.id !== 'string'
+        || !nonnegative(job.elapsed) || !nonnegative(job.duration) || job.duration <= 0
+        || typeof job.upgrade !== 'boolean') return false;
+      const target = state.buildings.find(building => building.id === job.pose.id);
+      return job.upgrade ? target?.kind === job.pose.kind && target.sector === job.pose.sector : !target;
+    })
+    || new Set(state.jobs.map(job=>job.id)).size !== state.jobs.length
+    || new Set(state.jobs.map(job=>job.pose.sector)).size !== state.jobs.length
+    || new Set(state.jobs.map(job=>job.pose.id)).size !== state.jobs.length
     || (state.crops != null && (typeof state.crops !== 'object' || Array.isArray(state.crops)
       || !Object.values(state.crops).every(rows => Array.isArray(rows) && rows.length === 6
         && rows.every(height => height === null || nonnegative(height)))))
@@ -261,8 +268,8 @@ function developmentOptions(state, sector) {
     .map(kind=>placement(kind,kind === mature ? [...extraPlots,...plots] : [...plots,...extraPlots])).filter(Boolean);
 }
 
-function findPlacement(item,preferred,placements,ownedPlots) {
-  const pose = (x,z) => ({...item,x,z,angle:0,level:1});
+function findPlacement(item,preferred,placements,ownedPlots,angle=0) {
+  const pose = (x,z) => ({...item,x,z,angle,level:1});
   const fits = (x,z) => !placementProblem(pose(x,z),placements,ownedPlots);
   for (const [x,z] of preferred) {
     if (fits(x,z)) return pose(x,z);
@@ -284,7 +291,9 @@ export function storeBuildSites(state,kind) {
   const placements = occupied(state);
   return state.ownedPlots.map(sector => {
     if (placed?.sector === sector) return { ...placed };
-    return findPlacement({id,kind,sector},[landPlots[sector].badge],placements,state.ownedPlots);
+    const plot = [landPlots[sector].badge];
+    return findPlacement({id,kind,sector},plot,placements,state.ownedPlots)
+      ?? findPlacement({id,kind,sector},plot,placements,state.ownedPlots,Math.PI / 2);
   }).filter(Boolean);
 }
 

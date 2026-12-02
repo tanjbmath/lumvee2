@@ -565,17 +565,20 @@ export async function createSettlementView(container, state, village) {
   function storeMesh(pose, display, group) {
     const mesh = new THREE.Group();
     group.add(mesh);
-    const { model,size,lazy,props } = display;
+    const { model,size,lazy,props,extraProps = [],glow } = display;
     if (lazy) wantExtra(model);
     const waiting = lazy && !extras.has(model) ? [model] : [];
     const structure = waiting.length ? null : lazy ? extraObject(model,size,mesh) : object(model,size,mesh);
     for (const [name,maximum,x,z,y,angle] of props) object(name,maximum,mesh,x,z,y,angle);
+    for (const [name,maximum,x,z,y,angle] of extraProps) {
+      if (extras.has(name)) extraObject(name,maximum,mesh,x,z,y).rotation.y = angle;
+    }
     let animate;
     if (structure && pose.kind === 'dancingHen') {
       structure.position.y = .29;
       const mixer = new THREE.AnimationMixer(structure);
-      const actions = extras.get(model).animations.filter(clip=>/\|(Dance|Idle)$/.test(clip.name))
-        .map(clip=>mixer.clipAction(clip));
+      const actions = ['Dance','Idle'].map(name =>
+        mixer.clipAction(extras.get(model).animations.find(clip=>clip.name.endsWith(`|${name}`))));
       let active;
       animate = (dt,time) => {
         const action = actions[time % 13 < 5 ? 0 : 1];
@@ -599,11 +602,51 @@ export async function createSettlementView(container, state, village) {
       structure.rotation.y = -.38;
       structure.rotation.z = -.16;
     }
+    if (structure && ['paradePony','silverStag'].includes(pose.kind)) {
+      const brass = pose.kind === 'paradePony';
+      structure.position.y = .74;
+      const paint = new THREE.MeshStandardMaterial({color:brass?'#f4b34c':'#b1c8df',metalness:.48,roughness:.38});
+      structure.traverse(node => {
+        if (!node.isMesh) return;
+        node.material = paint;
+        node.userData.ownsMaterial = true;
+      });
+      if (brass) animate = (_dt,time) => { structure.rotation.y = time * .37; };
+    }
+    if (structure && pose.kind === 'skyFish') {
+      const mixer = new THREE.AnimationMixer(structure);
+      const swim = extras.get(model).animations.find(clip=>/swim/i.test(clip.name));
+      if (swim) mixer.clipAction(swim).play();
+      animate = (dt,time) => {
+        structure.position.set(.48*Math.sin(time*.85),1.83+.21*Math.sin(time*1.75),0);
+        structure.rotation.y = Math.PI/2 + .37*Math.cos(time*.85);
+        mixer.update(dt);
+      };
+    }
+    if (structure && ['festivalBeacon','enchantedCauldron'].includes(pose.kind)) {
+      const isFire = pose.kind === 'festivalBeacon';
+      const color = isFire ? '#ff9a47' : '#90bb44';
+      const glowMaterial = new THREE.MeshStandardMaterial({color,emissive:color,roughness:.82});
+      structure.traverse(node => {
+        if (!node.isMesh) return;
+        const name = isFire ? 'Fire' : 'Soup';
+        const replace = material => material.name === name ? glowMaterial : material;
+        const materials = [node.material].flat();
+        if (!materials.some(material=>material.name === name)) return;
+        // The other slots in a multi-material mesh are shared by lazy assets.
+        node.material = Array.isArray(node.material)
+          ? materials.map(material => material.name === name ? glowMaterial : material.clone())
+          : replace(node.material);
+        node.userData.ownsMaterial = true;
+      });
+      animate = (_dt,time) => { glowMaterial.emissiveIntensity = isFire ? .44 + .15*Math.sin(time*8.2) : .18; };
+    }
     let light;
-    if (structure && pose.kind === 'stargazingGazebo') {
-      styleMedievalModel(structure,'#7867b3');
-      light = new THREE.PointLight('#ffc686',0,5.5,2);
-      light.position.set(0,1.75,0);
+    if (structure && pose.kind === 'stargazingGazebo') styleMedievalModel(structure,'#7867b3');
+    const glowColor = glow ?? (pose.kind === 'stargazingGazebo' ? '#ffc686' : null);
+    if (structure && glowColor) {
+      light = new THREE.PointLight(glowColor,0,5.5,2);
+      light.position.set(0,1.28,0);
       mesh.add(light);
     }
     if (pose.kind === 'jesterCorner') {
@@ -640,18 +683,31 @@ export async function createSettlementView(container, state, village) {
     const pendingAsset = eraAsset ?? (lamp ? 'lanternPost' : smith ? 'anvil' : null);
     if(pendingAsset)wantExtra(pendingAsset);
     const eraStructure = eraAsset && eraAsset !== 'stonePath' && extras.get(eraAsset);
+    const entranceAsset = eraAsset && pose.kind === 'studyTower' ? 'medieval/Door' : null;
+    if (entranceAsset) wantExtra(entranceAsset);
     let structure = null, windows = [];
     if (eraStructure) {
       const scale = Math.min(width * .97 / eraStructure.size.x, depth * .97 / eraStructure.size.z);
       const fittedSize = scale * Math.max(eraStructure.size.x,eraStructure.size.y,eraStructure.size.z);
       structure = extraObject(eraAsset,Math.min(size,fittedSize),mesh);
       windows = styleMedievalModel(structure,medievalDye(pose));
+      if (entranceAsset && extras.has(entranceAsset)) {
+        const front = eraStructure.size.z * structure.scale.x * .44;
+        extraObject(entranceAsset,1.22,mesh,0,front,.04);
+      }
     } else if (!crops && !orchard && !pasture && !lamp && !smith) {
       structure = object(model,size,mesh);
     }
     if (eraAsset) {
       wantExtra('stonePath');
       if (extras.has('stonePath')) extraObject('stonePath',Math.min(1.85,width * .42),mesh,0,depth * .38,.025);
+      const frontage = {
+        industry:['wood','barrel'], residential:['flowers','flowers'], agriculture:['hayBale','sack'],
+        entertainment:['mug','flowers'], education:['openJournal','crate'], commerce:['crate','sack'],
+        environment:['berryBasket','bucket'], healthcare:['flowers','bucket'],
+      }[pose.sector];
+      object(frontage[0],.82,mesh,-width*.39,depth*.35,.04);
+      object(frontage[1],.72,mesh,width*.39,depth*.35,.04);
       object(districtDressing[pose.sector].flag,2.1,mesh,width*.4,-depth*.27,.02,.2);
     }
     if(smith && extras.has('anvil')){
@@ -777,7 +833,7 @@ export async function createSettlementView(container, state, village) {
     const wheel = structure?.getObjectByName('building_watermill_wheel_blue');
     const fan = style === 'mill' ? structure?.getObjectByName(eraStructure ? 'Mill_Blades'
       : `building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
-    const waiting = [pendingAsset,eraAsset && 'stonePath'].filter(asset=>asset && !extras.has(asset));
+    const waiting = [pendingAsset,eraAsset && 'stonePath',entranceAsset].filter(asset=>asset && !extras.has(asset));
     return { mesh, structure, crops, level: pose.level, era:pose.era, wheel, fan, light, ore, windows, waiting };
   }
   function syncBuildings() {
@@ -790,10 +846,17 @@ export async function createSettlementView(container, state, village) {
         houses.set(pose.id,entry);
         shadowDirty = true;
       }
+      entry.mesh.visible = previewPose?.id !== pose.id;
       if (entry.mesh.position.x !== pose.x || entry.mesh.position.z !== pose.z || entry.mesh.rotation.y !== pose.angle) {
         setPosition(entry.mesh,pose);
         shadowDirty = true;
       }
+    }
+    preview?.waiting.forEach(wantExtra);
+    if (previewPose && preview?.waiting.some(asset=>extras.has(asset))) {
+      removeOwned(preview.mesh);
+      preview = { ...buildingMesh(previewPose), id:previewPose.id };
+      preview.animate?.(0,baseTime);
     }
     for (const [id, entry] of projects) {
       if (state.jobs.some(job => job.id === id)) continue;

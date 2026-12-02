@@ -134,9 +134,9 @@ export const buildings = {
 };
 
 export const goldStore = {
-  trailStone: { legacySector:'residential', price:900, effect:'Citizens walk 8% faster outdoors.', multiplier:1.08 },
-  irrigationWheel: { legacySector:'agriculture', price:1500, effect:'Crops grow and regrow 20% faster.', multiplier:1.2 },
-  moonbellHall: { legacySector:'entertainment', price:750, effect:'A decorative landmark for your town.' },
+  trailStone: { legacySector:'residential', price:3500, effect:'Citizens walk 8% faster outdoors.', multiplier:1.08 },
+  irrigationWheel: { legacySector:'agriculture', price:5000, effect:'Crops grow and regrow 20% faster.', multiplier:1.2 },
+  moonbellHall: { legacySector:'entertainment', price:6000, effect:'A decorative landmark for your town.' },
   ...Object.fromEntries(Object.entries(storeLandmarks).map(([kind,{price,effect}]) => [kind,{price,effect}])),
 };
 

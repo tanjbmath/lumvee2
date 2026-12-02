@@ -24,8 +24,9 @@ export function styleMedievalModel(group, dye) {
     const style = original => {
       if (styled.has(original)) return styled.get(original);
       const material = original.clone();
-      if (/^RoofTiles/.test(material.name)) material.color.set(dye);
+      if (/^(RoofTiles|Celing)/.test(material.name)) material.color.set(dye);
       else if (/^(Beige|Plaster)$/.test(material.name)) material.color.lerp(new THREE.Color('#f5dbab'),.33);
+      else if (/Rock/.test(material.name)) material.color.lerp(new THREE.Color('#ac926d'),.46);
       else if (/^Stone/.test(material.name)) material.color.lerp(new THREE.Color('#b6a997'),.23);
       else if (/^(DarkWood|Wood)/.test(material.name)) material.color.lerp(new THREE.Color('#ad7047'),.15);
       if (material.name === 'Windows' && material.emissive) {

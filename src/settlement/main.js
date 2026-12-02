@@ -518,6 +518,10 @@ function undoLastMove() {
   if (!design || !layoutUndo) return;
   const previous = layoutUndo;
   const item = state.buildings.find(pose=>pose.id === previous.id);
+  if (!item || placementProblem(previous,occupied(state),state.ownedPlots)) {
+    notice('That spot is no longer clear. Move the building in Design mode.');
+    return;
+  }
   Object.assign(item,{ sector:previous.sector, x:previous.x, z:previous.z, angle:previous.angle });
   layoutUndo = null;
   village.rebuild(item.id);
@@ -537,13 +541,16 @@ function setDialog(html, embedded = false) {
 
 function openGoldStore() {
   if (draft) return;
+  const owned = new Set(state.buildings.map(pose=>pose.kind));
+  const pending = new Set(state.unplacedLandmarks);
   setDialog(`
-    <h2 id="dialog-title">Village store</h2>
+    <h2 id="dialog-title">Gold Store</h2>
     <div class="store-balance">${symbol('coin')} ${count(state.gold)} Gold</div>
-    <div class="store-list">${Object.keys(goldStore).map(kind=>`
+    <div class="store-list">${Object.entries(goldStore).map(([kind,{price}])=>`
       <button class="store-card" type="button" data-store-item="${kind}">
         <img src="${storePictures[kind]}" alt="" width="384" height="288" loading="lazy">
         <strong>${buildings[kind].name}</strong>
+        <small>${owned.has(kind) ? 'Placed' : pending.has(kind) ? 'Ready to place' : `${count(price)} Gold`}</small>
       </button>`).join('')}</div>`);
   for (const button of dialog.querySelectorAll('[data-store-item]')) {
     button.addEventListener('click',() => openStoreDetail(button.dataset.storeItem));

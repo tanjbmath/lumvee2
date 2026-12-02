@@ -12,11 +12,11 @@ const medievalModels = {
   mill:'Mill', cloverMill:'Mill', granary:'Stable',
   camp:'gardenGazebo', market:'gardenGazebo', festivalTent:'gardenGazebo',
   lodge:'Inn', hearthHall:'House_2', storyPavilion:'gardenGazebo',
-  school:'House_2', studyTower:'Bell_Tower', readingRoom:'House_3',
+  school:'House_2', studyTower:'PointyTower', readingRoom:'House_3',
   owlArchive:'House_4', mapmakersTower:'Bell_Tower',
   tradeStall:'MarketStand_1', greenMarket:'MarketStand_2',
   tradersHall:'Inn', weighHouse:'House_4', exchange:'MarketStand_1',
-  nursery:'gardenGazebo', gardenGate:'stonePath', rangersLodge:'House_1',
+  nursery:'gardenGazebo', gardenGate:'WallEntranceBricks', rangersLodge:'House_1',
   restGarden:'stonePath', clinic:'House_2', apothecary:'House_3', birchInfirmary:'House_4', recoveryLodge:'Inn',
 };
 
