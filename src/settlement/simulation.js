@@ -1,6 +1,7 @@
 import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, goldStore, healthClinic, isPlotShelter,
   landPlots, sectors, startingBuildings, tuning } from './definitions.js';
 import { eraModel, hasMedievalModel, medievalEra } from './building-eras.js';
+import { animalRewards, animalRoutes } from './roaming-animals.js';
 import { placementProblem } from './layout.js';
 import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, validTrade } from './trade.js';
@@ -440,6 +441,18 @@ export function settleLesson(state, request, result, random = Math.random) {
     state.districts[sector].level++;
     state.discoveries.push(fishingReward);
     return {type:'fishing',sector};
+  }
+  const animal = animalRewards.find(reward => reward.sector === sector && !state.discoveries.includes(reward.id)
+    && reward.eligible(state));
+  if (animal && !['pasture','lanternPost','smithYard'].includes(options[0]?.kind)
+    && random() < recruitmentChance(result) && animalRoutes(animal,occupied(state),state.ownedPlots).length) {
+    state.gold -= Math.floor(cost.gold * discount);
+    state.districts[sector].resource -= Math.floor(cost.resource * discount);
+    state.lessons.push({id,activity});
+    state.nextId++;
+    state.districts[sector].level++;
+    state.discoveries.push(animal.id);
+    return {type:'animals',sector,discovery:animal.id};
   }
   const newDevelopment = options.length > 0;
   const specialConstruction = ['pasture','lanternPost','smithYard'].includes(options[0]?.kind);

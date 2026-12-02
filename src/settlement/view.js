@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
+import { occupied } from './simulation.js';
 import { eraModel } from './building-eras.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { createUpgradeAssetLoader } from './upgrade-assets.js';
@@ -447,6 +449,58 @@ export async function createSettlementView(container, state, village) {
     const entry=houses.get(pasture.id);
     if(entry && !entry.hay && extras.has('hayBale')) entry.hay=extraObject('hayBale',.75,entry.mesh,1.65,1.75,.03);
   }
+  const roaming = new Map();
+  let animalLayout;
+  function renderRoamingAnimals(dt) {
+    const unlocked = animalRewards.filter(reward => state.discoveries.includes(reward.id));
+    if (!unlocked.length && !roaming.size) return;
+    const layout = occupied(state);
+    const layoutKey = JSON.stringify([layout.map(({id,kind,x,z,angle})=>[id,kind,x,z,angle]),state.ownedPlots]);
+    const changed = layoutKey !== animalLayout;
+    animalLayout = layoutKey;
+    for (const [id,habitat] of roaming) {
+      if (unlocked.some(reward => reward.id === id)) continue;
+      for (const {group,mixer} of habitat.actors) {
+        mixer.stopAllAction();
+        scene.remove(group);
+      }
+      roaming.delete(id);
+      shadowDirty = true;
+    }
+    for (const reward of unlocked) {
+      wantExtra(reward.model);
+      const asset = extras.get(reward.model);
+      if (!asset) continue;
+      let habitat = roaming.get(reward.id);
+      if (!habitat || changed) {
+        habitat = { routes:animalRoutes(reward,layout,state.ownedPlots), actors:habitat?.actors ?? [] };
+        roaming.set(reward.id,habitat);
+      }
+      for (let i=0; i<habitat.routes.length; i++) {
+        if (habitat.actors[i]) continue;
+        const group = extraObject(reward.model,reward.size,scene);
+        const mixer = new THREE.AnimationMixer(group);
+        const actions = new Map(asset.animations.filter(clip => ['Idle','Walk',reward.browse].includes(clip.name.split('|').at(-1)))
+          .map(clip => [clip.name.split('|').at(-1),mixer.clipAction(clip)]));
+        habitat.actors[i] = {group,mixer,actions,active:null};
+      }
+      habitat.actors.forEach((actor,index) => {
+        const route = habitat.routes[index];
+        actor.group.visible = Boolean(route);
+        if (!route) return;
+        const pose = animalPose(reward,route,state.time,index);
+        setPosition(actor.group,pose);
+        const action = actor.actions.get(pose.clip);
+        if (actor.active !== action) {
+          actor.active?.fadeOut(.2);
+          action.reset().fadeIn(.2).play();
+          actor.active = action;
+        }
+        actor.mixer.update(dt);
+      });
+    }
+  }
+
   function removeOwned(group) {
     scene.remove(group);
     group.traverse(node => {
@@ -846,6 +900,7 @@ export async function createSettlementView(container, state, village) {
     water.light.value = .64 + daylight * .36;
     renderTrade(dt);
     renderCow(dt);
+    renderRoamingAnimals(dt);
     renderBarrow(dt);
     if(state.cropField) for(const name of [...carrotModels,'carrotHarvest']) wantExtra(name);
     const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;

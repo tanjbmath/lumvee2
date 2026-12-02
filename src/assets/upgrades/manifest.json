@@ -676,6 +676,43 @@
       "requiredClips": [
         "Armature|Swim"
       ]
+    },
+    {
+      "name": "sheep",
+      "file": "sheep.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://poly.pizza/m/rgJXF570ZK",
+      "source": {
+        "url": "https://static.poly.pizza/d42145b6-ae20-48cd-ba36-63b03f901c32.glb"
+      },
+      "sha": "c38897bfe85c48a3f5d01e37538db77bbf61c61d",
+      "bytes": 223324,
+      "use": "free-roaming farm animals",
+      "modifications": "Unchanged from the source GLB.",
+      "requiredClips": [
+        "AnimalArmature|AnimalArmature|AnimalArmature|Idle",
+        "AnimalArmature|AnimalArmature|AnimalArmature|Walk",
+        "AnimalArmature|AnimalArmature|AnimalArmature|Idle_Eating"
+      ]
+    },
+    {
+      "name": "chicken",
+      "file": "chicken.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://poly.pizza/m/ineV9pU5VL",
+      "source": {
+        "url": "https://static.poly.pizza/a0001762-9352-48c3-9abd-be91e42db114.glb"
+      },
+      "sha": "af8a03c63c2c4fa6864d74efcdd1acf607abb123",
+      "bytes": 140112,
+      "use": "free-roaming farm animals",
+      "modifications": "Unchanged from the source GLB.",
+      "requiredClips": [
+        "CharacterArmature|Idle",
+        "CharacterArmature|Walk"
+      ]
     }
   ]
 }
