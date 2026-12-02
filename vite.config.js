@@ -6,6 +6,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         settlement: fileURLToPath(new URL('./index.html', import.meta.url)),
+        family: fileURLToPath(new URL('./family.html', import.meta.url)),
         expedition: fileURLToPath(new URL('./expedition.html', import.meta.url)),
       },
     },
