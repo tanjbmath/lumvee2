@@ -70,11 +70,11 @@ function obstacles(placements) {
   return placements.map(item => footprint(item));
 }
 
-function clear(point, boxes) {
+function clear(point, boxes, padding=clearance) {
   const { x, z } = point;
   const inRiver = Math.abs(x - riverAt(z)) < riverHalfWidth(z) - .15;
-  return (!inRiver || bridgeLane(x,z)) && !boxes.some(box => containsPoint(box, point, clearance))
-    && !Object.values(workSites).some(site => distance(point, site) < site.radius + clearance);
+  return (!inRiver || bridgeLane(x,z)) && !boxes.some(box => containsPoint(box, point, padding))
+    && !Object.values(workSites).some(site => distance(point, site) < site.radius + padding);
 }
 
 const { left, right, top, bottom } = settlementBounds;
@@ -87,10 +87,10 @@ const indexAt = (i, j) => j * columns + i;
 const coordinate = id => ({ x: left + id % columns * step, z: top + Math.floor(id / columns) * step });
 const inBounds = ({x,z}) => x >= left && x <= right && z >= top && z <= bottom;
 
-export function makeNavigation(placements, ownedPlots = []) {
+export function makeNavigation(placements, ownedPlots = [], padding=clearance) {
   const boxes = obstacles(placements);
   const lockedPlots = Object.entries(landPlots).filter(([id])=>!ownedPlots.includes(id)).map(([,plot])=>plot.bounds);
-  const walkable = point => clear(point,boxes) && !lockedPlots.some(([left,right,top,bottom])=>
+  const walkable = point => clear(point,boxes,padding) && !lockedPlots.some(([left,right,top,bottom])=>
     point.x > left && point.x < right && point.z > top && point.z < bottom);
   const available = new Uint8Array(nodes);
   function cellClear(id) {
