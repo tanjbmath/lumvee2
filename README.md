@@ -8,7 +8,11 @@ Open [Lumvee: Epochs on GitHub Pages](https://tanjbmath.github.io/lumvee2/). Dra
 
 A MiniSTEP challenge starts construction after a completed round with at least one correct answer. Choose a subject and the game picks the activity. Choose language and difficulty inside MiniSTEP when offered. A completed challenge settles the cost and construction job together in the local save. Higher scores and difficulty affect costs, construction time and the mix of possible outcomes. Builders reveal the result in the village.
 
-In Design mode, choose a district and one of its buildings. Drag the 3D preview, rotate it, then confirm when the footprint is green. On touchscreens, drag the ground beside the preview to pan the camera. Production, citizen tasks and construction pause while you edit. Rowan’s guide offers English, Bahasa Melayu, 华文 and Mixed dialogue.
+Open Village milestones from the day and settlement badge. Alderbrook grows through Woodland village, Growing township and Thriving town. Completed projects and a mix of developments across the districts drive those milestones. Township opens seven new building discoveries, including a joinery, a storytellers’ pavilion and an orchard. Visiting, observing and rearranging buildings are free activities. Existing saves keep their earned village title.
+
+Era readiness requires a mature town with 34 completed projects, at least three in each district, 20 different developments and five township discoveries under the current tuning. Reaching readiness leaves Alderbrook playable. The next playable era is a future phase.
+
+In Design mode, choose a district and one of its buildings. Drag the 3D preview, rotate it, then confirm when the footprint is green. On touchscreens, drag the ground beside the preview to pan the camera. Production, citizen tasks and construction pause while you edit. Undo last move restores the previous placement during the current design session. Rowan’s guide offers English, Bahasa Melayu, 华文 and Mixed dialogue.
 
 Alderbrook saves to this browser in its own versioned slot. Days advance while you actively play. The expanded map adds space in each original district and opens new building areas to the north and east. The update carries existing layouts and progress into the new map. Later epochs, parent accounts, cloud saves and visits are future phases. MiniSTEP runs within its published embed and keeps its authoritative questions in the original service.
 

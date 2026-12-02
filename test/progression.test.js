@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createCitizens } from '../src/settlement/citizens.js';
+import { sectors } from '../src/settlement/definitions.js';
+import { forestProgress, forestReadiness } from '../src/settlement/progression.js';
+import { decodeSettlement, newSettlement, settleLesson, stepSettlement } from '../src/settlement/simulation.js';
+
+const districtIds = Object.keys(sectors);
+
+function commission(state, sector, id = state.nextId, choose = .27) {
+  state.gold = 10000;
+  state.districts[sector].resource = 10000;
+  return settleLesson(state,{ id:String(id),sector,activity:'arithmetic-practice' },
+    { score:80,difficulty:'medium' },()=>choose);
+}
+
+function finish(state, job) {
+  job.elapsed = job.duration;
+  assert.deepEqual(stepSettlement(state,0),[job]);
+}
+
+test('a long watch and unfinished construction preserve the starter milestone', () => {
+  const state = newSettlement();
+  state.time = 86400;
+  state.gold = 99999;
+  state.districts.industry.activity = 100;
+  const job = commission(state,'industry');
+  assert.equal(forestProgress(state).stage.title,'First settlement');
+  assert.equal(forestProgress(state).projects,0);
+  assert.equal(forestProgress(state).ready,false);
+  finish(state,job);
+  assert.equal(forestProgress(state).projects,1);
+  assert.equal(forestProgress(state).ready,false);
+});
+
+test('existing village titles, layouts and discoveries survive loading into the new milestones', () => {
+  const state = newSettlement();
+  delete state.forestMilestoneFloor;
+  const cottage = state.buildings.find(building=>building.id === 'home-east');
+  cottage.x += 1.8;
+  for (const id of districtIds.slice(0,4)) state.districts[id].level = 4;
+  state.discoveries = districtIds.slice(0,4).flatMap(id=>sectors[id].developments);
+  const restored = decodeSettlement(JSON.stringify(state));
+  const progress = forestProgress(restored);
+  assert.equal(progress.stage.title,'Thriving town');
+  assert.equal(progress.ready,false);
+  assert.deepEqual(restored.buildings,state.buildings);
+  assert.deepEqual(restored.discoveries,state.discoveries);
+  assert.deepEqual(decodeSettlement(JSON.stringify(restored)),restored);
+});
+
+test('normal projects reach the Forest milestones in order and readiness still needs every district', () => {
+  const state = newSettlement(), stages = new Set();
+  for (let i = 0; i < forestReadiness.projects; i++) {
+    const district = districtIds[i % districtIds.length];
+    const before = forestProgress(state);
+    assert.equal(before.ready,false);
+    stages.add(before.stage.title);
+    const job = commission(state,district);
+    assert.ok(job);
+    if (before.stageIndex < 2) assert.ok(job.pose.kind !== sectors[district].mature);
+    finish(state,job);
+  }
+  const complete = forestProgress(state);
+  assert.deepEqual([...stages],['First settlement','Woodland village','Growing township','Thriving town']);
+  assert.equal(complete.ready,true);
+  assert.equal(complete.projects,forestReadiness.projects);
+  assert.equal(forestProgress(decodeSettlement(JSON.stringify(state))).ready,true);
+
+  const weakDistrict = districtIds.at(-1);
+  const missing = state.districts[weakDistrict].level - 3;
+  state.districts[weakDistrict].level = 3;
+  state.districts.industry.level += missing;
+  assert.equal(forestProgress(state).projects,complete.projects);
+  assert.equal(forestProgress(state).ready,false);
+});
+
+test('completed township buildings bring new routines and those citizens survive reload', () => {
+  const state = newSettlement();
+  const village = createCitizens(state);
+  for (let round = 0; round < 3; round++) {
+    for (const sector of districtIds) finish(state,commission(state,sector,undefined,.999));
+  }
+
+  assert.ok(state.buildings.some(pose=>pose.kind === 'joinery'));
+  assert.ok(state.buildings.some(pose=>pose.kind === 'storyPavilion'));
+  assert.ok(!village.people.some(person=>person.id === 'wren' || person.id === 'lark'));
+  village.rebuild();
+  village.rebuild();
+  const lark = village.people.find(person=>person.id === 'lark');
+  const wren = village.people.find(person=>person.id === 'wren');
+  assert.ok(lark && wren);
+  assert.equal(village.people.filter(person=>person.id === 'lark').length,1);
+  const tasks = { lark:new Set(), wren:new Set() };
+  for (let i = 0; i < 1500; i++) {
+    village.step(.05);
+    stepSettlement(state,.05);
+    tasks.lark.add(lark.phase);
+    tasks.wren.add(wren.phase);
+  }
+  assert.ok(tasks.lark.has('social'));
+  assert.ok(tasks.wren.has('craft'));
+  assert.ok(tasks.wren.has('inside'));
+  village.snapshot();
+  const reloaded = createCitizens(decodeSettlement(JSON.stringify(state)));
+  assert.equal(reloaded.people.find(person=>person.id === 'lark').phase,lark.phase);
+  assert.equal(reloaded.people.find(person=>person.id === 'wren').placeId,wren.placeId);
+});

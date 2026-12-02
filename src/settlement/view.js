@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
-import { buildings, clamp, sectors, settlementBounds, tuning, workSites } from './definitions.js';
+import { buildings, clamp, orchardTrees, sectors, settlementBounds, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb'],
@@ -162,28 +162,57 @@ export async function createSettlementView(container, state, village) {
       return { mesh, scale: mesh?.scale.y ?? 1 };
     });
   }
+  function plantOrchard(group,growth) {
+    orchardTrees.forEach(([x,z],i) => {
+      object('farmSoil',1.52,group,x,z,.014);
+      if (growth > 0) object('treeSmall',growth * (2.16 + i % 3 * .27),group,x,z,.035,i * 1.72);
+    });
+  }
+
+  function tintTent(group,color) {
+    const tint = new THREE.Color(color);
+    group.traverse(node => {
+      if (!node.isMesh || !/tent/.test(node.name)) return;
+      node.material = node.material.clone();
+      node.material.color.multiply(tint);
+      node.userData.ownsMaterial = true;
+    });
+  }
+
   function buildingMesh(pose, group = scene) {
     const { model, size, style } = buildings[pose.kind];
     const mesh = new THREE.Group();
     group.add(mesh);
     const crops = style === 'field' ? addField(mesh, pose) : null;
-    const structure = crops ? null : object(model, size, mesh);
+    const orchard = style === 'orchard';
+    const structure = crops || orchard ? null : object(model, size, mesh);
+    if (orchard) plantOrchard(mesh,1);
     if (pose.id === 'green') {
       object('crate', .7, mesh, 1.7,1.1);
       object('flowers', .9, mesh, -1.7,1.1);
       addBunting(mesh);
-      mesh.traverse(node => {
-        if (!node.isMesh || !/tent/.test(node.name)) return;
-        node.material = node.material.clone();
-        node.material.color.multiply(new THREE.Color('#ffe4cc'));
-        node.userData.ownsMaterial = true;
-      });
+      tintTent(structure,'#ffe4cc');
     }
-    if (['festivalTent','market','tradeStall','greenMarket'].includes(pose.kind)) addBunting(mesh);
+    if (['festivalTent','market','tradeStall','greenMarket','storyPavilion','exchange'].includes(pose.kind)) addBunting(mesh);
     if (pose.kind === 'nursery') {
       object('bucket',.6,mesh,-1.6,1.2);
       object('flowers',.82,mesh,1.4,1.5);
     }
+    if (pose.kind === 'joinery') {
+      object('bench',1.48,mesh,1.34,2.03);
+      object('wood',.97,mesh,-1.43,1.75);
+    }
+    if (pose.kind === 'granary') {
+      object('sack',.82,mesh,-1.57,2.01);
+      object('barrel',.91,mesh,-2.03,1.61);
+    }
+    if (pose.kind === 'storyPavilion') {
+      tintTent(structure,'#c9a9ed');
+      object('flowers',.94,mesh,1.8,1.3);
+      object('bench',1.52,mesh,-1.62,1.25);
+      object('flagBlue',2.1,mesh,1.8,-1.12);
+    }
+    if (pose.kind === 'exchange') object('crate',.83,mesh,1.7,1.24);
     if (pose.level > 1) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
     return { mesh, structure, crops, level: pose.level };
@@ -224,6 +253,8 @@ export async function createSettlementView(container, state, village) {
         object('wheelbarrow', 1.28, stage, -1.37, 1.5,0,.6);
         if (i > 0) object(style === 'field' ? 'sack' : 'scaffold', style === 'field' ? .96 : 2.5, stage,1.12,1.4);
         if (i === 2) object('flowers',.69,stage,-1.5,1.72);
+      } else if (style === 'orchard') {
+        plantOrchard(stage,[0,.28,.58][i]);
       } else if (style === 'field') {
         addField(stage, pose, false);
         if (i > 0) {
@@ -321,6 +352,9 @@ export async function createSettlementView(container, state, village) {
     dirty = false;
     baseTime = state.time;
     syncBuildings();
+    while (people.length < village.people.length) {
+      people.push(makeActor(scene,village.people[people.length],assets));
+    }
     const day = Math.cos((baseTime / tuning.dayLength - .19) * Math.PI * 2);
     const daylight = THREE.MathUtils.smoothstep(day,-.68,.2);
     sky.copy(skyNight).lerp(skyDay, daylight);
