@@ -678,6 +678,11 @@ async function completeLesson(event) {
           const newcomer = village.people.find(person => person.id === `recruit-${job.sector}`);
           if (newcomer) view.lookAt(newcomer.x,newcomer.z,true);
           notice('Someone new has arrived. Watch the village!',4800);
+        } else if (job.type === 'crop') {
+          progress=forestProgress(state);
+          const field=state.buildings.find(pose=>pose.id===job.field);
+          if(field) view.lookAt(field.x,field.z,true);
+          notice('New seeds have arrived. Watch the farmers!',4800);
         } else notice('A crew is on the way. Watch what takes shape!', 4800);
       } else el('quiz-status').textContent = 'The district is busy. Your resources are ready for a future challenge.';
     } catch {

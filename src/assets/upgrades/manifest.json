@@ -1,0 +1,553 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "name": "anvil",
+      "file": "anvil.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/rpg-tools-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/rpg-tools-bits-1.0/Assets/gltf/anvil.gltf",
+        "blob": "c7b012f1bf67d0d89539b5d5002b589275615d1a",
+        "dependencies": [
+          {
+            "file": "anvil.bin",
+            "blob": "203ca00781b68f9a19acf84ff11243bf8d01555a"
+          },
+          {
+            "file": "tools_bits_texture.png",
+            "blob": "58cf2b3fa0eabf381a66f8f1c99b8313317f4007"
+          }
+        ]
+      },
+      "sha": "f422d83959773bc07b6bb1020d0faf1dbf179001",
+      "bytes": 58591,
+      "use": "smithing",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "grindstone",
+      "file": "grindstone.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/rpg-tools-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/rpg-tools-bits-1.0/Assets/gltf/grindstone.gltf",
+        "blob": "e6aa940d89f5c46ec0255aa2adb38a6d1fe6f552",
+        "dependencies": [
+          {
+            "file": "grindstone.bin",
+            "blob": "588122bb3ffe3426ff6e4085d9cc34dc4e19cd89"
+          },
+          {
+            "file": "tools_bits_texture.png",
+            "blob": "58cf2b3fa0eabf381a66f8f1c99b8313317f4007"
+          }
+        ]
+      },
+      "sha": "f00f72fd284ade03a01c29185f281501220f7700",
+      "bytes": 110304,
+      "use": "tool maintenance",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "handSaw",
+      "file": "handSaw.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/rpg-tools-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/rpg-tools-bits-1.0/Assets/gltf/saw.gltf",
+        "blob": "446a6a3c90ac15456f7ad2b181497518ce03a9d6",
+        "dependencies": [
+          {
+            "file": "saw.bin",
+            "blob": "62bad658e864338a137cf7f0f8e79e8c037e237f"
+          },
+          {
+            "file": "tools_bits_texture.png",
+            "blob": "58cf2b3fa0eabf381a66f8f1c99b8313317f4007"
+          }
+        ]
+      },
+      "sha": "870a0477bf6f3fab5a732c5feb9b3954ef452a71",
+      "bytes": 73132,
+      "use": "carpentry",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "fishingRod",
+      "file": "fishingRod.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/rpg-tools-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/rpg-tools-bits-1.0/Assets/gltf/fishing_rod.gltf",
+        "blob": "a30a4f4b0363e0fa3cf2ce565827862105f9d168",
+        "dependencies": [
+          {
+            "file": "fishing_rod.bin",
+            "blob": "57f5029642b9ff9e676db95ae6e8d33f3c8396e9"
+          },
+          {
+            "file": "tools_bits_texture.png",
+            "blob": "58cf2b3fa0eabf381a66f8f1c99b8313317f4007"
+          }
+        ]
+      },
+      "sha": "406e6e24b722121bf8ec072b43eda21728a43779",
+      "bytes": 210040,
+      "use": "fishing",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "openJournal",
+      "file": "openJournal.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/rpg-tools-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/rpg-tools-bits-1.0/Assets/gltf/journal_open.gltf",
+        "blob": "2bc8935f2a0d9f881953da6886fdf36e13c3522c",
+        "dependencies": [
+          {
+            "file": "journal_open.bin",
+            "blob": "7ce61a8e245dc8abfa68d260eba1834c389cc806"
+          },
+          {
+            "file": "tools_bits_texture.png",
+            "blob": "58cf2b3fa0eabf381a66f8f1c99b8313317f4007"
+          }
+        ]
+      },
+      "sha": "b675dbf547592c2e15e0ae30fc1f959bc641a104",
+      "bytes": 72476,
+      "use": "research",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "lanternPost",
+      "file": "lanternPost.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/halloween-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/halloween-bits-1.0/Assets/gltf/post_lantern.gltf",
+        "blob": "fe9328b157d82b861ad5021b308be98c1d90575c",
+        "dependencies": [
+          {
+            "file": "post_lantern.bin",
+            "blob": "14d945a20baacc0b3f2c31a5068abee726878088"
+          },
+          {
+            "file": "halloweenbits_texture.png",
+            "blob": "7c031db5b956a38d1a1f85fc050874cb43d4e7dd"
+          }
+        ]
+      },
+      "sha": "f333866d1d2ec99cf38f3996a37f25d5b224c39c",
+      "bytes": 64387,
+      "use": "street lighting",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "gardenBench",
+      "file": "gardenBench.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/halloween-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/halloween-bits-1.0/Assets/gltf/bench.gltf",
+        "blob": "ddb2c41c4ec5fa272621618d371829c9aef19908",
+        "dependencies": [
+          {
+            "file": "bench.bin",
+            "blob": "21117bfbfb2be0393dc0ecca5ec410fb72db6fc5"
+          },
+          {
+            "file": "halloweenbits_texture.png",
+            "blob": "7c031db5b956a38d1a1f85fc050874cb43d4e7dd"
+          }
+        ]
+      },
+      "sha": "952c9fb38e6a1472b42c7387e9ed33f6bedea467",
+      "bytes": 43922,
+      "use": "outdoor rest",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "scarecrow",
+      "file": "scarecrow.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/halloween-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/halloween-bits-1.0/Assets/gltf/scarecrow.gltf",
+        "blob": "1bba3de5058d56e43c57f7cbeea1b8ad3087bd20",
+        "dependencies": [
+          {
+            "file": "scarecrow.bin",
+            "blob": "30a03cbb7e914bd1dafa8bc251f278922fad896a"
+          },
+          {
+            "file": "halloweenbits_texture.png",
+            "blob": "7c031db5b956a38d1a1f85fc050874cb43d4e7dd"
+          }
+        ]
+      },
+      "sha": "232b958b8934821ccfb18fe6dfb0ec7d48c1484b",
+      "bytes": 118350,
+      "use": "crop protection",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "hayBale",
+      "file": "hayBale.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/halloween-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/halloween-bits-1.0/Assets/gltf/haybale.gltf",
+        "blob": "b3b97fcde6fddd4875082cbc5aade4b408710e3a",
+        "dependencies": [
+          {
+            "file": "haybale.bin",
+            "blob": "4f58182ef85e8ff5f6b33e481d992ce81e574250"
+          },
+          {
+            "file": "halloweenbits_texture.png",
+            "blob": "7c031db5b956a38d1a1f85fc050874cb43d4e7dd"
+          }
+        ]
+      },
+      "sha": "f3383d440b5132040ebea82cd38c3662a575be85",
+      "bytes": 60286,
+      "use": "animal care",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "berryBasket",
+      "file": "berryBasket.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/resource-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/resource-bits-1.0/Assets/gltf/Food_Basket_A_Berries.gltf",
+        "blob": "01c244e9265ec9eb31f4ca6ee0891374e61fd068",
+        "dependencies": [
+          {
+            "file": "Food_Basket_A_Berries.bin",
+            "blob": "429abfb5b2cd376aeee0ab0b9ee01382fd5a0627"
+          },
+          {
+            "file": "resource_bits_texture.png",
+            "blob": "b0e6fab6acb6af12a5eb81c50e9a125b39ca8c80"
+          }
+        ]
+      },
+      "sha": "15b9dc4b72e5d8e1dae6e680cf9678066d88dae2",
+      "bytes": 85701,
+      "use": "harvest and market deliveries",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "appleCrate",
+      "file": "appleCrate.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/resource-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/resource-bits-1.0/Assets/gltf/Food_Crate_Large_Apples.gltf",
+        "blob": "da44ed07390e36b98c3157542d665724431a6912",
+        "dependencies": [
+          {
+            "file": "Food_Crate_Large_Apples.bin",
+            "blob": "1f9a659851c18788e75666cd34feb6ce670e1a16"
+          },
+          {
+            "file": "resource_bits_texture.png",
+            "blob": "b0e6fab6acb6af12a5eb81c50e9a125b39ca8c80"
+          }
+        ]
+      },
+      "sha": "d1a0fa3473c0217274cffce298cdcfe83a980faf",
+      "bytes": 117878,
+      "use": "orchard deliveries",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "playBall",
+      "file": "playBall.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/holiday-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/holiday-bits-1.0/Assets/gltf/football.gltf",
+        "blob": "662d2705081c74c3ef0f1ea9a4177068d8d76705",
+        "dependencies": [
+          {
+            "file": "football.bin",
+            "blob": "5605f6b779914727e7a7825d8a6debfbeaa25b57"
+          },
+          {
+            "file": "holiday_bits_texture.png",
+            "blob": "06c84187cf083c71979b10def6bff9896ba72810"
+          }
+        ]
+      },
+      "sha": "004053c6591faae52746f3c7f689eb76eada1da5",
+      "bytes": 61028,
+      "use": "later-epoch recreation (modern ball styling)",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "cow",
+      "file": "cow.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/animals_pack/Cow.glb",
+        "blob": "04ea9fa6880c94dfa58e2790e96cc80df7bfe664"
+      },
+      "sha": "04ea9fa6880c94dfa58e2790e96cc80df7bfe664",
+      "bytes": 643984,
+      "use": "livestock",
+      "modifications": "Unchanged from pinned GLB archive.",
+      "requiredClips": [
+        "AnimalArmature|Idle",
+        "AnimalArmature|Walk",
+        "AnimalArmature|Eating"
+      ]
+    },
+    {
+      "name": "horse",
+      "file": "horse.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/animals_pack/Horse.glb",
+        "blob": "c93b598005fd4a6163f12782eeb31b10b6e4bc48"
+      },
+      "sha": "c93b598005fd4a6163f12782eeb31b10b6e4bc48",
+      "bytes": 682356,
+      "use": "transport",
+      "modifications": "Unchanged from pinned GLB archive.",
+      "requiredClips": [
+        "AnimalArmature|Idle",
+        "AnimalArmature|Walk",
+        "AnimalArmature|Eating"
+      ]
+    },
+    {
+      "name": "villageDog",
+      "file": "villageDog.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/animals_pack/ShibaInu.glb",
+        "blob": "021a72f7b781bf7a0e62a6000966c253970e5897"
+      },
+      "sha": "021a72f7b781bf7a0e62a6000966c253970e5897",
+      "bytes": 540592,
+      "use": "companion animal",
+      "modifications": "Unchanged from pinned GLB archive.",
+      "requiredClips": [
+        "AnimalArmature|Idle",
+        "AnimalArmature|Walk",
+        "AnimalArmature|Eating"
+      ]
+    },
+    {
+      "name": "deer",
+      "file": "deer.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/animals_pack/Deer.glb",
+        "blob": "0c1a5a5d55ec13ca7899dd3a57256724cd9fca4e"
+      },
+      "sha": "0c1a5a5d55ec13ca7899dd3a57256724cd9fca4e",
+      "bytes": 662108,
+      "use": "wildlife",
+      "modifications": "Unchanged from pinned GLB archive.",
+      "requiredClips": [
+        "AnimalArmature|Idle",
+        "AnimalArmature|Walk",
+        "AnimalArmature|Eating"
+      ]
+    },
+    {
+      "name": "carrotSeedling",
+      "file": "carrotSeedling.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/ultimatecrops.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/crops_pack/Carrot_1.glb",
+        "blob": "bee7a7b87ca4a3b8af814de13ba40c492d1e7423"
+      },
+      "sha": "bee7a7b87ca4a3b8af814de13ba40c492d1e7423",
+      "bytes": 6540,
+      "use": "crop stage 1",
+      "modifications": "Unchanged from pinned GLB archive."
+    },
+    {
+      "name": "carrotYoung",
+      "file": "carrotYoung.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/ultimatecrops.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/crops_pack/Carrot_2.glb",
+        "blob": "ab829e7b1ecbbcc14771994cd53a48ac19206777"
+      },
+      "sha": "ab829e7b1ecbbcc14771994cd53a48ac19206777",
+      "bytes": 17620,
+      "use": "crop stage 2",
+      "modifications": "Unchanged from pinned GLB archive."
+    },
+    {
+      "name": "carrotGrowing",
+      "file": "carrotGrowing.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/ultimatecrops.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/crops_pack/Carrot_3.glb",
+        "blob": "975839fc4f6631913c0e0388357db3b5955de0cc"
+      },
+      "sha": "975839fc4f6631913c0e0388357db3b5955de0cc",
+      "bytes": 25548,
+      "use": "crop stage 3",
+      "modifications": "Unchanged from pinned GLB archive."
+    },
+    {
+      "name": "carrotMature",
+      "file": "carrotMature.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/ultimatecrops.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/crops_pack/Carrot_4.glb",
+        "blob": "53ec1171e25f8779f1f06aa945584194ba5578bf"
+      },
+      "sha": "53ec1171e25f8779f1f06aa945584194ba5578bf",
+      "bytes": 32472,
+      "use": "crop stage 4",
+      "modifications": "Unchanged from pinned GLB archive."
+    },
+    {
+      "name": "carrotHarvest",
+      "file": "carrotHarvest.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/ultimatecrops.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/crops_pack/Carrot_Crop.glb",
+        "blob": "dad82e8af6350b5bbd1fde17999120c19da8ae2f"
+      },
+      "sha": "dad82e8af6350b5bbd1fde17999120c19da8ae2f",
+      "bytes": 14180,
+      "use": "crop item",
+      "modifications": "Unchanged from pinned GLB archive."
+    },
+    {
+      "name": "stonePath",
+      "file": "stonePath.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/medievalvillage.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/medieval_village_pack/Path_Straight.glb",
+        "blob": "1fb0e9e5048b770536a7c572fcd7524731acfdd0"
+      },
+      "sha": "1fb0e9e5048b770536a7c572fcd7524731acfdd0",
+      "bytes": 38356,
+      "use": "paved path",
+      "modifications": "Unchanged from pinned GLB archive."
+    },
+    {
+      "name": "villageBell",
+      "file": "villageBell.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/medievalvillage.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/medieval_village_pack/Bell.glb",
+        "blob": "58a22101b2a46c7c080642caeb30649f5149279f"
+      },
+      "sha": "58a22101b2a46c7c080642caeb30649f5149279f",
+      "bytes": 20164,
+      "use": "community gathering",
+      "modifications": "Unchanged from pinned GLB archive."
+    },
+    {
+      "name": "gardenGazebo",
+      "file": "gardenGazebo.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/medievalvillage.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/medieval_village_pack/Gazebo.glb",
+        "blob": "7d96b269fe1ece33607361c9691ef2453ea56c13"
+      },
+      "sha": "7d96b269fe1ece33607361c9691ef2453ea56c13",
+      "bytes": 51956,
+      "use": "public space",
+      "modifications": "Unchanged from pinned GLB archive."
+    }
+  ]
+}

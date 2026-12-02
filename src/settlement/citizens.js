@@ -3,6 +3,7 @@ import { entrance, fieldSpots, makeNavigation } from './layout.js';
 import { deliver, healthcareConditions, occupied, townBonuses } from './simulation.js';
 import { exportsByRole, marketHasRoom, stockMarket } from './trade.js';
 import { recruitSpecs } from './recruits.js';
+import { pastureOf } from './husbandry.js';
 
 export const roster = [
   { id: 'moss', name: 'Moss', role: 'chop', sector: 'industry', model: 'hero', tint: '#ffe0ac', x: -15, z: -8.3, speed: 2.2 },
@@ -45,7 +46,7 @@ const illnessEligible = new Set(['idle','travel','work','door','rest','social'])
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
   'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
   'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft',
-  'careSupplies','carePour','exportCarry','exportDrop','arrive', ...patientPhases]);
+  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...patientPhases]);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
@@ -61,6 +62,7 @@ const outwardTasks = {
   story: 'Walking to the pavilion', joiner: 'Heading to the workbench',
 };
 const actions = {
+  feedTravel: 'Taking feed to the pasture', feedCow: 'Feeding the cow',
   idle: 'Getting ready for the next task', farmApproach: 'Walking to a crop row',
   till: 'Preparing the soil', plant: 'Planting seeds', water: 'Watering the crop row',
   grow: 'Checking the growing crops', harvest: 'Harvesting crops', leaveField: 'Carrying crops out of the field',
@@ -311,6 +313,9 @@ export function createCitizens(state, random = Math.random) {
           phase(person,'careSupplies');
         } else if (dueForRest(person) || isBuilder) {
           phase(person, 'rest');
+        } else if (person.id === 'poppy' && state.cow && pastureOf(state) && person.round % 3 === 0) {
+          person.placeId=pastureOf(state).id;
+          phase(person,'feedTravel');
         } else if (role === 'staff') {
           person.placeId = person.recruitSite;
           phase(person,'door');
@@ -381,6 +386,17 @@ export function createCitizens(state, random = Math.random) {
         }
         break;
       }
+      case 'feedTravel':
+        if (!namedPlace || !state.cow) {finish(person);break;}
+        if (move(person,entrance(namedPlace),dt)) {
+          face(person,namedPlace);
+          state.cow.feedUntil=state.time+12;
+          phase(person,'feedCow',2.4);
+        }
+        break;
+      case 'feedCow':
+        if (ready) {deliver(state,person.sector);finish(person);}
+        break;
       case 'farmApproach':
         if (move(person,t.fieldWork,dt,true)) {
           face(person,t.plant);
@@ -584,8 +600,8 @@ export function createCitizens(state, random = Math.random) {
         phase(person,'careSupplies');
       } else if (!interiorPhases.has(person.phase) && !fieldPhases.has(person.phase)) {
         Object.assign(person,nav.project(person));
-        if (movedId && movedId === person.placeId && ['craft','social','tend'].includes(person.phase)) {
-          phase(person,'travel');
+        if (movedId && movedId === person.placeId && ['craft','social','tend','feedTravel','feedCow'].includes(person.phase)) {
+          phase(person,person.phase==='feedTravel'||person.phase==='feedCow'?'feedTravel':'travel');
         }
       }
     }
@@ -611,6 +627,8 @@ export function createCitizens(state, random = Math.random) {
     if (mode === 'careRest') motion = 'sit';
     if (mode === 'careStand' || mode === 'careRise') motion = 'wake';
     if (mode === 'carePour') { motion = 'pour'; tool = 'mug'; }
+    if (mode === 'feedTravel') tool='sack';
+    if (mode === 'feedCow') {motion='drop';tool=time<.55?'sack':null;}
     if (mode === 'social') {
       if (isPlotShelter(byId(person.placeId))) {
         motion = 'sit';
