@@ -3,14 +3,17 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
-import { buildings, clamp, orchardTrees, sectors, settlementBounds, tuning, workSites } from './definitions.js';
+import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, landPlots, orchardTrees,
+  settlementBounds, tradeYard, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
+import { cartPosition, marketOpen } from './trade.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb'],
   { eager: true, query: '?url', import: 'default' });
 const URLs = Object.fromEntries(Object.entries(modelFiles).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
 const compactMedia = matchMedia('(max-width: 740px), (pointer: coarse)');
 const compact = () => compactMedia.matches;
+const walkingHeight = (x,z) => bridgeLane(x,z) ? Math.max(.03,elevation(x,z)) : elevation(x,z);
 
 export async function createSettlementView(container, state, village) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -67,7 +70,7 @@ export async function createSettlementView(container, state, village) {
   sun.position.set(-18,61,18);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(compact() ? 768 : 1536);
-  Object.assign(sun.shadow.camera, { left: -57, right: 57, top: 49, bottom: -49, near: 0.5, far: 134 });
+  Object.assign(sun.shadow.camera, { left: -82, right: 82, top: 60, bottom: -61, near: 0.5, far: 150 });
   sun.shadow.bias = -0.00032;
   sun.shadow.normalBias = .055;
   scene.add(sun,sun.target,hemi);
@@ -76,9 +79,10 @@ export async function createSettlementView(container, state, village) {
 
   const names = new Set([
     ...Object.values(buildings).map(item => item.model),
+    ...buildingFinishes.flatMap(({flag,accent})=>[flag,accent]),
     ...decor.map(item => item.name), 'hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
-    'bucket','mug','flame','rockTall','bridge',
+    'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone',
   ]);
   const loader = new GLTFLoader();
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
@@ -106,6 +110,73 @@ export async function createSettlementView(container, state, village) {
     mesh.position.set(pose.x,elevation(pose.x,pose.z),pose.z);
     mesh.rotation.y = pose.angle ?? 0;
   };
+  const marketGoods = new THREE.Group();
+  const cartGroup = new THREE.Group();
+  const cartGoods = new THREE.Group();
+  const wagon = object('tradeWagon',3.55,cartGroup);
+  scene.add(marketGoods,cartGroup);
+  cartGroup.add(cartGoods);
+  const wheels = [['WagonWheelLeft',-.872],['WagonWheelRight',.863]].map(([name,x]) => {
+    const wheel = wagon.getObjectByName(name);
+    const pivot = new THREE.Group();
+    pivot.position.set(x,.555,-2.361);
+    wheel.parent.add(pivot);
+    pivot.add(wheel);
+    wheel.position.copy(pivot.position).negate();
+    return pivot;
+  });
+  const carter = makeActor(scene,{ id:'carter',role:'trade',model:'keeper',tint:'#f9d6a7',facing:0 },assets);
+  const cargoModel = { timber:'wood', stone:'flint', produce:'sack' };
+
+  function syncCargo(group, cargo, aboard) {
+    if (group.children.length === cargo.length && group.children.every((mesh,i)=>mesh.userData.cargo === cargo[i])) return;
+    group.clear();
+    cargo.forEach((item,i) => {
+      const column = i % (aboard ? 3 : 6);
+      const row = Math.floor(i / (aboard ? 3 : 6));
+      const x = aboard ? (column - 1) * .32 : tradeYard.x + (column - 2.5) * .75;
+      const z = aboard ? .3 - row * .43 : tradeYard.z - .52 - (row % 2) * .57;
+      const y = aboard ? .43 + row * .065 : elevation(x,z) + Math.floor(row / 2) * .31;
+      const mesh = object(cargoModel[item],aboard ? .48 : .68,group,x,z,y,aboard ? .14 : i * .61);
+      mesh.userData.cargo = item;
+    });
+    shadowDirty = true;
+  }
+
+  function renderTrade(dt) {
+    const { stock,cart } = state.trade;
+    syncCargo(marketGoods,stock,false);
+    cartGroup.visible = carter.group.visible = Boolean(cart);
+    if (!cart) return;
+    const pose = cartPosition(cart);
+    setPosition(cartGroup,pose);
+    for (const wheel of wheels) wheel.rotation.x = pose.distance / (.55 * wagon.scale.x);
+    syncCargo(cartGoods,cart.cargo.slice(-12),true);
+
+    const loading = cart.phase === 'loading';
+    const operating = marketOpen(state);
+    const beat = cart.elapsed / tuning.trade.loadTime;
+    const atStock = loading && beat >= .24 && beat < .68;
+    const hasGoods = loading && beat >= .68;
+    const offset = loading ? Math.max(0,1 - Math.abs(beat - .45) * 2.22) : 0;
+    const x = loading ? pose.x - .98 - offset * .38 : pose.x + Math.sin(pose.angle) * 1.99;
+    const z = loading ? pose.z - .85 - offset * .88 : pose.z + Math.cos(pose.angle) * 1.99;
+    const angle = loading ? (hasGoods ? .35 : -2.77) : pose.angle;
+    setPosition(carter.group,{x,z,angle});
+    const motion = !operating ? 'idle' : atStock ? 'pick' : 'walk';
+    const action = carter.clips[motion];
+    if (action !== carter.running) {
+      carter.running?.fadeOut(.1);
+      action.reset().fadeIn(.1).play();
+      carter.running = action;
+    }
+    if (atStock) action.setDuration(tuning.trade.loadTime * .44);
+    if (motion === 'walk') action.timeScale = loading ? 1 : 1.65;
+    const tool = operating && hasGoods ? cargoModel[stock[0]] : null;
+    for (const [kind,mesh] of carter.tools) mesh.visible = kind === tool;
+    carter.mixer.update(dt);
+    if (tool) carter.lockCarry();
+  }
   const tree = object('treeLarge',6.75,scene);
   const treeScale = tree.scale.x;
   setPosition(tree, { ...workSites.chop, angle: -.34 });
@@ -173,14 +244,14 @@ export async function createSettlementView(container, state, village) {
     const tint = new THREE.Color(color);
     group.traverse(node => {
       if (!node.isMesh || !/tent/.test(node.name)) return;
-      node.material = node.material.clone();
+      if (!node.userData.ownsMaterial) node.material = node.material.clone();
       node.material.color.multiply(tint);
       node.userData.ownsMaterial = true;
     });
   }
 
   function buildingMesh(pose, group = scene) {
-    const { model, size, style } = buildings[pose.kind];
+    const { model, size, style, width, depth } = buildings[pose.kind];
     const mesh = new THREE.Group();
     group.add(mesh);
     const crops = style === 'field' ? addField(mesh, pose) : null;
@@ -213,9 +284,51 @@ export async function createSettlementView(container, state, village) {
       object('flagBlue',2.1,mesh,1.8,-1.12);
     }
     if (pose.kind === 'exchange') object('crate',.83,mesh,1.7,1.24);
-    if (pose.level > 1) object('flowers', .66, mesh, -1.52,1.75);
+    if (pose.kind === 'clinic') {
+      object('flagBlue',2.2,mesh,2.08,1.55,.02,-.2);
+      object('flowers',1.06,mesh,-1.95,1.65);
+      object('bench',1.32,mesh,1.56,1.82);
+    }
+    if (pose.kind === 'apothecary') {
+      object('barrel',.62,mesh,1.7,1.18);
+      object('flowers',.96,mesh,-1.78,1.43);
+    }
+    if (pose.kind === 'restGarden') {
+      tintTent(structure,'#d7e2b0');
+      addBunting(mesh);
+      object('bench',1.48,mesh,-1.52,1.3);
+      object('flowers',1.02,mesh,1.65,1.39);
+    }
+    if (Object.hasOwn(landPlots,pose.sector)) {
+      tintTent(structure,pose.kind === 'beachPavilion' ? '#72efff' : '#d7e6a9');
+      addBunting(mesh);
+      object('bench',1.45,mesh,-1.62,1.55);
+      object('barrel',.72,mesh,1.45,1.45);
+    }
+    if (pose.kind === 'trailStone') {
+      tintTent(structure,'#a9d8b9');
+      object('waystone',2.48,mesh,-1.3,1.27);
+      object('bench',1.32,mesh,1.18,1.4);
+    }
+    if (pose.kind === 'moonbellHall') {
+      object('flowers',.95,mesh,-width*.36,depth*.29);
+      object('bench',1.43,mesh,width*.32,depth*.21);
+    }
+    if (pose.kind === 'irrigationWheel') {
+      object('bucket',.76,mesh,-width*.35,depth*.28);
+      object('sack',.81,mesh,width*.32,depth*.31);
+    }
+    const finish = buildingFinishes[pose.finish];
+    if (finish) {
+      const side = pose.finish % 2 ? -1 : 1;
+      object(finish.flag,1.88 + Math.min(.46,size * .065),mesh,width*.38*side,depth*.34,.025,-.22);
+      object(finish.accent,finish.accent === 'bench' ? 1.16 : .92,mesh,-width*.35*side,depth*.37,0,.18);
+      if (model === 'tent') tintTent(structure,finish.tint);
+    } else if (pose.level > 1) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
-    return { mesh, structure, crops, level: pose.level };
+    const wheel = structure?.getObjectByName('building_watermill_wheel_blue');
+    const fan = style === 'mill' ? structure?.getObjectByProperty('name',`building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
+    return { mesh, structure, crops, level: pose.level, wheel, fan };
   }
   function syncBuildings() {
     for (const pose of state.buildings) {
@@ -292,7 +405,7 @@ export async function createSettlementView(container, state, village) {
     return { mesh, stages };
   }
 
-  const highlights = Object.fromEntries(Object.entries(sectors).map(([id, sector]) => {
+  const highlights = Object.fromEntries(Object.entries(buildAreas).map(([id, sector]) => {
     const outline = districtOutline(sector);
     scene.add(outline);
     return [id,outline];
@@ -305,9 +418,10 @@ export async function createSettlementView(container, state, village) {
 
   function setSelection(id, design) {
     dirty = true;
+    const inspectingLand = Object.hasOwn(landPlots,id);
     for (const [key, outline] of Object.entries(highlights)) {
-      outline.visible = key === id;
-      outline.material.opacity = design ? .92 : .3;
+      outline.visible = key === id || (inspectingLand && Object.hasOwn(landPlots,key));
+      outline.material.opacity = key !== id ? .22 : design ? .92 : inspectingLand ? .77 : .3;
     }
   }
   function setPreview(pose, valid) {
@@ -364,6 +478,7 @@ export async function createSettlementView(container, state, village) {
     hemi.intensity = 1.52 + daylight * .66;
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;
+    renderTrade(dt);
     const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;
     fire.scale.y = fire.scale.x * (1 + flutter);
     fireGlow.intensity = (7 + flutter * 10) * (1.26 - daylight * .65);
@@ -376,12 +491,12 @@ export async function createSettlementView(container, state, village) {
     for (const [id, entry] of houses) {
       entry.crops?.forEach(({mesh,scale}, row) => {
         const harvested = state.crops[id]?.[row];
-        const recovery = harvested == null ? 1 : clamp((baseTime - harvested - 9) / 11,0,1);
+        const recovery = harvested == null ? 1 : clamp(((baseTime - harvested) * village.bonuses.crops - 9) / 11,0,1);
         mesh.scale.y = scale * recovery;
         mesh.visible = recovery > .06;
       });
-      const fan = entry.structure?.getObjectByName('building_windmill_top_fan_yellow');
-      if (fan) fan.rotation.z = baseTime * .87;
+      if (entry.fan) entry.fan.rotation.z = baseTime * .87;
+      if (entry.wheel) entry.wheel.rotation.x = baseTime * .72;
     }
     const effects = new Set();
     const indoors = new Map();
@@ -394,7 +509,7 @@ export async function createSettlementView(container, state, village) {
         indoors.set(person.placeId, (indoors.get(person.placeId) ?? 0) + 1);
         continue;
       }
-      const floor = elevation(person.x,person.z);
+      const floor = walkingHeight(person.x,person.z);
       projection.set(person.x,floor + .8,person.z).project(camera);
       if (Math.abs(projection.x) > 1.24 || Math.abs(projection.y) > 1.25) continue;
       actor.group.visible = true;
@@ -412,7 +527,10 @@ export async function createSettlementView(container, state, village) {
       }
       // Loop repeated tool use in sync with environmental contact.
       if (['chop','mine','hammer','till'].includes(motion)) entry.setDuration(1.35);
-      if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise'].includes(motion)) entry.setDuration(person.duration);
+      if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise','pour'].includes(motion)) entry.setDuration(person.duration);
+      if (motion === 'walk' || motion === 'run') {
+        entry.timeScale = person.phase === 'careTravel' ? tuning.healthcare.walkSpeed : village.bonuses.walking;
+      }
       actor.mixer.update(dt);
       if (carry) actor.lockCarry();
       if (['chop','mine','hammer','till','water'].includes(motion)) {
@@ -605,7 +723,7 @@ export async function createSettlementView(container, state, village) {
   }
   function updateFollow(dt) {
     const point = village.followPoint(followed);
-    const y = elevation(point.x,point.z) + .95;
+    const y = walkingHeight(point.x,point.z) + .95;
     const weight = reduceMotion.matches ? 1 : 1 - Math.exp(-dt * 8.5);
     target.x = THREE.MathUtils.lerp(target.x,point.x,weight);
     target.y = THREE.MathUtils.lerp(target.y,y,weight);
@@ -722,7 +840,7 @@ function makeActor(scene, person, assets) {
     if (!clip) throw new Error(`KayKit animation missing: ${name}`);
     // Several task phases use the same authored animation with different timing.
     const action = mixer.clipAction(clip.clone());
-    if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise'].includes(id)) {
+    if (['pick','plant','drop','harvest','water','sitDown','lieDown','wake','rise','pour'].includes(id)) {
       action.setLoop(THREE.LoopOnce,1);
       action.clampWhenFinished = true;
     }

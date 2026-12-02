@@ -60,6 +60,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .hud-button svg { width: 21px; height: 21px }
 .treasury { display: flex; gap: 8px; padding: 0 13px 0 11px; margin-right: 4px; color: var(--gold); font: 600 1.18rem var(--display); font-variant-numeric: tabular-nums }
 .treasury svg { width: 22px; height: 22px; fill: #e0a84b2b }
+.treasury:hover { border-color: #f2cf80; background: #416041 }
 .camera-controls { position: absolute; right: max(23px,env(safe-area-inset-right)); bottom: max(92px,calc(env(safe-area-inset-bottom) + 73px)); display: grid; gap: 6px }
 .camera-controls .hud-button { min-width: 44px; height: 44px }
 #districts { margin-bottom: 3px }
@@ -79,6 +80,13 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 }
 .district-challenge:hover { background: #fff0bd }
 .district-challenge svg { width: 22px; height: 22px }
+.district-storage-full {
+  position: absolute; left: -11px; top: -15px; display: grid; place-items: center;
+  width: 30px; height: 30px; border: 1px solid #fff1bc; border-radius: 9px;
+  color: #534024; background: linear-gradient(#fff1b8,#eccb85);
+  box-shadow: 0 2px 5px #27352679;
+}
+.district-storage-full svg { width: 18px; height: 18px }
 .district-pin:hover, .district-pin[aria-pressed=true] { border-color: var(--district); background: #344e37; }
 .pin-icon {
   width: 31px; height: 31px; border-radius: 9px; display: grid; place-items: center; color: #242c22; background: var(--district);
@@ -92,7 +100,9 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .district-pin.working .pin-state { background: #f3bc85 }
 .pin-flash { animation: wake-pin .33s ease-out }
 @keyframes wake-pin { 45% { translate: 0 -6px; filter: brightness(1.35) } }
-.sleep-tag { position: absolute; top: 0; left: 0; translate: -50% -50%; color: #fff2de; font: 600 .85rem var(--display); text-shadow: 0 1px 3px #102827, 0 0 8px #5f93cb; }
+.citizen-tag { position: absolute; top: 0; left: 0; translate: -50% -50%; color: #fff2de; font: 600 .85rem var(--display); text-shadow: 0 1px 3px #102827, 0 0 8px #5f93cb; }
+.citizen-tag[data-kind="care"] { padding: 3px; border-radius: 50%; color: #604522; background: #fee0a9; box-shadow: 0 1px 4px #2c3e27b5; }
+.citizen-tag svg { display: block; width: 16px; height: 16px }
 
 .bottom-bar {
   position: absolute; left: max(24px,env(safe-area-inset-left)); right: max(24px,env(safe-area-inset-right)); bottom: max(21px,env(safe-area-inset-bottom));
@@ -196,6 +206,18 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 #game-dialog iframe { display: block; background: #f4eedb; width: 100%; height: min(72dvh,720px); border-radius: 12px; border: 1px solid #d9bf8272; }
 #game-dialog.quiz-frame h2 { font-size: 1.32rem; margin: 5px 39px 2px 0 }
 #game-dialog .quiz-status { color: #d8dbb5; font-size: .82rem; margin: 3px 0 5px }
+.store-balance { display: flex; align-items: center; gap: 6px; color: var(--gold); font-weight: 800; margin: 0 0 12px }
+.store-balance svg { width: 17px; height: 17px }
+.store-list { display: grid; gap: 9px }
+.store-item {
+  display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 4px 10px; padding: 10px;
+  border: 1px solid var(--trim); border-radius: 12px; background: #263e2f;
+}
+.store-item strong { display: block; font: 600 1.1rem var(--display) }
+.store-item small, .store-owned { color: var(--faint); font-size: .78rem }
+#game-dialog .store-item p { font-size: .88rem; margin: 4px 0 }
+.store-item > .text-btn, .store-owned { grid-column: 2; justify-self: start }
+.store-item > .text-btn { min-height: 38px; padding: 5px 10px; color: var(--gold) }
 .lesson-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 15px }
 .guide-steps { display: grid; gap: 10px; margin: 17px 0 }
 .guide-steps > div { display: flex; align-items: flex-start; gap: 9px; font-size: .88rem; color: #ece2c6 }
@@ -252,6 +274,8 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
   .district-pin[aria-pressed=true] .pin-icon { outline: 2px solid #fff0af; outline-offset: 2px }
   .district-pin .pin-icon svg { width: 16px; height: 16px }
   .district-pin .pin-copy, .district-marker .district-challenge { display: none }
+  .district-storage-full { left: -7px; top: -11px; width: 25px; height: 25px; border-radius: 7px }
+  .district-storage-full svg { width: 15px; height: 15px }
   .district-pin .pin-state {
     display: none; position: absolute; top: 6px; right: 6px;
     width: 8px; height: 8px; border: 1px solid #344832;
@@ -259,6 +283,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
   .district-pin:is(.eligible,.working) .pin-state { display: block }
 }
 .district-directory { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.land-directory-title { margin: 18px 0 7px; font: 600 1.18rem var(--display) }
 .district-entry {
   display: flex; align-items: center; text-align: left; gap: 9px; min-height: 54px; padding: 7px;
   border-radius: 10px; border: 1px solid var(--trim); background: #2a4331;

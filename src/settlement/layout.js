@@ -1,9 +1,9 @@
-import { buildings, distance, sectors, settlementBounds, workSites } from './definitions.js';
+import { bridgeLane, buildings, buildAreas, distance, landPlots, riverAt, riverHalfWidth, settlementBounds, tradeRoad, workSites } from './definitions.js';
 
 const clearance = 0.46;
 const roads = [
-  [[-24, 1], [-15, -0.35], [-7, 0.6], [0, 0], [7, -0.6], [15, 0.15], [24, -0.9], [34, -.2], [44, .25], [58, -.55]],
-  [[1, -53], [0.4, -40], [0.18, -29], [0.45, -22], [0.6, -13], [-0.2, -7], [0, 0], [0.35, 8], [-0.4, 16], [0.1, 25], [1.2, 31]],
+  [[-24, 1], [-15, -0.35], [-7, 0.6], [0, 0], [7, -0.6], [15, 0.15], [24, -0.9], [34, -.2], ...tradeRoad],
+  [[1, -53], [0.4, -40], [0.18, -29], [0.45, -22], [0.6, -13], [-0.2, -7], [0, 0], [0.35, 8], [-0.4, 16], [0.1, 25], [1.2, 31], [1.4, 40], [1.25, 47]],
   [[28.8, -26.5], [28.5, -13], [28.9, -.55], [28.7, 12], [28.85, 26]],
   [[.28, -24.8], [8.6, -24.75], [17, -24.6], [24.15, -25.05], [28.8, -26.5]],
 ];
@@ -71,7 +71,9 @@ function obstacles(placements) {
 }
 
 function clear(point, boxes) {
-  return !boxes.some(box => containsPoint(box, point, clearance))
+  const { x, z } = point;
+  const inRiver = Math.abs(x - riverAt(z)) < riverHalfWidth(z) - .15;
+  return (!inRiver || bridgeLane(x,z)) && !boxes.some(box => containsPoint(box, point, clearance))
     && !Object.values(workSites).some(site => distance(point, site) < site.radius + clearance);
 }
 
@@ -85,13 +87,16 @@ const indexAt = (i, j) => j * columns + i;
 const coordinate = id => ({ x: left + id % columns * step, z: top + Math.floor(id / columns) * step });
 const inBounds = ({x,z}) => x >= left && x <= right && z >= top && z <= bottom;
 
-export function makeNavigation(placements) {
+export function makeNavigation(placements, ownedPlots = []) {
   const boxes = obstacles(placements);
+  const lockedPlots = Object.entries(landPlots).filter(([id])=>!ownedPlots.includes(id)).map(([,plot])=>plot.bounds);
+  const walkable = point => clear(point,boxes) && !lockedPlots.some(([left,right,top,bottom])=>
+    point.x > left && point.x < right && point.z > top && point.z < bottom);
   const available = new Uint8Array(nodes);
   function cellClear(id) {
     if (!available[id]) {
       const point = coordinate(id);
-      available[id] = inBounds(point) && clear(point,boxes) ? 2 : 1;
+      available[id] = inBounds(point) && walkable(point) ? 2 : 1;
     }
     return available[id] === 2;
   }
@@ -99,7 +104,7 @@ export function makeNavigation(placements) {
     const samples = Math.max(1, Math.ceil(distance(a, b) / 0.31));
     for (let i = 0; i <= samples; i++) {
       const t = i / samples;
-      if (!clear({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, boxes)) return false;
+      if (!walkable({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t })) return false;
     }
     return true;
   }
@@ -164,8 +169,8 @@ export function makeNavigation(placements) {
     }
     return null;
   }
-  return { route, clear: point => inBounds(point) && clear(point, boxes), project: point => {
-    if (inBounds(point) && clear(point, boxes)) return point;
+  return { route, clear: point => inBounds(point) && walkable(point), project: point => {
+    if (inBounds(point) && walkable(point)) return point;
     let closest = null, best = Infinity;
     for (let i = 0; i < nodes; i++) {
       if (!cellClear(i)) continue;
@@ -177,14 +182,14 @@ export function makeNavigation(placements) {
   } };
 }
 
-export function placementProblem(pose, placements) {
-  const sector = sectors[pose.sector], spec = buildings[pose.kind];
+export function placementProblem(pose, placements, ownedPlots = []) {
+  const sector = buildAreas[pose.sector], spec = buildings[pose.kind];
   if (!sector || !spec || ![pose.x, pose.z, pose.angle].every(Number.isFinite)) return 'Choose a spot in this district.';
-  const [left, right, top, bottom] = sector.bounds;
+  const [left, right, top, bottom] = sector.buildBounds ?? sector.bounds;
   const box = footprint(pose, 0.19);
   const width = project(box, [1, 0]), depth = project(box, [0, 1]);
   if (pose.x - width < left || pose.x + width > right || pose.z - depth < top || pose.z + depth > bottom) {
-    return 'Keep the whole building inside its district.';
+    return Object.hasOwn(landPlots,pose.sector) ? 'Keep the whole building in the plot’s clearing.' : 'Keep the whole building inside its district.';
   }
   const others = placements.filter(item => item.id !== pose.id);
   const spacingBox = footprint(pose,.26);
@@ -193,7 +198,7 @@ export function placementProblem(pose, placements) {
     return 'Leave room around the buildings and work sites.';
   }
   const all = [...others, pose];
-  const nav = makeNavigation(all);
+  const nav = makeNavigation(all,ownedPlots);
   if (all.some(item => {
     const points = buildings[item.kind].style === 'field' ? fieldSpots(item).map(spot => spot.edge) : [entrance(item)];
     return points.some(point => !nav.clear(point) || !nav.route({ x: 0, z: 0 },point));

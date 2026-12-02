@@ -11,7 +11,7 @@ export const forestMilestones = [
 ];
 
 export const forestReadiness = {
-  title: 'Ready for a new epoch', projects: 34, districts: 7, districtProjects: 3, discoveries: 20, mature: 5,
+  title: 'Ready for a new epoch', projects: 40, districts: districtIds.length, districtProjects: 3, discoveries: 22, mature: 5,
 };
 
 export const townshipMilestone = forestMilestones.findIndex(stage => stage.id === 'township');

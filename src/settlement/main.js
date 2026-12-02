@@ -1,20 +1,24 @@
 import './style.css';
 import { adviceTopic, advise } from './advisor.js';
 import { createCitizens } from './citizens.js';
-import { buildings, sectorAt, sectors, tuning } from './definitions.js';
+import { buildings, buildAreas, goldStore, landPlots, sectorAt, sectors, tuning } from './definitions.js';
 import { fillSymbols, symbol } from './icons.js';
 import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
-import { canUpgrade, energize, languages, occupied, settleLesson, stepSettlement, upgradeCost } from './simulation.js';
+import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, occupied, plotNeighbors, plotPrice,
+  settleLesson, startPlotBuilding, stepSettlement, storePreview, upgradeCost } from './simulation.js';
+import { marketCapacity, marketFull, marketOpen } from './trade.js';
 import { createSettlementView } from './view.js';
 
 const el = id => document.getElementById(id);
 const bind = (id, callback) => el(id).addEventListener('click', callback);
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const count = value => number.format(Math.floor(value));
+const compactGold = new Intl.NumberFormat(undefined,{ notation:'compact',maximumFractionDigits:1 });
+const narrowHud = matchMedia('(max-width: 740px)');
 const world = el('settlement-world');
 const root = el('settlement');
 const dialog = el('game-dialog');
@@ -26,6 +30,7 @@ let selected = null, citizen = null, design = false, draft = null, draftIssue = 
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
 let pendingSave = null;
 let layoutUndo = null;
+let draftPurchase = false, purchasePending = false;
 
 fillSymbols();
 const storage = settlementStorage(message => {
@@ -40,7 +45,7 @@ const village = createCitizens(state);
 let progress = forestProgress(state);
 let view;
 
-const districtMarkers = Object.entries(sectors).map(([id,spec]) => {
+const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
   const holder = document.createElement('div');
   holder.className = 'district-marker';
   holder.style.setProperty('--district',spec.color);
@@ -52,6 +57,10 @@ const districtMarkers = Object.entries(sectors).map(([id,spec]) => {
   button.title = spec.name;
   button.innerHTML = `<span class="pin-icon">${symbol(spec.icon)}</span><span class="pin-copy">${spec.name}</span><i class="pin-state" aria-hidden="true"></i>`;
   button.addEventListener('click',() => chooseDistrict(id));
+  holder.append(button);
+  markerLayer.append(holder);
+
+  if (Object.hasOwn(landPlots,id)) return { id,holder,button };
 
   const challenge = document.createElement('button');
   challenge.type = 'button';
@@ -62,21 +71,29 @@ const districtMarkers = Object.entries(sectors).map(([id,spec]) => {
   challenge.hidden = true;
   challenge.addEventListener('click',() => openLesson(id));
 
-  holder.append(button,challenge);
-  markerLayer.append(holder);
-  return { id,holder,button,challenge };
+  holder.append(challenge);
+  let storageFull;
+  if (id === 'commerce') {
+    storageFull = document.createElement('span');
+    storageFull.className = 'district-storage-full';
+    storageFull.setAttribute('role','img');
+    storageFull.setAttribute('aria-label','Coppercross storage full');
+    storageFull.innerHTML = symbol('storage');
+    storageFull.hidden = true;
+    holder.append(storageFull);
+  }
+  return { id,holder,button,challenge,storageFull };
 });
-const sectorButtons = Object.fromEntries(districtMarkers.map(({id,button}) => [id,button]));
+const sectorButtons = Object.fromEntries(areaMarkers.map(({id,button}) => [id,button]));
 
-const rests = [];
-function restTag(index) {
-  if (rests[index]) return rests[index];
+const citizenTags = [];
+function citizenTag(index) {
+  if (citizenTags[index]) return citizenTags[index];
   const tag = document.createElement('span');
-  tag.className = 'sleep-tag';
+  tag.className = 'citizen-tag';
   tag.hidden = true;
-  tag.textContent = 'Zzz';
   el('activity-effects').append(tag);
-  rests[index] = tag;
+  citizenTags[index] = tag;
   return tag;
 }
 
@@ -126,7 +143,7 @@ function chooseDistrict(id) {
   clearCitizen(false);
   selected = id;
   view.setSelection(selected,design);
-  if (!design) wakeDistrict(id);
+  if (!design && Object.hasOwn(sectors,id)) wakeDistrict(id);
   updateSelection();
 }
 
@@ -168,12 +185,12 @@ function updateCitizen() {
 
 function jumpToDistrict(id) {
   clearCitizen(false);
-  if (design) chooseDistrict(id);
+  if (design || Object.hasOwn(landPlots,id)) chooseDistrict(id);
   else {
     if (selected) clearDistrict();
     wakeDistrict(id);
   }
-  const [x,z] = sectors[id].badge;
+  const [x,z] = buildAreas[id].badge;
   view.lookAt(x,z + 2.2,true);
 }
 
@@ -182,6 +199,10 @@ function updateSelection() {
   if (design) { drawLayout(); return; }
   districtInfo.hidden = !selected;
   if (!selected) return;
+  if (Object.hasOwn(landPlots,selected)) {
+    drawPlotDetails(selected);
+    return;
+  }
   const spec = sectors[selected];
   districtInfo.style.setProperty('--district',spec.color);
   districtInfo.innerHTML = `
@@ -191,11 +212,60 @@ function updateSelection() {
     </div>
     <div class="district-details"><span>${spec.currency}</span><strong id="district-resource"></strong></div>
     <div id="activity-bar" class="activity-bar" role="meter" aria-label="District activity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    ${selected === 'healthcare' ? '<p id="district-health" class="selection-copy"></p>' : ''}
+    ${selected === 'commerce' ? '<p id="district-trade" class="selection-copy"></p>' : ''}
     <p id="district-progress" class="selection-copy"></p>
     <button id="district-lesson" class="primary-btn" type="button" hidden>${symbol('spark')} Start a MiniSTEP challenge</button>`;
   bind('close-district',clearDistrict);
   bind('district-lesson',() => openLesson(selected));
   updateStats();
+}
+
+function drawPlotDetails(id) {
+  const plot = landPlots[id], building = buildings[plot.kind];
+  const owned = state.ownedPlots.includes(id);
+  const reachable = canReachPlot(state,id);
+  const finished = state.buildings.some(pose=>pose.sector === id);
+  const working = state.jobs.some(job=>job.pose.sector === id);
+  const price = owned ? building.price : plotPrice(state);
+  const prerequisite = new Intl.ListFormat(undefined,{ type:'disjunction' })
+    .format(plotNeighbors(id).map(key=>landPlots[key].name));
+  const description = finished ? 'Villagers can visit to unwind. Rest places lower village stress.'
+    : working ? 'The crew is building a place for villagers to rest.'
+    : owned ? `Build a ${building.name} to give villagers a place to unwind and lower village stress.`
+    : reachable ? `Add this plot to your town. A ${building.name} costs another ${count(building.price)} Gold.`
+    : `Buy ${prerequisite} first to reach this plot.`;
+  districtInfo.style.setProperty('--district',plot.color);
+  districtInfo.innerHTML = `
+    <div class="panel-top">
+      <span class="pin-icon">${symbol(plot.icon)}</span><div><strong>${plot.name}</strong><span>${owned ? 'Owned land' : reachable ? 'Land for sale' : 'Locked land'}</span></div>
+      <button id="close-district" class="panel-dismiss" type="button" aria-label="Close land details">${symbol('close')}</button>
+    </div>
+    <p class="selection-copy">${description}</p>
+    ${!owned && !reachable ? `<div class="district-details"><span>Price</span><strong>${count(price)} Gold</strong></div>` : ''}
+    ${reachable && !working && !finished ? `<button id="plot-action" class="primary-btn" type="button" data-price="${price}">
+      ${symbol('coin')} ${owned ? `Build ${building.name}` : 'Buy land'} · ${count(price)} Gold</button>` : ''}`;
+  bind('close-district',clearDistrict);
+  if (el('plot-action')) bind('plot-action',() => { void purchasePlotItem(id,owned); });
+  updateStats();
+}
+
+async function purchasePlotItem(id, owned) {
+  const action = el('plot-action');
+  action.dataset.pending = 'true';
+  action.disabled = true;
+  try {
+    const result = await storage.transact(village.snapshot,
+      () => owned ? startPlotBuilding(state,id) : buyPlot(state,id));
+    if (result) {
+      village.rebuild();
+      notice(owned ? 'A crew is on its way.' : `${landPlots[id].name} is yours!`);
+      chime([392,493,659]);
+    }
+  } catch {
+    notice('The purchase could not be saved. Try again.');
+  }
+  if (selected === id && !design) drawPlotDetails(id);
 }
 
 function setDesign(enabled) {
@@ -217,11 +287,12 @@ function drawLayout() {
   const content = el('layout-content');
   el('districts').disabled = Boolean(draft);
   if (draft) {
+    const buyLabel = draftPurchase ? `Buy for ${count(goldStore[draft.kind].price)} Gold` : 'Confirm move';
     content.innerHTML = `
       <div class="layout-adjust">
         <label>Rotate <input id="rotation" type="range" min="-180" max="180" step="1" value="${Math.round(draft.angle * 180 / Math.PI)}"></label>
-        <button id="cancel-placement" class="text-btn" type="button" aria-label="Cancel move">${symbol('close')}</button>
-        <button id="confirm-placement" class="primary-btn" type="button" aria-label="Confirm move">${symbol('check')}</button>
+        <button id="cancel-placement" class="text-btn" type="button" aria-label="${draftPurchase ? 'Cancel purchase' : 'Cancel move'}">${symbol('close')}</button>
+        <button id="confirm-placement" class="primary-btn" type="button" aria-label="${buyLabel}">${symbol('check')}</button>
       </div>
       <p id="placement-hint" class="placement-hint"></p>`;
     el('rotation').addEventListener('input', event => adjustDraft({ angle: Number(event.target.value) * Math.PI / 180 }));
@@ -231,7 +302,7 @@ function drawLayout() {
     return;
   }
   if (!selected) {
-    content.innerHTML = '<p class="placement-hint">Choose a district to move its buildings.</p>';
+    content.innerHTML = '<p class="placement-hint">Choose a district or plot to move its buildings.</p>';
     return;
   }
   const changing = new Set(state.jobs.map(job => job.pose.id));
@@ -248,6 +319,7 @@ function drawLayout() {
     list.append(button);
   }
   if (items.length) content.append(list);
+  else if (Object.hasOwn(landPlots,selected)) content.innerHTML = '<p class="placement-hint">Build on this plot from its map badge.</p>';
   else content.innerHTML = '<p class="placement-hint">This district’s buildings are under construction.</p>';
   if (layoutUndo) {
     const undo = document.createElement('button');
@@ -259,25 +331,31 @@ function drawLayout() {
   }
 }
 
-function startPlacement(pose) {
+function startPlacement(pose, purchase = false) {
+  draftPurchase = purchase;
   draft = { ...pose, angle: Math.atan2(Math.sin(pose.angle),Math.cos(pose.angle)) };
   view.lookAt(pose.x,pose.z + 1.9,true);
   drawLayout();
 }
 
 function adjustDraft(changes = {}) {
-  if (!draft) return;
+  if (!draft || purchasePending) return;
   Object.assign(draft,changes);
-  draftIssue = placementProblem(draft, occupied(state));
+  draftIssue = placementProblem(draft, occupied(state),state.ownedPlots);
   const hint = el('placement-hint');
-  hint.textContent = draftIssue || 'Drag the model, rotate, then tap the check mark.';
-  hint.classList.toggle('invalid',Boolean(draftIssue));
-  el('confirm-placement').disabled = Boolean(draftIssue);
+  const price = draftPurchase ? goldStore[draft.kind].price : 0;
+  const shortfall = state.gold < price;
+  hint.textContent = draftIssue || (draftPurchase
+    ? `${buildings[draft.kind].name} · ${count(price)} Gold${shortfall ? ' · Insufficient Gold' : ''}`
+    : 'Drag the model, rotate, then tap the check mark.');
+  hint.classList.toggle('invalid',Boolean(draftIssue) || shortfall);
+  el('confirm-placement').disabled = Boolean(draftIssue) || shortfall;
   view.setPreview(draft,!draftIssue);
 }
 
 function cancelDraft(redraw = true) {
   draft = null;
+  draftPurchase = false;
   el('districts').disabled = false;
   if (!view) return;
   view.setPreview(null);
@@ -286,6 +364,10 @@ function cancelDraft(redraw = true) {
 
 function commitPlacement() {
   if (!draft || draftIssue) return;
+  if (draftPurchase) {
+    void commitStorePurchase();
+    return;
+  }
   const { id, x, z, angle } = draft;
   const item = state.buildings.find(pose => pose.id === id);
   if (item.x !== x || item.z !== z || item.angle !== angle) {
@@ -296,6 +378,29 @@ function commitPlacement() {
     chime([440,588]);
   }
   cancelDraft();
+}
+
+async function commitStorePurchase() {
+  if (purchasePending) return;
+  const pending = draft;
+  purchasePending = true;
+  el('confirm-placement').disabled = true;
+  let placed;
+  try {
+    placed = await storage.transact(village.snapshot,() => draft === pending ? buyStoreItem(state,pending.kind,pending) : null);
+  } catch {
+    notice('The purchase could not be saved.');
+  } finally {
+    purchasePending = false;
+  }
+  if (placed) {
+    village.rebuild();
+    view.reveal(placed);
+    cancelDraft();
+    chime([440,588,659]);
+    notice(`${buildings[placed.kind].name} is ready!`);
+    updateStats();
+  } else if (draft === pending) adjustDraft();
 }
 
 function undoLastMove() {
@@ -319,6 +424,36 @@ function setDialog(html, embedded = false) {
   }
 }
 
+function openGoldStore() {
+  if (draft) return;
+  setDialog(`
+    <h2 id="dialog-title">Village store</h2>
+    <div class="store-balance">${symbol('coin')} ${count(state.gold)} Gold</div>
+    <div class="store-list">${Object.entries(goldStore).map(([kind,item])=>{
+      const owned = state.buildings.some(pose=>pose.kind === kind);
+      return `<article class="store-item" style="--district:${sectors[item.sector].color}">
+        <span class="pin-icon">${symbol(item.icon)}</span>
+        <div><strong>${buildings[kind].name}</strong><small>${sectors[item.sector].name}</small>
+          <p>${item.effect}</p></div>
+        ${owned ? '<span class="store-owned">Placed</span>' :
+          `<button class="text-btn" type="button" data-store-item="${kind}" aria-label="Preview ${buildings[kind].name}">Preview · ${count(item.price)} Gold</button>`}
+      </article>`;
+    }).join('')}</div>
+    <p class="selection-copy" id="store-message" role="status" hidden></p>`);
+  for (const button of dialog.querySelectorAll('[data-store-item]')) button.addEventListener('click',() => {
+    const pose = storePreview(state,button.dataset.storeItem);
+    if (!pose) {
+      el('store-message').textContent = 'Make room in this district to place the building.';
+      el('store-message').hidden = false;
+      return;
+    }
+    dialog.close();
+    setDesign(true);
+    chooseDistrict(pose.sector);
+    startPlacement(pose,true);
+  });
+}
+
 function openDistricts() {
   if (draft) return;
   setDialog(`
@@ -327,6 +462,14 @@ function openDistricts() {
       <button class="district-entry" type="button" data-district="${id}" style="--district:${spec.color}">
         <span class="pin-icon">${symbol(spec.icon)}</span>
         <span><strong>${spec.name}</strong><small>${spec.short}</small></span>
+        ${symbol('arrow')}
+      </button>`).join('')}</div>
+    <h3 class="land-directory-title">Land plots</h3>
+    <div class="district-directory">${Object.entries(landPlots).map(([id,plot]) => `
+      <button class="district-entry" type="button" data-district="${id}" style="--district:${plot.color}">
+        <span class="pin-icon">${symbol(plot.icon)}</span>
+        <span><strong>${plot.name}</strong><small>${state.ownedPlots.includes(id) ? 'Owned'
+          : `${count(plotPrice(state))} Gold${canReachPlot(state,id) ? '' : ' · Locked'}`}</small></span>
         ${symbol('arrow')}
       </button>`).join('')}</div>`);
   for (const item of dialog.querySelectorAll('[data-district]')) item.addEventListener('click', () => {
@@ -344,6 +487,8 @@ function openGuide() {
     <div class="guide-steps">
       <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
       <div>${symbol('eye')} <span>Tap a citizen to see what they’re doing and follow them up close.</span></div>
+      <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
+      <div>${symbol('shop')} <span>When Coppercross fills its storage, a crate badge appears and a cart comes automatically. Grow Coppercross to store more goods. Gold arrives when the loaded cart leaves.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode to pause the village and rearrange buildings.</span></div>
       <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
@@ -372,7 +517,7 @@ function openMilestones() {
 }
 
 function openAdvisor() {
-  const topic = adviceTopic(state) ?? 'welcome';
+  const topic = activeTopic ?? 'welcome';
   advisorPrevious = advise(topic,state.language,advisorPrevious);
   setDialog(`<h2 id="dialog-title">Rowan</h2><p lang="${advisorPrevious.language}">${advisorPrevious.message}</p>${topic === 'welcome'
     ? '<button id="rowan-action" class="primary-btn" type="button">Village guide</button>'
@@ -444,28 +589,57 @@ async function completeLesson(event) {
 
 function updateStats() {
   updateCitizen();
-  el('gold').textContent = count(state.gold);
+  const gold = el('gold'), total = count(state.gold);
+  gold.textContent = narrowHud.matches && state.gold >= 10_000 ? compactGold.format(state.gold) : total;
+  gold.parentElement.setAttribute('aria-label',`Open village store, ${total} Gold`);
+  gold.parentElement.title = `Village store · ${total} Gold`;
   el('day').textContent = `Day ${Math.floor(state.time / tuning.dayLength) + 1}`;
   const night = state.time % tuning.dayLength > tuning.dayLength * .59;
   const dayIcon = el('day-icon'), daySymbol = night ? 'moon' : 'sun';
   if (dayIcon.dataset.symbol !== daySymbol) { dayIcon.dataset.symbol = daySymbol; dayIcon.innerHTML = symbol(daySymbol); }
   el('milestone').textContent = progress.stage.title;
-  for (const { id,button,challenge } of districtMarkers) {
+  for (const { id,button,challenge,storageFull } of areaMarkers) {
+    if (!challenge) {
+      button.classList.toggle('sleeping',!canReachPlot(state,id));
+      button.classList.toggle('eligible',!state.ownedPlots.includes(id) && canReachPlot(state,id) && state.gold >= plotPrice(state));
+      continue;
+    }
     const eligible = canUpgrade(state,id);
     button.classList.toggle('eligible',eligible);
     challenge.hidden = !eligible || design;
     button.classList.toggle('working',state.jobs.some(job => job.pose.sector === id));
     button.classList.toggle('sleeping',state.districts[id].activity < 24);
+    if (storageFull) storageFull.hidden = design || !marketFull(state);
   }
-  if (!design || activeTopic === undefined) activeTopic = adviceTopic(state);
+  const patients = village.people.filter(person => person.careSlot != null).length;
+  if (!design || activeTopic === undefined) activeTopic = adviceTopic(state,patients);
   el('advisor').hidden = design || !(activeTopic || state.hasSeenGuide || sawTap);
   el('starter-tip').hidden = state.hasSeenGuide || sawTap || design || progress.projects > 0;
   if (design || !selected || districtInfo.hidden) return;
+  if (Object.hasOwn(landPlots,selected)) {
+    const action = el('plot-action');
+    if (action && !action.dataset.pending) action.disabled = state.gold < Number(action.dataset.price);
+    return;
+  }
   const district = state.districts[selected], spec = sectors[selected];
   const cost = upgradeCost(state,selected);
   const project = state.jobs.find(job => job.pose.sector === selected);
   const eligible = canUpgrade(state,selected);
   el('district-resource').textContent = count(district.resource);
+  if (selected === 'healthcare') {
+    el('district-health').textContent = patients === 0 ? 'Everyone is feeling well.' :
+      patients === 1 ? 'One neighbour is getting care.' : `${patients} neighbours are getting care.`;
+  }
+  if (selected === 'commerce') {
+    const { stock,cart } = state.trade;
+    const status = !state.trade.staffed ? 'Trade paused while Saffron recovers.'
+      : !marketOpen(state) ? 'Trade paused. Tap the market badge to wake Coppercross.'
+      : cart?.phase === 'inbound' ? 'A cart is on its way.'
+      : cart?.phase === 'loading' ? 'Loading the cart.'
+      : cart?.phase === 'outbound' ? 'The shipment is on its way out.'
+      : 'Collecting goods for the next shipment.';
+    el('district-trade').textContent = `${stock.length} of ${marketCapacity(state)} loads stored. ${status}`;
+  }
   const activity = Math.floor(district.activity);
   el('activity-bar').setAttribute('aria-valuenow',activity);
   el('activity-bar').firstElementChild.style.width = `${activity}%`;
@@ -475,19 +649,26 @@ function updateStats() {
 }
 
 function viewLabels() {
-  for (const { id,holder } of districtMarkers) {
-    const [x,z] = sectors[id].badge;
+  for (const { id,holder } of areaMarkers) {
+    const [x,z] = buildAreas[id].badge;
     const p = view.project(x,z,3.25);
     holder.hidden = !p.visible || Boolean(design && draft);
     if (!holder.hidden) holder.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
   }
   village.people.forEach((person,i) => {
-    if (!village.visual(person).sleeping) {
-      if (rests[i]) rests[i].hidden = true;
+    const { sleeping, unwell } = village.visual(person);
+    if (!sleeping && !unwell) {
+      if (citizenTags[i]) citizenTags[i].hidden = true;
       return;
     }
-    const tag = restTag(i);
-    const p = view.project(person.x,person.z,1.45 + Math.sin(state.time * 1.7 + i) * .12);
+    const tag = citizenTag(i);
+    const kind = unwell ? 'care' : 'sleep';
+    if (tag.dataset.kind !== kind) {
+      tag.dataset.kind = kind;
+      tag.innerHTML = unwell ? symbol('care') : 'Zzz';
+    }
+    const lift = unwell && person.phase === 'careTravel' ? 2.05 : 1.45;
+    const p = view.project(person.x,person.z,lift + Math.sin(state.time * 1.7 + i) * .12);
     tag.hidden = !p.visible;
     if (!tag.hidden) tag.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
   });
@@ -529,13 +710,23 @@ async function start() {
       }
       const point = view.groundPoint(x,y);
       const district = sectorAt(point.x,point.z);
-      if (!district) return;
+      if (!district) {
+        if (design) {
+          const plot = state.ownedPlots.find(id=> {
+            const [left,right,top,bottom] = landPlots[id].bounds;
+            return point.x >= left && point.x <= right && point.z >= top && point.z <= bottom;
+          });
+          if (plot) chooseDistrict(plot);
+        }
+        return;
+      }
       if (design) chooseDistrict(district);
       else wakeDistrict(district);
     },
   });
 
   bind('design',() => setDesign(!design));
+  bind('gold-store',openGoldStore);
   bind('village-progress',openMilestones);
   bind('exit-design',() => setDesign(false));
   bind('guide',openGuide);
@@ -593,7 +784,9 @@ async function start() {
       const moving = !design && !dialog.open;
       if (moving) {
         village.step(dt);
+        const goldBefore = state.gold;
         const completed = stepSettlement(state,dt);
+        const goldEarned = state.gold - goldBefore;
         if (completed.length) {
           const previous = progress;
           progress = forestProgress(state);
@@ -603,7 +796,13 @@ async function start() {
           if (progress.ready && !previous.ready) message = 'Alderbrook has met its Forest milestones.';
           else if (progress.stageIndex > previous.stageIndex) message += ` Alderbrook is now a ${progress.stage.title.toLowerCase()}.`;
           notice(message,4800);
+          if (!design && Object.hasOwn(landPlots,selected)) drawPlotDetails(selected);
           chime([440,554,659,880]);
+          void save();
+        }
+        if (goldEarned > 0) {
+          if (!completed.length) notice(`Coppercross shipped its goods. +${count(goldEarned)} Gold.`);
+          chime([493,659]);
           void save();
         }
         if (state.time - lastSave >= 5) {
