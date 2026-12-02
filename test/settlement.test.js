@@ -135,3 +135,54 @@ test('MiniSTEP keeps the approved origin and rotates compatible activities', () 
   assert.equal(first.language,'en');
   assert.equal(second.language,'ms');
 });
+
+test('the expanded map migrates existing saves with their placements, citizens and in-flight projects', () => {
+  const legacy = ample();
+  legacy.version = 1;
+  legacy.time = 216.4;
+  for (const id of ['education','commerce','environment']) delete legacy.districts[id];
+  legacy.buildings = legacy.buildings.filter(pose => Object.hasOwn(legacy.districts,pose.sector));
+  legacy.buildings[0].x = -9.3;
+  legacy.citizens = [{ id: 'moss', x: -12, z: -7, phase: 'carry', elapsed: 4, duration: 0, round: 3, facing: .4 }];
+  legacy.jobs = [{
+    id: 'project-1', pose: { id: 'building-1', sector: 'industry', kind: 'sawmill', x: -6, z: -12, level: 1, angle: 0 },
+    duration: 25, elapsed: 21, upgrade: false,
+  }];
+  legacy.nextId = 2;
+  const restored = decodeSettlement(JSON.stringify(legacy));
+  assert.equal(restored.version,2);
+  assert.equal(restored.time,legacy.time);
+  assert.equal(restored.gold,legacy.gold);
+  assert.deepEqual(restored.buildings.slice(0,legacy.buildings.length),legacy.buildings);
+  assert.deepEqual(restored.jobs,legacy.jobs);
+  assert.equal(createCitizens(restored).people[0].phase,'carry');
+  assert.equal(restored.districts.education.energizedAt,legacy.time);
+  assert.equal(restored.buildings.length,legacy.buildings.length + 3);
+  assert.deepEqual(decodeSettlement(JSON.stringify(restored)),restored);
+});
+
+test('expanded land supports layouts and developments beyond the original map', () => {
+  const state = ample();
+  const home = { ...state.buildings.find(pose => pose.id === 'home-east'), x: 22.1, z: -18.1, angle: .3 };
+  assert.equal(placementProblem(home,occupied(state)),'');
+  for (const sector of ['education','commerce','environment']) {
+    const site = state.buildings.find(pose => pose.sector === sector);
+    const nav = makeNavigation(occupied(state));
+    const path = nav.route({ x: 0, z: 0 }, entrance(site));
+    assert.deepEqual(path.at(-1),entrance(site));
+    const job = settleLesson(state,request(sector,sector),result,() => 0);
+    assert.equal(job.pose.sector,sector);
+  }
+  const phases = tick(state,createCitizens(state),60);
+  for (const [id,expected] of [['clover','inside'],['saffron','drop'],['fern','tend']]) {
+    assert.ok(phases[id].has(expected),`${id} never entered ${expected}`);
+  }
+  assert.equal(state.jobs.length,0);
+  for (const district of ['education','commerce','environment']) assert.equal(state.districts[district].level,2);
+  const before = conditions(state);
+  for (const district of ['education','commerce','environment']) state.districts[district].level = 5;
+  const after = conditions(state);
+  assert.ok(after.industry > before.industry);
+  assert.ok(after.entertainment > before.entertainment);
+  assert.ok(after.agriculture > before.agriculture);
+});

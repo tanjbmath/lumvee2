@@ -1,8 +1,9 @@
 import './style.css';
 import { adviceTopic, advise } from './advisor.js';
 import { createCitizens } from './citizens.js';
-import { buildings, clamp, sectorAt, sectors, tuning } from './definitions.js';
+import { buildings, sectorAt, sectors, tuning } from './definitions.js';
 import { fillSymbols, symbol } from './icons.js';
+import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { settlementStorage } from './persistence.js';
@@ -35,30 +36,33 @@ const { state } = storage;
 const village = createCitizens(state);
 let view;
 
-const sectorButtons = Object.fromEntries(Object.entries(sectors).map(([id,spec]) => {
+const districtMarkers = Object.entries(sectors).map(([id,spec]) => {
+  const holder = document.createElement('div');
+  holder.className = 'district-marker';
+  holder.style.setProperty('--district',spec.color);
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'district-pin';
-  button.style.setProperty('--district',spec.color);
+  button.setAttribute('aria-label',spec.name);
   button.setAttribute('aria-pressed','false');
+  button.title = spec.name;
   button.innerHTML = `<span class="pin-icon">${symbol(spec.icon)}</span><span class="pin-copy">${spec.name}</span><i class="pin-state" aria-hidden="true"></i>`;
-  button.addEventListener('click', () => chooseDistrict(id));
-  markerLayer.append(button);
-  return [id,button];
-}));
+  button.addEventListener('click',() => chooseDistrict(id));
 
-const questButtons = Object.fromEntries(Object.entries(sectors).map(([id,spec]) => {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'district-challenge';
-  button.setAttribute('aria-label',`Challenge for ${spec.name}`);
-  button.title = 'MiniSTEP challenge';
-  button.innerHTML = symbol('spark');
-  button.hidden = true;
-  button.addEventListener('click',() => openLesson(id));
-  markerLayer.append(button);
-  return [id,button];
-}));
+  const challenge = document.createElement('button');
+  challenge.type = 'button';
+  challenge.className = 'district-challenge';
+  challenge.setAttribute('aria-label',`Challenge for ${spec.name}`);
+  challenge.title = 'MiniSTEP challenge';
+  challenge.innerHTML = symbol('spark');
+  challenge.hidden = true;
+  challenge.addEventListener('click',() => openLesson(id));
+
+  holder.append(button,challenge);
+  markerLayer.append(holder);
+  return { id,holder,button,challenge };
+});
+const sectorButtons = Object.fromEntries(districtMarkers.map(({id,button}) => [id,button]));
 
 const rests = village.people.map(() => {
   const tag = document.createElement('span');
@@ -153,11 +157,13 @@ function setDesign(enabled) {
   el('design').setAttribute('aria-pressed',String(design));
   view.setSelection(selected,design);
   updateSelection();
+  updateStats();
   if (!design) void save();
 }
 
 function drawLayout() {
   const content = el('layout-content');
+  el('districts').disabled = Boolean(draft);
   if (draft) {
     content.innerHTML = `
       <div class="layout-adjust">
@@ -195,7 +201,7 @@ function drawLayout() {
 
 function startPlacement(pose) {
   draft = { ...pose, angle: Math.atan2(Math.sin(pose.angle),Math.cos(pose.angle)) };
-  view.lookAt(pose.x,pose.z + (matchMedia('(max-width: 740px)').matches ? 2.6 : 1.2),true);
+  view.lookAt(pose.x,pose.z + 1.9,true);
   drawLayout();
 }
 
@@ -212,6 +218,7 @@ function adjustDraft(changes = {}) {
 
 function cancelDraft(redraw = true) {
   draft = null;
+  el('districts').disabled = false;
   if (!view) return;
   view.setPreview(null);
   if (redraw) drawLayout();
@@ -237,6 +244,25 @@ function setDialog(html, embedded = false) {
   }
 }
 
+function openDistricts() {
+  if (draft) return;
+  setDialog(`
+    <h2 id="dialog-title">Alderbrook districts</h2>
+    <div class="district-directory">${Object.entries(sectors).map(([id,spec]) => `
+      <button class="district-entry" type="button" data-district="${id}" style="--district:${spec.color}">
+        <span class="pin-icon">${symbol(spec.icon)}</span>
+        <span><strong>${spec.name}</strong><small>${spec.short}</small></span>
+        ${symbol('arrow')}
+      </button>`).join('')}</div>`);
+  for (const item of dialog.querySelectorAll('[data-district]')) item.addEventListener('click', () => {
+    const id = item.dataset.district;
+    dialog.close();
+    chooseDistrict(id);
+    const [x,z] = sectors[id].badge;
+    view.lookAt(x,z + 2.2,true);
+  });
+}
+
 function openGuide() {
   state.hasSeenGuide = true;
   void save();
@@ -246,7 +272,7 @@ function openGuide() {
       <div>${symbol('bolt')} <span>Tap a district when it slows down. Citizens work on their own and bring back goods.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode to pause the village and rearrange buildings.</span></div>
-      <div>${symbol('compass')} <span>Drag to pan. Scroll or pinch to zoom. Shift-drag, right-drag or twist with two fingers to orbit.</span></div>
+      <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
     </div>
     <div class="guide-footer"><label>Rowan’s language
       <select id="advisor-language">${Object.entries(languages).map(([id,name]) => `<option value="${id}" ${id === state.language ? 'selected' : ''}>${name}</option>`).join('')}</select>
@@ -337,8 +363,10 @@ function updateStats() {
   const dayIcon = el('day-icon'), daySymbol = night ? 'moon' : 'sun';
   if (dayIcon.dataset.symbol !== daySymbol) { dayIcon.dataset.symbol = daySymbol; dayIcon.innerHTML = symbol(daySymbol); }
   el('milestone').textContent = settlementMilestone(state);
-  for (const [id,button] of Object.entries(sectorButtons)) {
-    button.classList.toggle('eligible',canUpgrade(state,id));
+  for (const { id,button,challenge } of districtMarkers) {
+    const eligible = canUpgrade(state,id);
+    button.classList.toggle('eligible',eligible);
+    challenge.hidden = !eligible || design;
     button.classList.toggle('working',state.jobs.some(job => job.pose.sector === id));
     button.classList.toggle('sleeping',state.districts[id].activity < 24);
   }
@@ -360,105 +388,25 @@ function updateStats() {
 }
 
 function viewLabels() {
-  for (const [id,pin] of Object.entries(sectorButtons)) {
+  for (const { id,holder } of districtMarkers) {
     const [x,z] = sectors[id].badge;
     const p = view.project(x,z,3.25);
-    pin.hidden = !p.visible || Boolean(design && draft);
-    pin.style.left = `${p.x}px`;
-    pin.style.top = `${p.y}px`;
-    const challenge = questButtons[id];
-    challenge.hidden = pin.hidden || design || !canUpgrade(state,id);
-    challenge.style.left = `${p.x + pin.offsetWidth / 2 - 3}px`;
-    challenge.style.top = `${p.y - 25}px`;
+    holder.hidden = !p.visible || Boolean(design && draft);
+    if (!holder.hidden) holder.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
   }
   village.people.forEach((person,i) => {
     const tag = rests[i];
     if (!village.visual(person).sleeping) { tag.hidden = true; return; }
     const p = view.project(person.x,person.z,1.45 + Math.sin(state.time * 1.7 + i) * .12);
     tag.hidden = !p.visible;
-    tag.style.left = `${p.x}px`;
-    tag.style.top = `${p.y}px`;
+    if (!tag.hidden) tag.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
   });
 }
 
-function attachInput() {
-  const pointers = new Map();
-  let lastPair = null, moved = false, draggingBuilding = false;
-
-  function pair() {
-    if (pointers.size !== 2) return null;
-    const [a,b] = pointers.values();
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(b.x - a.x,b.y - a.y), angle: Math.atan2(b.y - a.y,b.x - a.x) };
-  }
-
-  world.addEventListener('contextmenu',event => event.preventDefault());
-  world.addEventListener('pointerdown', event => {
-    if (event.button !== 0 && event.button !== 2) return;
-    const point = { x: event.clientX, y: event.clientY };
-    if (!pointers.size) {
-      moved = false;
-      draggingBuilding = Boolean(draft) && event.button === 0 && !event.shiftKey;
-      world.setPointerCapture(event.pointerId);
-    }
-    pointers.set(event.pointerId,{ ...point, origin: point, rotate: event.button === 2 || event.shiftKey });
-    lastPair = pair();
-    if (lastPair) moved = true;
-    world.setPointerCapture(event.pointerId);
-  });
-
-  world.addEventListener('pointermove', event => {
-    const previous = pointers.get(event.pointerId);
-    if (!previous) return;
-    const x = event.clientX, y = event.clientY;
-    const start = !moved && Math.hypot(x - previous.origin.x,y - previous.origin.y) > 5;
-    moved ||= start;
-    pointers.set(event.pointerId,{ ...previous, x, y });
-    if (!moved) return;
-    world.classList.add('dragging');
-    const currentPair = pair();
-    if (currentPair && lastPair) {
-      view.pan(currentPair.x - lastPair.x,currentPair.y - lastPair.y);
-      if (currentPair.distance > 5) view.zoom(lastPair.distance / currentPair.distance);
-      const twist = Math.atan2(Math.sin(currentPair.angle - lastPair.angle),Math.cos(currentPair.angle - lastPair.angle));
-      view.orbit(-twist * 110,0);
-    } else if (previous.rotate) view.orbit(x - previous.x,y - previous.y);
-    else if (draggingBuilding && draft) {
-      const point = view.groundPoint(x,y);
-      adjustDraft({ x: point.x, z: point.z });
-    } else view.pan(x - previous.x,y - previous.y);
-    lastPair = currentPair;
-  });
-
-  function release(event) {
-    if (!pointers.delete(event.pointerId)) return;
-    if (!pointers.size) {
-      world.classList.remove('dragging');
-      if (!moved && event.type === 'pointerup' && event.button === 0) {
-        const point = view.groundPoint(event.clientX,event.clientY);
-        if (design && draft) adjustDraft({ x: point.x, z: point.z });
-        else {
-          const district = sectorAt(point.x,point.z);
-          if (district) chooseDistrict(district);
-        }
-      }
-      draggingBuilding = false;
-    } else draggingBuilding = false;
-    lastPair = pair();
-  }
-
-  for (const event of ['pointerup','pointercancel','lostpointercapture']) world.addEventListener(event,release);
-  world.addEventListener('wheel', event => {
-    event.preventDefault();
-    view.zoom(Math.exp(clamp(event.deltaY,-150,150) * .002));
-  },{ passive: false });
-  world.addEventListener('keydown', event => {
-    const scroll = { ArrowUp: [0,24],ArrowDown: [0,-24],ArrowLeft: [24,0],ArrowRight: [-24,0] }[event.key];
-    if (scroll) {
-      event.preventDefault();
-      if (event.shiftKey) view.orbit(...scroll);
-      else view.pan(...scroll);
-    }
-  });
+function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
+  if (!draft) return;
+  const point = view.groundPoint(x,y);
+  adjustDraft({ x: point.x + offset.x, z: point.z + offset.z });
 }
 
 async function start() {
@@ -467,11 +415,28 @@ async function start() {
   viewLabels();
   updateStats();
   el('loading').hidden = true;
-  attachInput();
+  let dragOffset;
+  const input = bindWorldInput(world,view,{
+    markerLayer,
+    dragDraft(x,y,type) {
+      if (!draft || (type === 'touch' && !view.touchesPreview(x,y))) return false;
+      const point = view.groundPoint(x,y);
+      dragOffset = { x: draft.x - point.x, z: draft.z - point.z };
+      return true;
+    },
+    placeDraft: (x,y) => moveDraftTo(x,y,dragOffset),
+    tap(x,y) {
+      if (design && draft) return moveDraftTo(x,y);
+      const point = view.groundPoint(x,y);
+      const district = sectorAt(point.x,point.z);
+      if (district) chooseDistrict(district);
+    },
+  });
 
   bind('design',() => setDesign(!design));
   bind('exit-design',() => setDesign(false));
   bind('guide',openGuide);
+  bind('districts',openDistricts);
   bind('advisor',openAdvisor);
   bind('close-dialog',() => dialog.close());
   bind('zoom-in',() => view.zoom(.81));
@@ -533,7 +498,8 @@ async function start() {
           void save();
         }
       }
-      view.render(moving ? dt : 0);
+      input.flush();
+      view.render(moving ? dt : 0,input.active());
       viewLabels();
       if (now - latestStats > 200) {
         latestStats = now;

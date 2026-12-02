@@ -3,13 +3,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
-import { buildings, clamp, sectors, tuning, workSites } from './definitions.js';
+import { buildings, clamp, sectors, settlementBounds, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb'],
   { eager: true, query: '?url', import: 'default' });
 const URLs = Object.fromEntries(Object.entries(modelFiles).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
-const compact = () => matchMedia('(max-width: 740px)').matches;
+const compactMedia = matchMedia('(max-width: 740px), (pointer: coarse)');
+const compact = () => compactMedia.matches;
 
 export async function createSettlementView(container, state, village) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -24,42 +25,50 @@ export async function createSettlementView(container, state, village) {
   const scene = new THREE.Scene();
   const sky = new THREE.Color('#b7cfaa');
   scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 42, 136);
-  const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,180);
+  scene.fog = new THREE.Fog(sky, 53, 155);
+  const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,200);
   const target = new THREE.Vector3(0,0,0.25);
-  let yaw = 0.18, pitch = 0.77, span = 38;
-  let dirty = true;
-  const defaultSpan = () => compact() ? 40 : 38;
-  function resize() {
+  let yaw = .18, pitch = .77, span = 38;
+  let dirty = true, shadowDirty = true;
+  let width = 1, height = 1, pixelRatio = 0;
+  const defaultSpan = () => compact() ? 39 : 41;
+  function projectViewport() {
     dirty = true;
-    const { clientWidth: width, clientHeight: height } = container;
-    if (!width || !height) return;
     const ratio = width / height;
-    const size = Math.max(span, (compact() ? 43 : 30) / ratio * span / defaultSpan());
+    const size = Math.max(span, (compact() ? 41 : 38) / ratio * span / defaultSpan());
     camera.left = -size * ratio / 2;
     camera.right = -camera.left;
     camera.top = size / 2;
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(devicePixelRatio, compact() ? 1.2 : 1.5));
+  }
+  function resize() {
+    const nextWidth = container.clientWidth, nextHeight = container.clientHeight;
+    const nextRatio = Math.min(devicePixelRatio,compact() ? 1.12 : 1.5);
+    if (!nextWidth || !nextHeight || (nextWidth === width && nextHeight === height && pixelRatio === nextRatio)) return;
+    width = nextWidth;
+    height = nextHeight;
+    if (pixelRatio !== nextRatio) renderer.setPixelRatio(nextRatio);
+    pixelRatio = nextRatio;
     renderer.setSize(width,height,false);
+    projectViewport();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(container);
-  const resizeOnBreakpoint = matchMedia('(max-width: 740px)');
-  resizeOnBreakpoint.addEventListener('change', resetCamera);
+  compactMedia.addEventListener('change',() => { resize(); projectViewport(); });
   span = defaultSpan();
   resize();
 
   const hemi = new THREE.HemisphereLight('#fff4cf','#668157',2.16);
   const sun = new THREE.DirectionalLight('#ffe0a0',2.15);
-  sun.position.set(-29,46,18);
+  sun.target.position.set(14,0,-10);
+  sun.position.set(-18,61,18);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(compact() ? 768 : 1280);
-  Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 36, bottom: -36, near: 0.5, far: 108 });
+  sun.shadow.mapSize.setScalar(compact() ? 768 : 1536);
+  Object.assign(sun.shadow.camera, { left: -57, right: 57, top: 49, bottom: -49, near: 0.5, far: 134 });
   sun.shadow.bias = -0.00032;
   sun.shadow.normalBias = .055;
-  scene.add(sun,hemi);
+  scene.add(sun,sun.target,hemi);
   const water = addLandscape(scene);
   const decor = landscapeDecor();
 
@@ -103,6 +112,11 @@ export async function createSettlementView(container, state, village) {
   setPosition(ore, { ...workSites.mine, angle: .42 });
   const timber = object('wood',.82,scene);
   const stone = object('flint',.69,scene);
+  for (const [x,z,size] of [[-.65,.52,1.1],[.37,-.39,1.38],[-.53,-.64,1.58]]) {
+    const { saplings } = workSites;
+    const seedling = object('treeSmall',size,scene);
+    setPosition(seedling,{ x: saplings.x + x, z: saplings.z + z, angle: x });
+  }
   const fire = object('flame',1.55,scene);
   setPosition(fire, workSites.fire);
   const fireGlow = new THREE.PointLight('#ffb54e',11,8,1.7);
@@ -162,7 +176,11 @@ export async function createSettlementView(container, state, village) {
         node.userData.ownsMaterial = true;
       });
     }
-    if (pose.kind === 'festivalTent' || pose.kind === 'market') addBunting(mesh);
+    if (['festivalTent','market','tradeStall','greenMarket'].includes(pose.kind)) addBunting(mesh);
+    if (pose.kind === 'nursery') {
+      object('bucket',.6,mesh,-1.6,1.2);
+      object('flowers',.82,mesh,1.4,1.5);
+    }
     if (pose.level > 1) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
     return { mesh, structure, crops, level: pose.level };
@@ -174,8 +192,12 @@ export async function createSettlementView(container, state, village) {
         if (entry) removeOwned(entry.mesh);
         entry = buildingMesh(pose);
         houses.set(pose.id,entry);
+        shadowDirty = true;
       }
-      setPosition(entry.mesh, pose);
+      if (entry.mesh.position.x !== pose.x || entry.mesh.position.z !== pose.z || entry.mesh.rotation.y !== pose.angle) {
+        setPosition(entry.mesh,pose);
+        shadowDirty = true;
+      }
     }
     for (const [id, entry] of projects) {
       if (state.jobs.some(job => job.id === id)) continue;
@@ -261,6 +283,7 @@ export async function createSettlementView(container, state, village) {
       preview = null;
     }
     if (pose && !preview) preview = { ...buildingMesh(pose), id: pose.id };
+    shadowDirty = true;
     previewFoot.visible = Boolean(pose);
     for (const [id, entry] of houses) entry.mesh.visible = id !== pose?.id;
     if (!pose) return;
@@ -284,9 +307,9 @@ export async function createSettlementView(container, state, village) {
   let lastEffect = new Set();
   let baseTime = 0, shadowsAt = -1;
 
-  function render(dt) {
+  function render(dt, interacting = false) {
     if (!dt && !dirty) return;
-    const redraw = dirty;
+    updateCamera();
     dirty = false;
     baseTime = state.time;
     syncBuildings();
@@ -302,11 +325,6 @@ export async function createSettlementView(container, state, village) {
     const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;
     fire.scale.y = fire.scale.x * (1 + flutter);
     fireGlow.intensity = (7 + flutter * 10) * (1.26 - daylight * .65);
-    cameraOffset.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(68);
-    camera.position.copy(target).add(cameraOffset);
-    camera.lookAt(target);
-    camera.updateMatrixWorld();
-
     for (const job of state.jobs) {
       const entry = projects.get(job.id), progress = job.elapsed / job.duration;
       const stage = Math.min(2, Math.floor(progress * 3));
@@ -328,13 +346,16 @@ export async function createSettlementView(container, state, village) {
     for (const actor of people) {
       const { person } = actor;
       const { motion, tool, hidden, carry } = village.visual(person);
-      actor.group.visible = !hidden;
+      actor.group.visible = false;
       if (hidden) {
         if (person.phase === 'standby') continue;
         indoors.set(person.placeId, (indoors.get(person.placeId) ?? 0) + 1);
         continue;
       }
       const floor = elevation(person.x,person.z);
+      projection.set(person.x,floor + .8,person.z).project(camera);
+      if (Math.abs(projection.x) > 1.24 || Math.abs(projection.y) > 1.25) continue;
+      actor.group.visible = true;
       const entering = ['enter','returnInside'].includes(person.phase);
       const exiting = ['exit','dispatch'].includes(person.phase);
       const stepHeight = (entering || exiting) ? clamp(entering ? person.elapsed : 1.4 - person.elapsed,0,1.15) * .30 : 0;
@@ -402,18 +423,28 @@ export async function createSettlementView(container, state, village) {
     }
     smoke.update(dt);
     particles.update(dt);
-    if (redraw || baseTime - shadowsAt > .13) {
+    if (shadowDirty || ((!compact() || !interacting) && baseTime - shadowsAt > (compact() ? .28 : .15))) {
       renderer.shadowMap.needsUpdate = true;
+      shadowDirty = false;
       shadowsAt = baseTime;
     }
     renderer.render(scene,camera);
   }
+  function updateCamera() {
+    if (!dirty) return;
+    const tilt = Math.cos(pitch);
+    cameraOffset.set(Math.sin(yaw) * tilt,Math.sin(pitch),Math.cos(yaw) * tilt).multiplyScalar(68);
+    camera.position.copy(target).add(cameraOffset);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+  }
   function project(x,z,lift = 0) {
     projection.set(x,elevation(x,z) + lift,z).project(camera);
-    return { x: (projection.x + 1) * container.clientWidth / 2, y: (1 - projection.y) * container.clientHeight / 2,
+    return { x: (projection.x + 1) * width / 2, y: (1 - projection.y) * height / 2,
       visible: Math.abs(projection.x) < .95 && Math.abs(projection.y) < .94 };
   }
   function groundPoint(clientX,clientY) {
+    updateCamera();
     const bounds = container.getBoundingClientRect();
     cursor.set((clientX - bounds.left) / bounds.width * 2 - 1, 1 - (clientY - bounds.top) / bounds.height * 2);
     raycast.setFromCamera(cursor,camera);
@@ -426,25 +457,41 @@ export async function createSettlementView(container, state, village) {
     }
     return hit;
   }
-  function pan(dx,dy) {
+  function constrain() {
+    const { left,right,top,bottom } = settlementBounds;
+    target.x = clamp(target.x,left - 12,right + 8);
+    target.z = clamp(target.z,top - 8,bottom + 7);
     dirty = true;
-    const factor = (camera.top - camera.bottom) / container.clientHeight;
-    target.x = clamp(target.x + factor * (-dx * Math.cos(yaw) + dy * Math.sin(yaw) / Math.sin(pitch)), -29, 29);
-    target.z = clamp(target.z + factor * (dx * Math.sin(yaw) + dy * Math.cos(yaw) / Math.sin(pitch)), -26, 27);
+  }
+  function pan(dx,dy) {
+    const factor = (camera.top - camera.bottom) / height;
+    const depth = dy / Math.sin(pitch);
+    target.x -= factor * (dx * Math.cos(yaw) + depth * Math.sin(yaw));
+    target.z += factor * (dx * Math.sin(yaw) - depth * Math.cos(yaw));
+    constrain();
   }
   function orbit(dx,dy) {
     dirty = true;
     yaw -= dx * .006;
-    pitch = clamp(pitch + dy * .0045,.38,1.36);
+    pitch = clamp(pitch + dy * .0045,.49,1.36);
   }
-  function zoom(factor) {
-    span = clamp(span * factor,15,62);
-    resize();
+  function zoom(factor,anchor) {
+    const next = clamp(span * factor,13,79);
+    if (next === span) return;
+    const before = anchor && groundPoint(anchor.x,anchor.y);
+    span = next;
+    projectViewport();
+    if (before) {
+      const after = groundPoint(anchor.x,anchor.y);
+      target.x += before.x - after.x;
+      target.z += before.z - after.z;
+      constrain();
+    }
   }
   function lookAt(x,z,detail) {
     target.set(x,0,z);
-    if (detail) span = compact() ? 25 : 26;
-    resize();
+    if (detail) span = compact() ? 23 : 26;
+    projectViewport();
   }
   function resetCamera() {
     yaw = .18;
@@ -452,10 +499,20 @@ export async function createSettlementView(container, state, village) {
     span = defaultSpan();
     lookAt(0,.25,false);
   }
+  function touchesPreview(clientX,clientY) {
+    if (!preview) return false;
+    const { x,y,z } = preview.mesh.position;
+    const bounds = container.getBoundingClientRect();
+    updateCamera();
+    projection.set(x,y + 1.5,z).project(camera);
+    const radius = Math.max(24,2.9 * height / (camera.top - camera.bottom));
+    return Math.hypot((projection.x + 1) * width / 2 + bounds.left - clientX,
+      (1 - projection.y) * height / 2 + bounds.top - clientY) <= radius;
+  }
   function reveal(pose) {
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
-  return { render, project, groundPoint, pan, orbit, zoom, lookAt, resetCamera, setSelection, setPreview, reveal };
+  return { render, project, groundPoint, pan, orbit, zoom, lookAt, resetCamera, setSelection, setPreview, touchesPreview, reveal };
 }
 
 function addBunting(group) {

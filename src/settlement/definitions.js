@@ -1,27 +1,49 @@
 export const sectors = {
   industry: {
     name: 'Timberworks', short: 'Industry', currency: 'Productivity', icon: 'hammer', color: '#f4a263',
-    bounds: [-21, -2.2, -16.7, -2.55], badge: [-14, -12],
-    plots: [[-6, -12], [-17.5, -6], [-17.4, -13.4], [-7.1, -7.6], [-12, -13.8]],
+    bounds: [-21, -2.2, -26.5, -2.55], badge: [-14, -12],
+    plots: [[-6, -12], [-17.5, -6], [-17.4, -13.4], [-7.1, -7.6], [-12, -13.8], [-5.08, -8.4]],
+    extraPlots: [[-8,-22.2],[-16.3,-22.6],[-17.3,-15.8]],
     developments: ['sawmill', 'forge', 'mine'],
   },
   residential: {
     name: 'Hearthside', short: 'Homes', currency: 'Community', icon: 'home', color: '#eac480',
-    bounds: [2.2, 20.5, -16.7, -2.55], badge: [9.8, -13.8],
+    bounds: [2.2, 26.5, -22.5, -2.55], badge: [9.8, -13.8],
     plots: [[14.6, -12.8], [17.3, -6.3], [4.8, -13.2], [11.7, -5.8], [18, -13.4]],
+    extraPlots: [[21.2, -17.8], [10.8, -18.4]],
     developments: ['cottageRed', 'cottageBlue', 'well'],
   },
   agriculture: {
     name: 'Sunmeadow', short: 'Farms', currency: 'Growth', icon: 'wheat', color: '#c5da84',
-    bounds: [-21, -2.2, 2.55, 16.7], badge: [-13, 4],
+    bounds: [-21, -2.2, 2.55, 22.5], badge: [-13, 4],
     plots: [[-5.6, 12.5], [-16.6, 12.9], [-17.7, 6.3], [-10.5, 13.8], [-4.8, 6]],
+    extraPlots: [[-15.5, 18.4], [-7.2, 18.5]],
     developments: ['mill', 'secondField', 'farmWell'],
   },
   entertainment: {
     name: 'Lantern Green', short: 'Recreation', currency: 'Joy', icon: 'music', color: '#e9b0c9',
-    bounds: [2.2, 20.5, 2.55, 16.7], badge: [13.5, 4.2],
+    bounds: [2.2, 26.5, 2.55, 22.5], badge: [13.5, 4.2],
     plots: [[5.6, 11], [15.5, 12.3], [16.4, 6.8], [7, 5.6], [10.5, 13.7]],
+    extraPlots: [[21.3, 14], [11.5, 18.6]],
     developments: ['market', 'festivalTent', 'lodge'],
+  },
+  education: {
+    name: 'Owlcrest', short: 'Education & research', currency: 'Knowledge', icon: 'guide', color: '#b6cfef',
+    bounds: [2.2, 26.5, -45, -27.2], badge: [12, -33.5], supply: [17, -24.6],
+    plots: [[19.5, -35.8], [7, -39.8], [12.4, -42], [22, -41.3]],
+    extraPlots: [[10.1, -32.7], [23.1, -30.6]], developments: ['studyTower', 'readingRoom', 'school'],
+  },
+  commerce: {
+    name: 'Coppercross', short: 'Commerce', currency: 'Commerce', icon: 'shop', color: '#f2c486',
+    bounds: [31.1, 53.5, -22.5, -2.55], badge: [39.2, -11.3], supply: [40, -1.5],
+    plots: [[46.2, -8.5], [46.3, -16.3], [36, -16.7], [50, -13]],
+    extraPlots: [[50, -6], [41.4, -19]], developments: ['greenMarket', 'tradersHall', 'tradeStall'],
+  },
+  environment: {
+    name: 'Fernbank', short: 'Environment', currency: 'Nature', icon: 'sprout', color: '#a7d7a5',
+    bounds: [31.1, 53.5, 2.55, 22.5], badge: [38.8, 7.25], supply: [40, 1.5],
+    plots: [[46, 9.3], [38, 17.3], [47.5, 18.1], [34.6, 10.3]],
+    extraPlots: [[49.7, 6.4], [48, 13.2]], developments: ['greenWell', 'rangersLodge', 'nursery'],
   },
 };
 
@@ -41,6 +63,15 @@ export const buildings = {
   camp: { name: 'Lantern Circle', model: 'tent', size: 4.5, width: 4.1, depth: 4.15, style: 'fair' },
   market: { name: 'Ribbon Market', model: 'market', size: 5.55, width: 4.8, depth: 4.2, style: 'fair' },
   festivalTent: { name: 'Festival Pavilion', model: 'tent', size: 5.15, width: 4.55, depth: 4.2, style: 'fair' },
+  school: { name: 'Owlcrest Schoolhouse', model: 'schoolhouse', size: 5.7, width: 4.15, depth: 4.9, style: 'frame', indoor: true },
+  studyTower: { name: 'Stargazers’ Tower', model: 'studyTower', size: 8.1, width: 4.9, depth: 4.7, style: 'frame', indoor: true },
+  readingRoom: { name: 'Birch Reading Room', model: 'cottageBlue', size: 5.35, width: 4.55, depth: 4.9, style: 'frame', indoor: true },
+  tradeStall: { name: 'Coppercross Market', model: 'tradeStall', size: 5.75, width: 5.75, depth: 4.45, style: 'fair' },
+  greenMarket: { name: 'Orchard Market', model: 'greenMarket', size: 5.8, width: 5.8, depth: 4.5, style: 'fair' },
+  tradersHall: { name: 'Travellers’ Hall', model: 'inn', size: 6.1, width: 5.3, depth: 5.9, style: 'frame', indoor: true },
+  nursery: { name: 'Fernbank Nursery', model: 'tent', size: 4.5, width: 4.5, depth: 4.5, style: 'fair' },
+  greenWell: { name: 'Springwell', model: 'greenWell', size: 2.9, width: 2.55, depth: 2.8, style: 'frame' },
+  rangersLodge: { name: 'Rangers’ Lodge', model: 'cabin', size: 5.2, width: 4.5, depth: 4.7, style: 'frame', indoor: true },
   lodge: { name: 'Firefly Lodge', model: 'lodge', size: 6.5, width: 5.5, depth: 6, style: 'frame', indoor: true },
 };
 
@@ -52,10 +83,30 @@ export const startingBuildings = [
   { id: 'green', kind: 'camp', sector: 'entertainment', x: 10.8, z: 8.9, angle: -0.16 },
 ];
 
+export const expansionBuildings = [
+  { id: 'owlcrest-school', kind: 'school', sector: 'education', x: 13.3, z: -34.1, angle: -.15 },
+  { id: 'coppercross-market', kind: 'tradeStall', sector: 'commerce', x: 39.4, z: -8.7, angle: .19 },
+  { id: 'fernbank-nursery', kind: 'nursery', sector: 'environment', x: 39.3, z: 10.8, angle: -.18 },
+];
+
+export const settlementBounds = { left: -23, right: 56, top: -47, bottom: 25 };
+
+const sectorEntries = Object.entries(sectors);
+
+export function sectorAt(x, z, margin = 0) {
+  for (const [id,{ bounds }] of sectorEntries) {
+    const [left,right,top,bottom] = bounds;
+    if (x >= left - margin && x <= right + margin && z >= top - margin && z <= bottom + margin) return id;
+  }
+  return undefined;
+}
+
 export const workSites = {
   chop: { x: -17.25, z: -10, reach: 1.47, radius: 0.92 },
   mine: { x: -15.6, z: -4.0, reach: 1.45, radius: 0.9 },
   fire: { x: 14.4, z: 4.95, radius: 0.85 },
+  saplings: { x: 35.5, z: 15, radius: 1.2 },
+  tradeCrates: { x: 32.9, z: -4.25, radius: .62 },
 };
 
 export const tuning = {
@@ -74,7 +125,3 @@ export const tuning = {
 
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-export const sectorAt = (x, z) => Object.keys(sectors).find(id => {
-  const [left, right, top, bottom] = sectors[id].bounds;
-  return x >= left && x <= right && z >= top && z <= bottom;
-});
