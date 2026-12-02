@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { createUpgradeAssetLoader } from './upgrade-assets.js';
 import { carrotModels, cowWorld, cropStage, pastureOf } from './husbandry.js';
+import { smithYard } from './smithing.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
 import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
@@ -80,7 +81,7 @@ export async function createSettlementView(container, state, village) {
   const decor = landscapeDecor();
 
   const names = new Set([
-    ...Object.values(buildings).map(item => item.model).filter(name=>name!=='lanternPost'),
+    ...Object.values(buildings).map(item => item.model).filter(name=>!['lanternPost','anvil'].includes(name)),
     ...buildingFinishes.flatMap(({flag,accent})=>[flag,accent]),
     ...decor.map(item => item.name), 'hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
@@ -323,9 +324,21 @@ export async function createSettlementView(container, state, village) {
     const orchard = style === 'orchard';
     const pasture=pose.kind==='pasture';
     const lamp=pose.kind==='lanternPost';
-    let light=null;
-    if(lamp)wantExtra('lanternPost');
-    const structure = crops || orchard || pasture || lamp ? null : object(model, size, mesh);
+    const smith=pose.kind==='smithYard';
+    let light=null, ore=null;
+    const pendingAsset=lamp?'lanternPost':smith?'anvil':null;
+    if(pendingAsset)wantExtra(pendingAsset);
+    const structure = crops || orchard || pasture || lamp || smith ? null : object(model, size, mesh);
+    if(smith && extras.has('anvil')){
+      const anvil=extraObject('anvil',size,mesh);
+      anvil.updateMatrixWorld(true);
+      const box=new THREE.Box3().setFromObject(anvil);
+      const top=box.max.y;
+      ore=object('flint',.28,mesh,0,0,top-.025);
+      object('crate',.6,mesh,-1.12,-.65);
+      object('wood',.58,mesh,1.05,-.65);
+      object('flagYellow',1.48,mesh,-1.2,-1.1);
+    }
     if(lamp && extras.has('lanternPost')){
       const post=extraObject('lanternPost',size,mesh);
       mesh.updateMatrixWorld(true);
@@ -405,22 +418,22 @@ export async function createSettlementView(container, state, village) {
       object('sack',.81,mesh,width*.32,depth*.31);
     }
     const finish = buildingFinishes[pose.finish];
-    if (finish && !pasture && !lamp) {
+    if (finish && !pasture && !lamp && !smith) {
       const side = pose.finish % 2 ? -1 : 1;
       object(finish.flag,1.88 + Math.min(.46,size * .065),mesh,width*.38*side,depth*.34,.025,-.22);
       object(finish.accent,finish.accent === 'bench' ? 1.16 : .92,mesh,-width*.35*side,depth*.37,0,.18);
       if (model === 'tent') tintTent(structure,finish.tint);
-    } else if (pose.level > 1 && !pasture && !lamp) object('flowers', .66, mesh, -1.52,1.75);
+    } else if (pose.level > 1 && !pasture && !lamp && !smith) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
     const wheel = structure?.getObjectByName('building_watermill_wheel_blue');
     const fan = style === 'mill' ? structure?.getObjectByProperty('name',`building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
-    return { mesh, structure, crops, level: pose.level, wheel, fan, light, waiting:lamp&&!light };
+    return { mesh, structure, crops, level: pose.level, wheel, fan, light, ore, waiting:pendingAsset&&!extras.has(pendingAsset)?pendingAsset:null };
   }
   function syncBuildings() {
     for (const pose of state.buildings) {
       let entry = houses.get(pose.id);
-      if(entry?.waiting)wantExtra('lanternPost');
-      if (!entry || entry.level !== pose.level || (entry.waiting&&extras.has('lanternPost'))) {
+      if(entry?.waiting)wantExtra(entry.waiting);
+      if (!entry || entry.level !== pose.level || (entry.waiting&&extras.has(entry.waiting))) {
         if (entry) removeOwned(entry.mesh);
         entry = buildingMesh(pose);
         houses.set(pose.id,entry);
@@ -446,10 +459,17 @@ export async function createSettlementView(container, state, village) {
     setPosition(mesh, pose);
     scene.add(mesh);
     if(pose.kind==='lanternPost')wantExtra('lanternPost');
+    if(pose.kind==='smithYard')wantExtra('anvil');
     const stages = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
     mesh.add(...stages);
     for (let i = 0; i < stages.length; i++) {
       const stage = stages[i];
+      if(pose.kind==='smithYard'){
+        object('wood',.85,stage,-.65,.15);
+        if(i>0)object('projectBase',1.65,stage);
+        if(i===2){object('crate',.64,stage,-1,.45);object('scaffold',1.3,stage);}
+        continue;
+      }
       if(pose.kind==='lanternPost'){
         object('wood',.72,stage,-.45,.15);
         if(i>0)object('projectBase',1.25,stage);
@@ -524,7 +544,7 @@ export async function createSettlementView(container, state, village) {
       removeOwned(preview.mesh);
       preview = null;
     }
-    if(preview?.waiting&&extras.has('lanternPost')){removeOwned(preview.mesh);preview=null;}
+    if(preview?.waiting&&extras.has(preview.waiting)){removeOwned(preview.mesh);preview=null;}
     if (pose && !preview) preview = { ...buildingMesh(pose), id: pose.id };
     shadowDirty = true;
     previewFoot.visible = Boolean(pose);
@@ -615,6 +635,10 @@ export async function createSettlementView(container, state, village) {
       if (entry.fan) entry.fan.rotation.z = baseTime * .87;
       if (entry.wheel) entry.wheel.rotation.x = baseTime * .72;
     }
+    const smith=smithYard(state);
+    const smithEntry=smith&&houses.get(smith.id);
+    const artisan=village.people.find(person=>person.id==='recruit-industry');
+    if(smithEntry?.ore){smithEntry.ore.visible=artisan?.phase==='smithStrike'||(artisan?.phase==='smithPick'&&artisan.elapsed<.62);}
     const effects = new Set();
     const indoors = new Map();
     for (const actor of people) {
@@ -671,6 +695,7 @@ export async function createSettlementView(container, state, village) {
             if (motion === 'chop' || motion === 'mine') {
               tip.x = poi.x; tip.z = poi.z; tip.y = elevation(tip.x,tip.z) + (motion === 'chop' ? .83 : .49);
             }
+            if(person.phase==='smithStrike'&&smithEntry?.ore){smithEntry.ore.getWorldPosition(tip);tip.y+=.15;}
             particles.emit(tip, { chop: '#edc381', mine: '#ced0ba', hammer: '#f5d097', till: '#be9260', water: '#89edff' }[motion], 5);
           }
         }

@@ -76,6 +76,7 @@ export const isPlotShelter = pose => Boolean(pose && landPlots[pose.sector]?.kin
 export const buildings = {
   workshop: { name: 'Woodcutters’ shop', model: 'sawmill', size: 5.7, width: 4.6, depth: 4.2, style: 'work', indoor: true },
   sawmill: { name: 'Alder Sawmill', model: 'sawmill', size: 6.5, width: 5.2, depth: 4.7, style: 'work', indoor: true },
+  smithYard: { name: 'Open-air Smithing Yard', model: 'anvil', size: 1.45, width: 3.2, depth: 2.8, style: 'work' },
   forge: { name: 'Flint Forge', model: 'forge', size: 6.1, width: 5.8, depth: 5.7, style: 'work', indoor: true },
   mine: { name: 'Stonegate Mine', model: 'mine', size: 5.6, width: 4.7, depth: 5.5, style: 'work', indoor: true },
   cabin: { name: 'Greenroof Cottage', model: 'cabin', size: 4.8, width: 4.1, depth: 4.3, style: 'frame', indoor: true },

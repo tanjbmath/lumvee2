@@ -20,3 +20,5 @@ Structural validation checks the embedded files, recorded byte counts and Git ha
 Initial live integration uses the four carrot stages, harvested carrot, cow and hay bale. These are triggered by eligible agriculture quiz rewards; other assets remain catalogued for future behavior work. The pasture uses existing fence models and the animal's native idle, walk and eating clips.
 
 The transport/lighting phase activates the horse and lanternPost. Horse-haulage uses the original horse animation clips and existing trade wagon, with a faster saved travel duration for future shipments. The residential lantern is a placeable infrastructure project with a single warm point light that follows the day/night cycle. Original shipments and structures remain available.
+
+The outdoor smithing yard activates the original KayKit anvil; a recruited artisan alternates indoor work with a navigated smithing/collection/delivery cycle. Existing mallet and material props are reused. The yard uses placement validation and retains its identity when moved. Model-to-hand contact, timing and scale still need browser visual inspection.
