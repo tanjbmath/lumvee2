@@ -4,6 +4,7 @@ import { placementProblem } from './layout.js';
 import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, validTrade } from './trade.js';
 import { recruitSite, validRecruits } from './recruits.js';
+import { developmentWeights, recruitmentChance } from './rarity.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
@@ -322,8 +323,8 @@ export function settleLesson(state, request, result, random = Math.random) {
   const discount = 0.78 + 0.22 * (1 - clamp(strength, 0, 1));
   const site = recruitSite(state,sector);
   // Only roll for a worker when a suitable finished workplace exists.
-  // Higher difficulty/accuracy increases the chance slightly, not eligibility.
-  if (site && random() < .20 + .08 * clamp(strength,0,1.45)) {
+  // Rarity odds increase with difficulty and accuracy, not eligibility.
+  if (site && random() < recruitmentChance(result)) {
     state.gold -= Math.floor(cost.gold * discount);
     state.districts[sector].resource -= Math.floor(cost.resource * discount);
     state.lessons.push({ id, activity });
@@ -333,11 +334,11 @@ export function settleLesson(state, request, result, random = Math.random) {
     state.discoveries.push(`workforce-${sector}`);
     return { type:'recruitment', sector };
   }
-  // Better lessons make a substantial development likelier. Any difficulty can discover all of them.
+  // Explicit rarity tiers, rather than model size, determine the weighted draw.
+  // The existing placement and township gates are applied before the draw.
   let pose, upgrade = false;
   if (options.length) {
-    const weighted = options.map(candidate => buildings[candidate.kind].size * (0.4 + strength)
-      + (11 - buildings[candidate.kind].size) * (1.6 - strength));
+    const weighted = developmentWeights(sector,options,result);
     let pick = random() * weighted.reduce((sum, weight) => sum + weight, 0);
     pose = options.find((_, i) => (pick -= weighted[i]) < 0) ?? options.at(-1);
   } else {
