@@ -81,6 +81,7 @@ export const buildings = {
   cabin: { name: 'Greenroof Cottage', model: 'cabin', size: 4.8, width: 4.1, depth: 4.3, style: 'frame', indoor: true },
   cottageRed: { name: 'Rowan Cottage', model: 'cottageRed', size: 5.1, width: 3.6, depth: 4.35, style: 'frame', indoor: true },
   cottageBlue: { name: 'Bluebell Cottage', model: 'cottageBlue', size: 5.05, width: 4.3, depth: 4.5, style: 'frame', indoor: true },
+  lanternPost: { name: 'Hearthside Lantern', model: 'lanternPost', size: 2.9, width: 1.8, depth: 1.8, style: 'fair' },
   well: { name: 'Wishing Well', model: 'well', size: 2.8, width: 2.55, depth: 2.4, style: 'frame' },
   farmWell: { name: 'Watering Well', model: 'well', size: 2.9, width: 2.6, depth: 2.5, style: 'frame' },
   field: { name: 'Sunmeadow Field', model: 'farmCrop', size: 2.1, width: 7.4, depth: 5.4, style: 'field' },
@@ -210,7 +211,7 @@ export const tuning = {
   goldLimit: 1_000_000_000,
   trade: {
     minActivity: 18, stockLimit: 24, baseCapacity: 3,
-    travelTime: 12, loadTime: 1.2, maxRateLevel: 14, sourceGrowth: .12,
+    travelTime: 12, horseTravelTime: 9.6, loadTime: 1.2, maxRateLevel: 14, sourceGrowth: .12,
   },
   healthcare: {
     capacity: 3, grace: 50, recoveryGrace: 75, onset: .0022, productivityRisk: .0017, workloadRisk: .0023,

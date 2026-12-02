@@ -37,6 +37,7 @@ export function decodeSettlement(raw) {
   const validArea = item => {
     const landmark = goldStore[item.kind];
     if (landmark) return item.id === storeId(item.kind) && (owned.includes(item.sector) || item.sector === landmark.legacySector);
+    if (item.kind==='lanternPost') return item.sector==='residential';
     if (Object.hasOwn(sectors,item.sector)) return buildings[item.kind].price == null;
     return owned.includes(item.sector) && item.id === `plot-${item.sector}` && isPlotShelter(item);
   };
@@ -61,6 +62,7 @@ export function decodeSettlement(raw) {
     || state.buildings.some(item=>unplaced.includes(item.kind))
     || !requiredStarters.every(start => state.buildings.some(building => building.id === start.id && building.kind === start.kind && building.sector === start.sector))
     || new Set(state.buildings.map(building => building.id)).size !== state.buildings.length
+    || state.buildings.filter(pose=>pose.kind==='lanternPost').length>1
     || (version >= 7 && !validRecruits(state,state.recruits))
     || !validFarmExtras(state)
     || !Array.isArray(state.jobs) || !state.jobs.every(job => validPose(job.pose) && !Object.hasOwn(goldStore,job.pose.kind)
@@ -363,6 +365,25 @@ export function settleLesson(state, request, result, random = Math.random) {
       if(options[0]?.kind==='pasture') options.splice(1);
     }
   }
+  // Transport is permanent and applies only to shipments created after the unlock.
+  if (sector==='commerce' && state.recruits.commerce && state.districts.commerce.level>=4
+    && !state.trade.horseUnlocked && random()<recruitmentChance(result)) {
+    state.gold-=Math.floor(cost.gold*discount);
+    state.districts[sector].resource-=Math.floor(cost.resource*discount);
+    state.lessons.push({id,activity});
+    state.nextId++;
+    state.trade.horseUnlocked=true;
+    state.districts[sector].level++;
+    state.discoveries.push('horse-haulage');
+    return {type:'transport',sector};
+  }
+  if (sector==='residential' && state.recruits.residential && state.districts.residential.level>=4
+    && state.buildings.some(pose=>pose.kind==='well' && pose.sector===sector)
+    && !occupied(state).some(pose=>pose.kind==='lanternPost')) {
+    const lamp=findPlacement({id:`building-${state.nextId}`,kind:'lanternPost',sector},
+      sectors.residential.plots,occupied(state),state.ownedPlots);
+    if(lamp && random()<recruitmentChance(result)) options.splice(0,options.length,lamp);
+  }
   // Explicit rarity tiers, rather than model size, determine the weighted draw.
   // The existing placement and township gates are applied before the draw.
   let pose, upgrade = false;
@@ -371,7 +392,7 @@ export function settleLesson(state, request, result, random = Math.random) {
     let pick = random() * weighted.reduce((sum, weight) => sum + weight, 0);
     pose = options.find((_, i) => (pick -= weighted[i]) < 0) ?? options.at(-1);
   } else {
-    const local = state.buildings.filter(item => item.sector === sector && !Object.hasOwn(goldStore,item.kind))
+    const local = state.buildings.filter(item => item.sector === sector && item.kind !== 'lanternPost' && !Object.hasOwn(goldStore,item.kind))
       .sort((a, b) => a.level - b.level);
     const target = local[Math.floor(random() * Math.min(2, local.length))];
     pose = { ...target, level: target.level + 1 };
