@@ -1,0 +1,349 @@
+import { buildings, distance, workSites as sites } from './definitions.js';
+import { entrance, fieldSpots, makeNavigation } from './layout.js';
+import { deliver, occupied } from './simulation.js';
+
+export const roster = [
+  { id: 'moss', name: 'Moss', role: 'chop', sector: 'industry', model: 'hero', tint: '#ffe0ac', x: -15, z: -8.3, speed: 2.2 },
+  { id: 'fenn', name: 'Fenn', role: 'mine', sector: 'industry', model: 'guardian', tint: '#e0d3b4', x: -13.5, z: -4, speed: 2.02 },
+  { id: 'poppy', name: 'Poppy', role: 'farm', sector: 'agriculture', model: 'keeper', tint: '#ffc699', x: -11.1, z: 5.1, speed: 1.94 },
+  { id: 'oat', name: 'Oat', role: 'farm', sector: 'agriculture', model: 'hero', tint: '#dbf5b4', x: -7.4, z: 8.4, speed: 2.1 },
+  { id: 'briar', name: 'Briar', role: 'home', sector: 'residential', model: 'hero', tint: '#ebd3ff', x: 7.3, z: -3.7, speed: 2.04 },
+  { id: 'maple', name: 'Maple', role: 'home', sector: 'residential', model: 'keeper', tint: '#ffd2c5', x: 11.8, z: -3.5, speed: 1.87 },
+  { id: 'pip', name: 'Pip', role: 'play', sector: 'entertainment', model: 'guardian', tint: '#ead4ff', x: 12.4, z: 5.15, speed: 2.15 },
+  { id: 'juniper', name: 'Juniper', role: 'play', sector: 'entertainment', model: 'keeper', tint: '#d1eeff', x: 15.8, z: 4.1, speed: 1.91 },
+  { id: 'ash', name: 'Ash', role: 'builder', sector: 'industry', model: 'guardian', tint: '#ffca99', x: -4, z: -2, speed: 2.95 },
+  { id: 'birch', name: 'Birch', role: 'builder', sector: 'residential', model: 'hero', tint: '#e7ddb4', depot: 'home-west', x: 6.6, z: -6.5, speed: 2.68 },
+  { id: 'plum', name: 'Plum', role: 'builder', sector: 'residential', model: 'keeper', tint: '#e9c6ae', depot: 'home-east', x: 12.2, z: -5.9, speed: 2.74 },
+  { id: 'hazel', name: 'Hazel', role: 'builder', sector: 'industry', model: 'hero', tint: '#c8dfac', depot: 'shop', x: -10.7, z: -7.1, speed: 2.61 },
+];
+
+export const animations = {
+  idle: 'Idle', walk: 'Walking_A', run: 'Running_A', chop: '1H_Melee_Attack_Chop', mine: '2H_Melee_Attack_Chop',
+  hammer: '1H_Melee_Attack_Chop', till: '2H_Melee_Attack_Chop',
+  plant: 'PickUp', water: 'Use_Item', harvest: 'PickUp', pick: 'PickUp', drop: 'PickUp', talk: 'Interact', cheer: 'Cheer',
+  play: 'Jump_Full_Short', sit: 'Sit_Floor_Idle', sitDown: 'Sit_Floor_Down', wake: 'Sit_Floor_StandUp',
+  sleep: 'Lie_Idle', lieDown: 'Lie_Down', rise: 'Lie_StandUp',
+};
+
+const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
+  'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build','standby','dispatch','return','returnInside','farmApproach','leaveField']);
+const fromArray = ([x,z]) => ({ x, z });
+const loops = (list, index) => list[index % list.length];
+const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
+const interiorPhases = new Set(['enter','inside','exit','standby','dispatch','returnInside']);
+
+function validRecord(record) {
+  return record && phases.has(record.phase) && [record.x, record.z, record.facing, record.elapsed, record.duration].every(Number.isFinite)
+    && record.elapsed >= 0 && record.duration >= 0 && Number.isSafeInteger(record.round) && record.round >= 0
+    && (record.row == null || (Number.isInteger(record.row) && record.row >= 0 && record.row < 6))
+    && (record.placeId == null || typeof record.placeId === 'string')
+    && (record.resume == null || ['wake','rise'].includes(record.resume));
+}
+
+export function createCitizens(state) {
+  let nav = makeNavigation(occupied(state));
+  const people = roster.map((person, i) => {
+    const saved = Array.isArray(state.citizens) && state.citizens.find(record => record?.id === person.id);
+    const hasPlace = !interiorPhases.has(saved?.phase) || state.buildings.some(pose => pose.id === saved.placeId);
+    const start = hasPlace && validRecord(saved) ? saved : { x: person.x, z: person.z, facing: 0, phase: person.depot ? 'standby' : 'idle', elapsed: 0, duration: 0.25 + i * 0.37, round: 0, placeId: person.depot };
+    return { ...person, ...start, path: null, moving: false };
+  });
+  const byId = id => state.buildings.find(building => building.id === id);
+  const activeProject = person => {
+    const available = state.jobs.filter(job => !people.some(other => other !== person && other.projectId === job.id));
+    const principal = people.find(other => other.id === 'ash');
+    return available[person.depot && !principal.projectId ? 1 : 0];
+  };
+
+  function snapshot() {
+    state.citizens = people.map(({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume }) =>
+      ({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume }));
+  }
+  function face(person, target) {
+    person.facing = Math.atan2(target.x - person.x, target.z - person.z);
+  }
+  function phase(person, next, duration = 0) {
+    person.phase = next;
+    person.elapsed = 0;
+    person.duration = duration;
+    person.path = null;
+  }
+  function table(person) {
+    const cottages = state.buildings.filter(b => b.sector === 'residential' && buildings[b.kind].indoor);
+    const home = loops(cottages, person.round + Number(person.id === 'maple'));
+    const shops = state.buildings.filter(b => b.sector === 'industry' && buildings[b.kind].indoor);
+    const shop = loops(shops, person.round);
+    const fields = state.buildings.filter(b => b.sector === 'agriculture' && buildings[b.kind].style === 'field');
+    const field = fields.find(item => item.id === person.placeId) ?? loops(fields, person.round);
+    const windmills = state.buildings.filter(b => b.sector === 'agriculture' && buildings[b.kind].indoor);
+    const fieldIndex = person.id === 'poppy' ? person.round * 2 % 3 : 3 + person.round * 2 % 3;
+    const row = person.row ?? fieldIndex;
+    const { plant, edge: fieldEdge, work: fieldWork } = fieldSpots(field)[row];
+    const recreation = state.buildings.filter(b => b.sector === 'entertainment' && b.kind !== 'camp');
+    const venue = recreation.length && person.round % 2 ? loops(recreation, person.round) : byId('green');
+    return { home, shop, field, plant, fieldEdge, fieldWork, row, venue, mill: loops(windmills, person.round) };
+  }
+  function move(person, target, dt, direct = false) {
+    if (!person.path) {
+      if (!direct) {
+        Object.assign(person, nav.project(person));
+        target = nav.project(target);
+      }
+      person.path = direct ? [target] : nav.route(person, target);
+      if (!person.path) return false;
+    }
+    let budget = dt * person.speed * (['enter','exit','dispatch','returnInside'].includes(person.phase) ? 0.64 : 1);
+    while (person.path.length && budget > 0) {
+      const next = person.path[0], gap = distance(person, next);
+      if (gap > 0.008) face(person, next);
+      if (gap <= budget) {
+        person.x = next.x;
+        person.z = next.z;
+        budget -= gap;
+        person.path.shift();
+      } else {
+        person.x += (next.x - person.x) * budget / gap;
+        person.z += (next.z - person.z) * budget / gap;
+        budget = 0;
+      }
+    }
+    person.moving = person.path.length > 0;
+    return !person.moving;
+  }
+  const pausePoint = person => {
+    const [x, z] = { chop: [-13.7, -3.4], mine: [-12.1, -3.25], farm: person.id === 'poppy' ? [-5.8, 4.8] : [-7.8, 5.7],
+      home: person.id === 'briar' ? [4.3, -3.8] : [10.3, -3.5], play: person.id === 'pip' ? [10, 3.7] : [16.3, 3.95], builder: [-5, -1.9] }[person.role];
+    return fromArray([x,z]);
+  };
+  const woodSpot = role => ({ x: sites[role].x + sites[role].reach, z: sites[role].z + 0.2 });
+  const delivery = (person, t) => person.role === 'farm'
+    ? (t.mill ? entrance(t.mill) : { x: -6.1, z: 2.35 })
+    : entrance(t.shop, 1.13);
+  const dueForRest = person => state.districts[person.sector].activity < 24 && (person.round % 3 !== (person.id.length % 3));
+  const isLying = person => person.id === 'oat' || person.id === 'pip' || person.id === 'moss';
+
+  function finish(person) {
+    person.round++;
+    person.placeId = null;
+    person.projectId = null;
+    person.row = null;
+    phase(person, 'idle', 0.9);
+  }
+
+  function stepPerson(person, dt) {
+    const t = table(person), { role } = person;
+    const project = role === 'builder' ? activeProject(person) : null;
+    const job = person.projectId && state.jobs.find(entry => entry.id === person.projectId);
+    const work = role === 'chop' || role === 'mine';
+    const isBuilder = role === 'builder';
+    person.moving = false;
+    person.elapsed += dt;
+    const ready = person.elapsed >= person.duration;
+    const site = role === 'farm' ? t.fieldEdge : work ? woodSpot(role) : null;
+    const namedPlace = byId(person.placeId);
+    const venue = namedPlace ?? t.venue;
+    if (isBuilder && person.projectId && !job) {
+      finish(person);
+      if (person.depot) { person.placeId = person.depot; phase(person,'return'); }
+      return;
+    }
+    switch (person.phase) {
+      case 'standby':
+        if (project) {
+          person.projectId = project.id;
+          Object.assign(person, entrance(namedPlace,-.9));
+          phase(person,'dispatch');
+        }
+        break;
+      case 'dispatch':
+        if (move(person,entrance(namedPlace),dt,true)) phase(person,'prepare');
+        break;
+      case 'return':
+        if (move(person,entrance(namedPlace),dt)) phase(person,'returnInside');
+        break;
+      case 'returnInside':
+        if (move(person,entrance(namedPlace,-.9),dt,true)) phase(person,'standby');
+        break;
+      case 'idle':
+        if (!ready) break;
+        if (isBuilder && project) {
+          person.projectId = project.id;
+          phase(person, 'prepare');
+        } else if (dueForRest(person) || isBuilder) {
+          phase(person, 'rest');
+        } else if (role === 'home') {
+          person.placeId = t.home.id;
+          phase(person, 'door');
+        } else if (role === 'play') {
+          person.placeId = t.venue.id;
+          phase(person, buildings[t.venue.kind].indoor ? 'door' : 'travel');
+        } else {
+          if (role === 'farm') {
+            person.placeId = t.field.id;
+            person.row = t.row;
+          }
+          phase(person, 'travel');
+        }
+        break;
+      case 'travel': {
+        const destination = role === 'play'
+          ? (venue.id === 'green' ? { x: sites.fire.x + (person.id === 'pip' ? -1.5 : 1.5), z: sites.fire.z - 0.45 } : entrance(venue))
+          : site;
+        if (!move(person, destination, dt)) break;
+        if (role === 'farm') phase(person,'farmApproach');
+        else {
+          face(person,role === 'play' ? (venue.id === 'green' ? sites.fire : venue) : sites[role]);
+          phase(person,role === 'play' ? 'social' : 'work',role === 'play' ? 5.2 : 4.95);
+        }
+        break;
+      }
+      case 'farmApproach':
+        if (move(person,t.fieldWork,dt,true)) {
+          face(person,t.plant);
+          phase(person,'till',2.7);
+        }
+        break;
+      case 'leaveField':
+        if (move(person,t.fieldEdge,dt,true)) phase(person,'carry');
+        break;
+      case 'work':
+        if (ready) {
+          if (role === 'chop') state.felledAt = state.time;
+          phase(person, 'pick', 1);
+        }
+        break;
+      case 'till':
+        if (ready) phase(person, 'plant', 1.25);
+        break;
+      case 'plant':
+        if (ready) phase(person, 'water', 1.7);
+        break;
+      case 'water':
+        if (ready) phase(person, 'grow', 3.5);
+        break;
+      case 'grow':
+        if (ready) phase(person, 'harvest', 1.65);
+        break;
+      case 'harvest':
+        if (ready) {
+          state.crops[t.field.id] ??= Array(6).fill(null);
+          state.crops[t.field.id][person.row] = state.time;
+          phase(person, 'leaveField');
+        }
+        break;
+      case 'pick':
+        if (ready) phase(person, 'carry');
+        break;
+      case 'prepare':
+        if (move(person, { x: job.pose.x < 0 ? -2.6 : 2.6, z: job.pose.z < 0 ? -1.08 : 1.08 }, dt)) phase(person, 'pick', 0.95);
+        break;
+      case 'carry':
+        if (move(person, isBuilder ? entrance(job.pose) : delivery(person,t), dt)) {
+          face(person, isBuilder ? job.pose : role === 'farm' ? (t.mill ?? { x: -6.1, z: 3.7 }) : t.shop);
+          phase(person, 'drop', 0.95);
+        }
+        break;
+      case 'drop':
+        if (!ready) break;
+        if (isBuilder) phase(person, 'build', 12);
+        else {
+          deliver(state, person.sector);
+          const receiving = role === 'farm' ? t.mill : t.shop;
+          if (receiving && (person.round % 2 === 0 || receiving.id !== 'shop')) {
+            person.placeId = receiving.id;
+            phase(person, 'door');
+          } else finish(person);
+        }
+        break;
+      case 'build':
+        if (ready) phase(person, 'prepare');
+        break;
+      case 'door':
+        if (!namedPlace) { finish(person); break; }
+        if (move(person, entrance(namedPlace), dt)) phase(person, 'enter');
+        break;
+      case 'enter':
+        if (move(person, entrance(namedPlace, -0.90), dt, true)) phase(person, 'inside', 6.1 + (person.round + person.id.length) % 5);
+        break;
+      case 'inside':
+        if (ready) phase(person, 'exit');
+        break;
+      case 'exit':
+        if (move(person, entrance(namedPlace), dt, true)) {
+          if (role === 'home' || role === 'play') deliver(state, person.sector);
+          if (role === 'home') phase(person, 'rest');
+          else finish(person);
+        }
+        break;
+      case 'social':
+        if (ready) {
+          deliver(state, person.sector);
+          if (person.round % 2) phase(person, 'rest');
+          else finish(person);
+        }
+        break;
+      case 'rest':
+        if (isBuilder && project) { finish(person); break; }
+        if (move(person, pausePoint(person), dt)) phase(person, isLying(person) && dueForRest(person) ? 'lieDown' : 'sitDown', 0.9);
+        break;
+      case 'sitDown':
+      case 'lieDown':
+        if (ready) {
+          person.resume = person.phase === 'lieDown' ? 'rise' : 'wake';
+          phase(person, 'sleep', 4 + person.id.length % 3);
+        }
+        break;
+      case 'sleep':
+        if ((ready && (!dueForRest(person) || person.elapsed >= 10)) || (isBuilder && project)) phase(person, 'wake', 0.95);
+        break;
+      case 'wake':
+        if (ready) finish(person);
+        break;
+    }
+  }
+  function step(dt) {
+    for (const person of people) stepPerson(person, dt);
+  }
+  function rebuild(movedId) {
+    nav = makeNavigation(occupied(state));
+    for (const person of people) {
+      person.path = null;
+      if (movedId && movedId === person.placeId && interiorPhases.has(person.phase)) {
+        // Move an occupant with their building. Their indoor timer still belongs to the same visit.
+        Object.assign(person, entrance(byId(movedId), -0.90));
+        if (person.phase === 'enter') phase(person, 'inside', 7);
+      } else if (movedId && movedId === person.placeId && person.role === 'farm' && fieldPhases.has(person.phase)) {
+        Object.assign(person,table(person).fieldWork);
+      } else if (!interiorPhases.has(person.phase) && !fieldPhases.has(person.phase)) {
+        Object.assign(person,nav.project(person));
+      }
+    }
+  }
+  function visual(person) {
+    const { phase: mode, elapsed: time, role } = person;
+    const carry = mode === 'carry' || mode === 'leaveField' || (mode === 'drop' && time < 0.55)
+      || (['pick','harvest'].includes(mode) && time > 0.62);
+    const payload = { chop: 'wood', mine: 'flint', farm: 'sack', builder: 'crate' }[role];
+    let motion = person.moving ? (role === 'builder' && !carry ? 'run' : 'walk') : 'idle';
+    let tool = carry ? payload : null;
+    if (mode === 'work') { motion = role; tool = role === 'chop' ? 'tool' : 'pickaxe'; }
+    if (mode === 'build') { motion = 'hammer'; tool = 'mallet'; }
+    if (mode === 'till') { motion = 'till'; tool = 'shovel'; }
+    if (mode === 'water') { motion = 'water'; tool = 'bucket'; }
+    if (mode === 'grow') motion = 'talk';
+    if (['pick','plant','harvest','drop','sitDown','lieDown'].includes(mode)) motion = mode;
+    if (mode === 'wake') motion = person.resume;
+    if (mode === 'sleep') motion = person.resume === 'rise' ? 'sleep' : 'sit';
+    if (mode === 'social') {
+      motion = role !== 'play' ? 'talk' : time < 1.65 ? 'talk' : time < 3.4 ? (person.id === 'pip' ? 'play' : 'cheer') : 'talk';
+      if (time > 3.4) tool = 'mug';
+    }
+    return { motion, tool, hidden: mode === 'inside' || mode === 'standby', sleeping: mode === 'sleep' && dueForRest(person), carry };
+  }
+  const wakeDistrict = sector => {
+    for (const person of people) {
+      if (person.sector === sector && person.phase === 'sleep') phase(person, 'wake', 0.95);
+    }
+  };
+  return { people, step, snapshot, rebuild, visual, wakeDistrict };
+}

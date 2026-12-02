@@ -1,0 +1,12 @@
+# Alderbrook artwork
+
+Alderbrook reuses the existing [Forest Epoch models](../forest/ATTRIBUTION.md) and adds the following Kay Lousberg assets. The source packs use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Static models were repackaged as GLB with their textures embedded. Meshes and source materials are unchanged.
+
+| Source pack | Local model and source name |
+| --- | --- |
+| [Medieval Hexagon Pack 1.0](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/tree/84fa4e91af6a88989be7c99e0891cede11f2ca38) | `farmCrop` / `building_grain`, `farmSoil` / `building_dirt`, `mill` / `building_windmill_yellow`, `forge` / `building_blacksmith_red`, `sawmill` / `building_lumbermill_red`, `mine` / `building_mine_red`, `cottageRed` / `building_home_B_red`, `cottageBlue` / `building_home_A_blue`, `lodge` / `building_tavern_blue`, `market` / `building_market_blue`, `well` / `building_well_yellow` |
+| Medieval Hexagon Pack 1.0 | `projectBase`, `projectFrame` and `projectWall` / `building_stage_A`, `building_stage_B` and `building_stage_C`, `scaffold` / `building_scaffolding`, `bucket` / `bucket_water`, `stump` / `tree_single_A_cut`, `lily` / `waterlily_A`, `flagRed`, `flagBlue` and `flagYellow` / `flag_red`, `flag_blue` and `flag_yellow`. `barrel`, `sack`, `tent` and `wheelbarrow` retain their source names. |
+| [Character Pack Adventures 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/tree/672074b73ba276876a19e8816ecdc5241817ab47) | `mug` / `mug_full`. `workAnimations` contains the original walking, hand-tool, interaction, pickup, cheer, jump, sit and lie-down clips from `Rogue.glb` with the non-animation data stripped. The existing characters share this rig. |
+| [RPG Tools Bits 1.0 archive](https://github.com/GeorgeQLe/assets-kaykit-3d-props/tree/4376b8becf4218424edaba18c0e43a5989c189f6/assets/kaykit/rpg-tools-bits-1.0/Assets/gltf) | `mallet`, `shovel` |
+
+The map, lighting and water effects are authored in the settlement renderer. The interface uses the existing self-hosted Fredoka and Nunito fonts under the SIL Open Font License 1.1.

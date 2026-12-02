@@ -1,0 +1,193 @@
+import { buildings, clamp, sectors, startingBuildings, tuning } from './definitions.js';
+import { placementProblem } from './layout.js';
+
+export const saveKey = 'lumvee-epochs:forest-settlement:v1';
+export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
+const ids = Object.keys(sectors);
+const sectorMap = factory => Object.fromEntries(ids.map(id => [id, factory(id)]));
+const nonnegative = n => Number.isFinite(n) && n >= 0;
+const isLanguage = language => Object.hasOwn(languages, language);
+
+export function newSettlement() {
+  return {
+    version: 1, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
+    districts: sectorMap(() => ({ resource: 11, activity: 79, energizedAt: 0, level: 1 })),
+    buildings: startingBuildings.map(building => ({ ...building, level: 1 })),
+    jobs: [], discoveries: [], lessons: [], nextId: 1, citizens: null, crops: {}, felledAt: null,
+  };
+}
+
+export function decodeSettlement(raw) {
+  if (raw === null) return newSettlement();
+  const state = JSON.parse(raw);
+  const validPose = item => item && typeof item.id === 'string' && Object.hasOwn(buildings, item.kind)
+    && Object.hasOwn(sectors, item.sector) && [item.x, item.z, item.angle].every(Number.isFinite)
+    && Number.isSafeInteger(item.level) && item.level > 0;
+  if (!state || state.version !== 1 || ![state.time, state.gold, state.stress].every(nonnegative)
+    || !isLanguage(state.language) || !Number.isSafeInteger(state.nextId) || state.nextId < 1
+    || typeof state.hasSeenGuide !== 'boolean' || !ids.every(id => {
+      const d = state.districts?.[id];
+      return d && [d.resource, d.activity, d.energizedAt].every(nonnegative) && Number.isSafeInteger(d.level) && d.level >= 1;
+    })
+    || !Array.isArray(state.buildings) || !state.buildings.every(validPose)
+    || !startingBuildings.every(start => state.buildings.some(building => building.id === start.id && building.kind === start.kind && building.sector === start.sector))
+    || new Set(state.buildings.map(building => building.id)).size !== state.buildings.length
+    || !Array.isArray(state.jobs) || !state.jobs.every(job => validPose(job.pose)
+      && typeof job.id === 'string' && nonnegative(job.elapsed) && nonnegative(job.duration) && job.duration > 0
+      && typeof job.upgrade === 'boolean' && (!job.upgrade || state.buildings.some(building => building.id === job.pose.id)))
+    || (state.crops != null && (typeof state.crops !== 'object' || Array.isArray(state.crops)
+      || !Object.values(state.crops).every(rows => Array.isArray(rows) && rows.length === 6
+        && rows.every(height => height === null || nonnegative(height)))))
+    || (state.felledAt != null && !nonnegative(state.felledAt))
+    || !Array.isArray(state.discoveries) || !Array.isArray(state.lessons)
+    || !state.lessons.every(lesson => typeof lesson?.id === 'string' && typeof lesson?.activity === 'string')
+  ) throw new Error('Invalid Forest Epoch save');
+  state.crops ??= {};
+  state.felledAt ??= null;
+  return state;
+}
+
+export function conditions(state) {
+  const d = state.districts;
+  const presence = id => d[id].level * (0.72 + 0.28 * d[id].activity / 100);
+  const demand = Math.max(0, presence('industry') - presence('entertainment') * 0.72 - 0.32);
+  const food = clamp(0.83 + (presence('agriculture') - presence('residential') * 0.78) * 0.23, 0.48, 1.22);
+  const workers = clamp(0.8 + (presence('residential') - presence('industry') * 0.63) * 0.22, 0.51, 1.25);
+  return {
+    food, workers, stressTarget: clamp(0.1 + demand * 0.22, 0.06, 0.83),
+    industry: food * workers * (1 - state.stress * 0.44),
+    agriculture: workers * clamp(0.85 + presence('industry') * 0.16, 0.75, 1.35),
+    residential: food * (1 - state.stress * 0.27),
+    entertainment: 0.71 + workers * 0.29,
+  };
+}
+
+const productivity = (district, support) =>
+  (tuning.passive + (1 - tuning.passive) * district.activity / 100) * (0.92 + district.level * 0.08) * support;
+
+export function stepSettlement(state, seconds) {
+  const dt = clamp(seconds, 0, 1);
+  state.time += dt;
+  for (const id of ids) {
+    const d = state.districts[id];
+    if (state.time - d.energizedAt > tuning.activityRest) d.activity = clamp(d.activity - dt * tuning.activityDecay, 0, 100);
+  }
+  const support = conditions(state);
+  state.stress += (support.stressTarget - state.stress) * Math.min(1, dt / 26);
+  for (const id of ids) {
+    const d = state.districts[id], output = productivity(d, support[id]);
+    d.resource = Math.min(99999, d.resource + dt * 0.35 * output);
+    state.gold = Math.min(99999, state.gold + dt * 0.22 * output);
+  }
+
+  const completed = [];
+  for (const job of state.jobs) {
+    job.elapsed += dt;
+    if (job.elapsed < job.duration) continue;
+    if (job.upgrade) Object.assign(state.buildings.find(item => item.id === job.pose.id), job.pose);
+    else state.buildings.push(job.pose);
+    state.districts[job.pose.sector].level += 1;
+    if (!state.discoveries.includes(job.pose.kind)) state.discoveries.push(job.pose.kind);
+    completed.push(job);
+  }
+  if (completed.length) state.jobs = state.jobs.filter(job => !completed.includes(job));
+  return completed;
+}
+
+export function deliver(state, sector) {
+  const district = state.districts[sector];
+  const output = productivity(district, conditions(state)[sector]);
+  state.gold = Math.min(99999, state.gold + 1.15 * output);
+  district.resource = Math.min(99999, district.resource + 1.7 * output);
+}
+
+export function energize(state, sector) {
+  const d = state.districts[sector];
+  if (d.activity >= tuning.recovery) return false;
+  d.activity = tuning.recovery;
+  d.energizedAt = state.time;
+  return true;
+}
+
+export function upgradeCost(state, sector) {
+  const previous = state.districts[sector].level - 1;
+  return {
+    gold: tuning.baseGold + tuning.goldStep * previous,
+    resource: tuning.baseResource + tuning.resourceStep * previous,
+  };
+}
+
+export function canUpgrade(state, sector) {
+  const cost = upgradeCost(state, sector);
+  return state.gold >= cost.gold && state.districts[sector].resource >= cost.resource
+    && !state.jobs.some(job => job.pose.sector === sector);
+}
+
+export function occupied(state) {
+  return [...state.buildings, ...state.jobs.filter(job => !job.upgrade).map(job => job.pose)];
+}
+
+function developmentOptions(state, sector) {
+  const builds = occupied(state);
+  const { plots, developments } = sectors[sector];
+  return developments.flatMap(kind => {
+    if (builds.some(item => item.id.startsWith('building-') && item.kind === kind && item.sector === sector)) return [];
+    const id = `building-${state.nextId}`;
+    for (const [x, z] of plots) {
+      const pose = { id, kind, sector, x, z, angle: 0, level: 1 };
+      if (!placementProblem(pose, builds)) return [pose];
+    }
+    // Custom layouts can leave valid room between the default plots.
+    const [left, right, top, bottom] = sectors[sector].bounds;
+    for (let z = bottom - 2; z > top + 1; z -= 1.6) {
+      for (let x = left + 2; x < right - 1; x += 1.6) {
+        const pose = { id, kind, sector, x, z, angle: 0, level: 1 };
+        if (!placementProblem(pose, builds)) return [pose];
+      }
+    }
+    return [];
+  });
+}
+
+export function settleLesson(state, request, result, random = Math.random) {
+  const { id, sector, activity } = request;
+  if (!Object.hasOwn(sectors,sector) || !result || !Number.isFinite(result.score) || result.score < 10 || result.score > 100
+    || !Object.hasOwn(tuning.scores, result.difficulty) || !canUpgrade(state, sector)
+    || state.lessons.some(lesson => lesson.id === id)) return null;
+
+  const options = developmentOptions(state, sector);
+  const strength = (result.score / 100) * tuning.scores[result.difficulty];
+  // Better lessons make a substantial development likelier. Any difficulty can discover all of them.
+  let pose, upgrade = false;
+  if (options.length) {
+    const weighted = options.map(candidate => buildings[candidate.kind].size * (0.4 + strength)
+      + (11 - buildings[candidate.kind].size) * (1.6 - strength));
+    let pick = random() * weighted.reduce((sum, weight) => sum + weight, 0);
+    pose = options.find((_, i) => (pick -= weighted[i]) < 0) ?? options.at(-1);
+  } else {
+    const local = state.buildings.filter(item => item.sector === sector).sort((a, b) => a.level - b.level);
+    const target = local[Math.floor(random() * Math.min(2, local.length))];
+    pose = { ...target, level: target.level + 1 };
+    upgrade = true;
+  }
+  const style = buildings[pose.kind].style;
+  const cost = upgradeCost(state, sector);
+  const discount = 0.78 + 0.22 * (1 - clamp(strength, 0, 1));
+  const job = {
+    id: `project-${state.nextId++}`, pose, upgrade, elapsed: 0,
+    duration: tuning.construction[style] * (1.13 - 0.22 * clamp(strength, 0, 1.45)),
+  };
+  state.gold -= Math.floor(cost.gold * discount);
+  state.districts[sector].resource -= Math.floor(cost.resource * discount);
+  state.lessons.push({ id, activity });
+  state.jobs.push(job);
+  return job;
+}
+
+export function settlementMilestone(state) {
+  const level = Math.min(...Object.values(state.districts).map(district => district.level));
+  if (level >= 4 && state.discoveries.length >= 10) return 'Thriving town';
+  if (level >= 3) return 'Growing township';
+  if (level >= 2) return 'Woodland village';
+  return 'First settlement';
+}

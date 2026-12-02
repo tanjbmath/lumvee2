@@ -3,45 +3,71 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#193329" />
+    <meta name="theme-color" content="#233c2d" />
     <link rel="icon" type="image/svg+xml" href="./forest-icon.svg" />
-    <title>Lumvee: Epochs · Forest Epoch</title>
+    <title>Lumvee: Epochs · Alderbrook</title>
   </head>
   <body>
-    <main id="game" aria-label="Lumvee: Epochs Forest Epoch">
-      <div id="world" aria-label="3D game world"></div>
-      <div id="markers" aria-hidden="true"></div>
-      <header class="masthead">
-        <div class="wordmark">Lumvee<span>Epochs</span></div>
-        <div class="epoch"><span class="epoch-icon" data-icon="leaf"></span><div><small>FOREST EPOCH</small><strong id="region">Embercamp</strong></div></div>
-        <button class="icon-button help" id="guide" type="button" aria-label="Open field guide" data-icon="book"></button>
+    <main id="settlement" aria-label="Lumvee: Epochs civilisation simulator">
+      <div id="settlement-world" tabindex="0" aria-label="Alderbrook. Drag to pan, scroll to zoom, or use the district buttons to explore."></div>
+      <div class="edge-shade" aria-hidden="true"></div>
+      <div id="district-labels" class="district-labels"></div>
+      <div id="activity-effects" class="activity-effects" aria-hidden="true"></div>
+
+      <header class="topbar hud">
+        <div class="wordmark">
+          <span class="epoch-mark" data-symbol="leaf"></span>
+          <div>
+            <p>Lumvee <i>·</i> Epochs</p>
+            <h1>Alderbrook</h1>
+            <span class="epoch-name">Forest Epoch</span>
+          </div>
+        </div>
+        <div class="header-actions" aria-label="Settlement controls">
+          <div class="treasury" aria-label="Gold"><span data-symbol="coin"></span><b id="gold">34</b></div>
+          <button id="design" class="hud-button" type="button" title="Design mode" aria-label="Design mode" aria-pressed="false" data-symbol="design"></button>
+          <button id="guide" class="hud-button" type="button" title="Village guide" aria-label="Village guide" data-symbol="guide"></button>
+          <button id="sound" class="hud-button" type="button" title="Sound" aria-label="Sound" aria-pressed="false" data-symbol="mute"></button>
+          <button id="hide-hud" class="hud-button" type="button" title="Hide HUD" aria-label="Hide HUD" data-symbol="eye"></button>
+        </div>
       </header>
-      <aside class="radar" aria-label="Trail map">
-        <div class="map-frame"><canvas id="minimap" width="232" height="190" aria-hidden="true"></canvas><span class="north">N</span></div>
-        <div class="map-legend" id="objective-key"><i></i> Current objective</div>
-      </aside>
-      <section class="quest" aria-label="Current quest">
-        <div class="quest-kicker"><span data-icon="flag"></span><span>TRAIL JOURNAL</span><span id="steps" aria-hidden="true"></span></div>
-        <h1 id="quest-title">First Light</h1>
-        <p id="quest-detail">Talk to Rowan by the campfire.</p>
-        <div id="requirements"></div>
+
+      <div class="camera-controls hud" aria-label="Camera controls">
+        <button id="zoom-in" class="hud-button" type="button" aria-label="Zoom in" title="Zoom in" data-symbol="plus"></button>
+        <button id="zoom-out" class="hud-button" type="button" aria-label="Zoom out" title="Zoom out" data-symbol="minus"></button>
+        <button id="center-camera" class="hud-button" type="button" aria-label="Reset camera" title="Reset camera" data-symbol="compass"></button>
+      </div>
+      <button id="show-hud" class="hud-button reveal-hud" type="button" title="Show HUD" aria-label="Show HUD" data-symbol="eye" hidden></button>
+
+      <section id="district-info" class="district-info hud" aria-label="Selected district" hidden></section>
+      <section id="layout-panel" class="layout-panel hud" aria-label="Building layout" hidden>
+        <div class="panel-top"><span data-symbol="design"></span><div><strong>Design mode</strong><span>Settlement paused</span></div>
+          <button type="button" class="text-btn" id="exit-design">Resume</button>
+        </div>
+        <div id="layout-content"></div>
       </section>
-      <div class="status" aria-label="Explorer status">
-        <div class="health" id="health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span data-icon="heart"></span><div class="health-track"><i></i></div><b>100</b></div>
-        <button class="icon-button" id="bag" type="button" aria-label="Open satchel" data-icon="bag"></button>
+      <div class="bottom-bar hud">
+        <div class="village-time">
+          <span id="day-icon" data-symbol="sun"></span>
+          <div><strong id="day">Day 1</strong><span id="milestone">First settlement</span></div>
+        </div>
+        <button id="advisor" class="advisor" type="button" aria-label="Talk to Rowan" title="Talk to Rowan" hidden><span data-symbol="chat"></span><span>Rowan</span></button>
+        <div id="starter-tip" class="starter-tip"><span data-symbol="spark"></span> Tap a district to wake its citizens</div>
+        <div id="save-label" class="save-label" title="Saved on this device"><span data-symbol="check"></span><span>Local save</span></div>
       </div>
-      <div id="combat-hint" class="combat-hint" aria-hidden="true"></div>
-      <div id="joystick" class="joystick" aria-hidden="true"><i></i></div>
-      <div class="action-bar">
-        <button id="dodge" type="button" class="action secondary" aria-label="Dodge"><span data-icon="wind"></span><kbd>SHIFT</kbd></button>
-        <button id="attack" type="button" class="action secondary" aria-label="Attack"><span data-icon="sword"></span><kbd>SPACE</kbd></button>
-        <button id="interact" type="button" class="action primary" aria-label="Interact" disabled><span data-icon="hand"></span><kbd>E</kbd></button>
+
+      <div id="notice" class="notice" role="status" hidden><span data-symbol="spark"></span><span id="notice-text"></span></div>
+      <dialog id="game-dialog" aria-labelledby="dialog-title">
+        <button id="close-dialog" class="dialog-close" type="button" aria-label="Close" data-symbol="close"></button>
+        <div id="dialog-content"></div>
+      </dialog>
+      <div id="loading" class="loading">
+        <span class="epoch-mark" data-symbol="leaf"></span>
+        <h2>Lumvee: Epochs</h2>
+        <p id="loading-text" role="status">Waking Alderbrook…</p>
+        <a id="load-fallback" href="./expedition.html" hidden>Open the Forest Expedition</a>
       </div>
-      <div class="desktop-controls"><kbd>W A S D</kbd> Move <span>·</span> <kbd>E</kbd> Interact <span>·</span> <kbd>SPACE</kbd> Attack <span>·</span> <kbd>SHIFT</kbd> Dodge</div>
-      <div id="toast" class="toast" role="status"></div>
-      <dialog id="panel" aria-labelledby="panel-title"><form method="dialog"><button class="icon-button close" aria-label="Close" data-icon="close"></button></form><div id="panel-body"></div></dialog>
-      <div id="loading" class="loading"><p>Lumvee<br /><span>Epochs</span></p><div id="loading-message" role="status">Finding the trail…</div></div>
     </main>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/settlement/main.js"></script>
   </body>
 </html>

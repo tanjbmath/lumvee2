@@ -1,21 +1,33 @@
 # Lumvee: Epochs
 
-Lumvee: Epochs is a standalone 3D adventure RPG. The first playable map is the Forest Epoch, which follows a trail from Embercamp through woodland, river banks, flint ridges and a snowy mountain pass to Heartwood Beacon.
+Alderbrook is a 3D educational civilisation simulator set in the Forest Epoch. Watch citizens cut timber, mine stone, farm, carry goods, go indoors, rest and play. Tap a district occasionally to give it energy. Industry, farms, homes and recreation all support one another.
 
-## Play in your browser
+## Play
 
-Open [Lumvee: Epochs on GitHub Pages](https://tanjbmath.github.io/lumvee2/). GitHub Actions tests and builds the game on pushes to `main`, then publishes the compiled site from `dist/`.
+Open [Lumvee: Epochs on GitHub Pages](https://tanjbmath.github.io/lumvee2/). Drag to pan, scroll or pinch to zoom, and shift-drag, right-drag or twist with two fingers to orbit. Select a district to see its resources and the requirements for its next development. Ready districts also show a gold challenge button.
 
-## Play locally
+A MiniSTEP challenge starts construction after a completed round with at least one correct answer. Choose a subject and the game picks the activity. Choose language and difficulty inside MiniSTEP when offered. A completed challenge settles the cost and construction job together in the local save. Higher scores and difficulty affect costs, construction time and the mix of possible outcomes. Builders reveal the result in the village.
+
+In Design mode, choose a district and one of its buildings. Drag the 3D preview, rotate it, then confirm when the footprint is green. Production, citizen tasks and construction pause while you edit. Rowan’s guide offers English, Bahasa Melayu, 华文 and Mixed dialogue.
+
+Alderbrook saves to this browser in its own versioned slot. Days advance while you actively play. The first Forest settlement supports four districts and several stages of village growth. Later epochs, parent accounts, cloud saves and visits are future phases. MiniSTEP runs within its published embed and keeps its authoritative questions in the original service.
+
+## Develop
 
 Use Node.js 20.19+ within the 20.x release line or Node.js 22.12+.
 
 ```sh
 npm ci
 npm run dev
+npm test
+npm run build
 ```
 
-Open the local address printed by Vite. Use WASD or the arrow keys to move, E to interact, Space to attack, Shift to dodge and I to open the satchel. Touch devices have a joystick and action buttons. The trail map marks the current objective in gold.
+`src/settlement/` contains the simulation, citizen schedules, navigation, layout, MiniSTEP bridge and Three.js presentation. The [settlement asset manifest](src/assets/settlement/ATTRIBUTION.md) documents the KayKit artwork. The production build includes both entry points. GitHub Actions builds and tests pull requests and publishes pushes to `main`.
+
+## Forest Expedition archive
+
+The earlier adventure is still available in Rowan’s guide or at [Forest Expedition](https://tanjbmath.github.io/lumvee2/expedition.html). The archive uses the original browser save. Use WASD or the arrow keys to move, E to interact, Space to attack, Shift to dodge and I to open the satchel. Touch devices have a joystick and action buttons.
 
 ## Forest progression
 

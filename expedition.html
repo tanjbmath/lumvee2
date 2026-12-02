@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#193329" />
+    <link rel="icon" type="image/svg+xml" href="./forest-icon.svg" />
+    <title>Lumvee: Epochs · Forest Epoch</title>
+  </head>
+  <body>
+    <main id="game" aria-label="Lumvee: Epochs Forest Epoch">
+      <div id="world" aria-label="3D game world"></div>
+      <div id="markers" aria-hidden="true"></div>
+      <header class="masthead">
+        <div class="wordmark">Lumvee<span>Epochs</span></div>
+        <div class="epoch"><span class="epoch-icon" data-icon="leaf"></span><div><small>FOREST EPOCH</small><strong id="region">Embercamp</strong></div></div>
+        <button class="icon-button help" id="guide" type="button" aria-label="Open field guide" data-icon="book"></button>
+      </header>
+      <aside class="radar" aria-label="Trail map">
+        <div class="map-frame"><canvas id="minimap" width="232" height="190" aria-hidden="true"></canvas><span class="north">N</span></div>
+        <div class="map-legend" id="objective-key"><i></i> Current objective</div>
+      </aside>
+      <section class="quest" aria-label="Current quest">
+        <div class="quest-kicker"><span data-icon="flag"></span><span>TRAIL JOURNAL</span><span id="steps" aria-hidden="true"></span></div>
+        <h1 id="quest-title">First Light</h1>
+        <p id="quest-detail">Talk to Rowan by the campfire.</p>
+        <div id="requirements"></div>
+      </section>
+      <div class="status" aria-label="Explorer status">
+        <div class="health" id="health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span data-icon="heart"></span><div class="health-track"><i></i></div><b>100</b></div>
+        <button class="icon-button" id="bag" type="button" aria-label="Open satchel" data-icon="bag"></button>
+      </div>
+      <div id="combat-hint" class="combat-hint" aria-hidden="true"></div>
+      <div id="joystick" class="joystick" aria-hidden="true"><i></i></div>
+      <div class="action-bar">
+        <button id="dodge" type="button" class="action secondary" aria-label="Dodge"><span data-icon="wind"></span><kbd>SHIFT</kbd></button>
+        <button id="attack" type="button" class="action secondary" aria-label="Attack"><span data-icon="sword"></span><kbd>SPACE</kbd></button>
+        <button id="interact" type="button" class="action primary" aria-label="Interact" disabled><span data-icon="hand"></span><kbd>E</kbd></button>
+      </div>
+      <div class="desktop-controls"><kbd>W A S D</kbd> Move <span>·</span> <kbd>E</kbd> Interact <span>·</span> <kbd>SPACE</kbd> Attack <span>·</span> <kbd>SHIFT</kbd> Dodge</div>
+      <div id="toast" class="toast" role="status"></div>
+      <dialog id="panel" aria-labelledby="panel-title"><form method="dialog"><button class="icon-button close" aria-label="Close" data-icon="close"></button></form><div id="panel-body"></div></dialog>
+      <div id="loading" class="loading"><p>Lumvee<br /><span>Epochs</span></p><div id="loading-message" role="status">Finding the trail…</div></div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

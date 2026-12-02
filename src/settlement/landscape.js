@@ -1,0 +1,222 @@
+import * as THREE from 'three';
+import { roadDistance, roadPaths } from './layout.js';
+import { workSites } from './definitions.js';
+
+export function randomSource(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+}
+
+const river = z => -27 + 2.25 * Math.sin(z / 9) + 1.6 * Math.cos(z / 15);
+const riverWidth = z => 2.65 + Math.cos(z / 11) * 0.47;
+const waterDistance = (x, z) => Math.abs(x - river(z)) - riverWidth(z);
+export function elevation(x, z) {
+  const bank = waterDistance(x, z);
+  if (bank < 0.9) return THREE.MathUtils.lerp(-1.25, 0.08, THREE.MathUtils.smoothstep(bank, -1.35, 0.85));
+  const outer = THREE.MathUtils.smoothstep(Math.max(Math.abs(x) * 0.86, Math.abs(z)), 18, 38);
+  const meadow = 0.075 * (Math.sin(x * 0.32 + z * 0.2) + Math.cos(z * 0.4 - x * 0.19));
+  return meadow + outer * (1.3 + Math.cos(x / 6 + z / 8) * 0.82 + Math.sin(z / 9 - x / 6) * 0.88);
+}
+
+const groundColors = {
+  grass: new THREE.Color('#80a343'),
+  woodland: new THREE.Color('#426f43'),
+  bank: new THREE.Color('#cdb97a'),
+  riverbed: new THREE.Color('#849779'),
+};
+
+function groundMesh() {
+  const planar = new THREE.PlaneGeometry(154, 154, 104, 104).rotateX(-Math.PI / 2);
+  const points = planar.getAttribute('position');
+  const random = randomSource(405);
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i) + (random() - 0.5) * 0.63;
+    const z = points.getZ(i) + (random() - 0.5) * 0.63;
+    points.setXYZ(i, x, elevation(x,z), z);
+  }
+  const surface = planar.toNonIndexed();
+  const vertices = surface.getAttribute('position');
+  const colors = new Float32Array(vertices.count * 3);
+  for (let i = 0; i < vertices.count; i += 3) {
+    const x = (vertices.getX(i) + vertices.getX(i + 1) + vertices.getX(i + 2)) / 3;
+    const z = (vertices.getZ(i) + vertices.getZ(i + 1) + vertices.getZ(i + 2)) / 3;
+    const bank = waterDistance(x, z);
+    const outer = THREE.MathUtils.smoothstep(Math.max(Math.abs(x) * 0.9, Math.abs(z)), 14, 33);
+    const grass = groundColors.grass.clone().lerp(groundColors.woodland, outer * 0.72);
+    if (bank < 1.8) grass.lerp(bank < -0.4 ? groundColors.riverbed : groundColors.bank, (1 - THREE.MathUtils.smoothstep(bank,-0.1,1.8)) * 0.89);
+    grass.multiplyScalar(0.92 + random() * 0.14 + Math.sin(x * 0.23 + z * 0.39) * 0.055);
+    for (let corner = 0; corner < 3; corner++) grass.toArray(colors, (i + corner) * 3);
+  }
+  planar.dispose();
+  surface.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  surface.computeVertexNormals();
+  const ground = new THREE.Mesh(surface, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  ground.receiveShadow = true;
+  return ground;
+}
+
+function pathMesh(points, width, color) {
+  const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+  const vertices = [], indices = [];
+  for (let i = 0; i <= 45; i++) {
+    const t = i / 45, p = curve.getPoint(t), turn = curve.getTangent(t);
+    for (const sign of [-1, 1]) {
+      const w = width * (0.89 + 0.11 * Math.sin(i * 0.52)) * sign;
+      const x = p.x + turn.z * w, z = p.z - turn.x * w;
+      vertices.push(x, elevation(x,z) + 0.085, z);
+    }
+    if (i) indices.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const path = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 1 }));
+  path.receiveShadow = true;
+  return path;
+}
+
+function addRiver(scene) {
+  const vertices = [], uv = [], indices = [];
+  for (let i = 0; i <= 135; i++) {
+    const z = -69 + i * 1.05, middle = river(z);
+    for (let j = 0; j <= 4; j++) {
+      vertices.push(middle + (j / 2 - 1) * riverWidth(z), -0.30, z);
+      uv.push(j / 4, z);
+      const v = i * 5 + j;
+      if (i && j) indices.push(v - 6, v - 1, v - 5, v - 5, v - 1, v);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  const material = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { time: { value: 0 }, light: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);}',
+    fragmentShader: `varying vec2 vUv; uniform float time, light;
+      void main() {
+        float bank = 1.0 - smoothstep(.03,.39,min(vUv.x,1.0-vUv.x));
+        float ripple = sin(vUv.y*4.1 + 1.6*sin(vUv.x*24.0+vUv.y*.61) - time*1.6);
+        float streak = smoothstep(.91,1.0,ripple) * (.3 + .7*sin(vUv.x*19. + vUv.y*.53)*sin(vUv.x*19. + vUv.y*.53));
+        float foam = .3 * bank * smoothstep(.86,1.0,sin(vUv.y*.93 - time*.8)) + streak*.18;
+        vec3 color = mix(vec3(.17,.50,.51),vec3(.39,.68,.57),bank) + foam*vec3(.39,.58,.49);
+        gl_FragColor = vec4(color*light,1.0);
+      }`,
+  });
+  scene.add(new THREE.Mesh(geometry, material));
+  return material.uniforms;
+}
+
+export function addLandscape(scene) {
+  scene.add(groundMesh());
+  for (const path of roadPaths) scene.add(pathMesh(path, 1.23, '#bd9863'));
+  for (const path of [
+    [[-10, 0],[-11,-2],[-11,-5.3]], [[8,0],[7,-2.9],[7,-4.8]],
+    [[13,-0.05],[12.5,-2.2],[12,-5]], [[-7,0.5],[-7,2.8],[-8,5.1],[-10.5,5.8]],
+    [[11,0.05],[12,1.7],[12,3.2],[11.4,5.4]], [[-23,0.84],[-27,0.6],[-30,0.5],[-36,-2.6]],
+  ]) scene.add(pathMesh(path, 0.63, '#b3a064'));
+  const water = addRiver(scene);
+
+  const patches = new THREE.Group();
+  const ring = new THREE.CircleGeometry(2.05, 38).rotateX(-Math.PI / 2);
+  const plaza = new THREE.Mesh(ring, new THREE.MeshStandardMaterial({color:'#c0a06e'}));
+  plaza.position.y = elevation(0,0) + 0.093;
+  plaza.receiveShadow = true;
+  patches.add(plaza);
+  scene.add(patches);
+  return water;
+}
+
+export function landscapeDecor() {
+  const random = randomSource(64);
+  const decor = [];
+  function add(name, x, z, size, rotation = random() * Math.PI * 2, tint) {
+    decor.push({ name, x, z, size, rotation, tint });
+  }
+  for (let i = 0; i < 620; i++) {
+    const x = (random() - 0.5) * 132, z = (random() - 0.5) * 114;
+    if (waterDistance(x,z) < 0.7 || roadDistance(x,z) < 1.8) continue;
+    const ring = Math.max(Math.abs(x * 0.85), Math.abs(z));
+    if (ring < 18.1 || (z > 10 && ring < 24 && random() < 0.72)) continue;
+    const name = random() < .47 ? 'pine' : random() < .63 ? 'treeLarge' : 'treeSmall';
+    if (decor.some(obj => Math.hypot(obj.x - x, obj.z - z) < 2.3)) continue;
+    add(name, x, z, 3.2 + random() * (z > 12 ? 3.25 : 6), undefined,
+      ['#fff3c6','#c0e4b1','#e0edb0','#fff7da'][i % 4]);
+  }
+  for (let i = 0; i < 520; i++) {
+    const x = (random() - 0.5) * 108, z = (random() - 0.5) * 92;
+    if (waterDistance(x,z) < 0.43 || roadDistance(x,z) < 1.52) continue;
+    // Leave placement areas walkable, concentrating foreground vegetation around the margins.
+    if (Math.abs(x) < 21 && Math.abs(z) < 16.7 && random() < 0.79) continue;
+    const name = random() < .23 ? 'flowers' : random() < .49 ? 'grass' : random() < .67 ? 'bush' : 'rock';
+    add(name, x, z, name === 'rock' ? 0.45 + random() * 0.42 : 0.52 + random() * 0.55);
+  }
+  for (const [x,z,size] of [[-41,-25,12],[-27,-40,17],[-13,-47,18],[1,-43,12],[22,-44,17],[42,-36,13],[47,-15,16]]) {
+    add('mountain', x, z, size, random(), '#d4d8ad');
+  }
+  for (let i = 0; i < 25; i++) {
+    const z = -32 + i * 2.15 + random(), x = river(z) + (i % 2 ? 1 : -1) * riverWidth(z) * (0.61 + random() * .25);
+    add('lily',x,z,0.5 + random() * 0.8);
+  }
+  const at = (name, points) => points.forEach(([x,z,size,angle]) => add(name,x,z,size,angle));
+  at('treeLarge', [[-20.8,-14.3,6.9],[20.5,-16.5,5.1],[20.9,12.7,5.4],[16.4,18.1,5.7],[-20.4,16.4,4.9]]);
+  at('treeSmall', [[20.6,-8.7,3.8],[-22.1,4.7,4.5],[21.8,7.2,4.25],[5,18.7,4.8]]);
+  at('rock', [[-20.9,-12,1.55],[-19.3,-4.9,1.12],[17.4,17.6,1.05],[-22,-5,1.2]]);
+  at('bench', [[-2.56,2.1,1.62,.5],[2.7,-2.7,1.48,-.37]]);
+  at('fence', [[-11.8,15.9,3.5,Math.PI/2],[-15.3,15.9,3.5,Math.PI/2],[-18.7,15.9,3.5,Math.PI/2],[20.8,-12.6,3.3,0],[20.8,-9.4,3.3,0],[19.7,17.1,3.2,Math.PI/2],[16.6,17.1,3.2,Math.PI/2]]);
+  at('crate', [[-12.4,-2.4,.78,.22],[-5.7,2.75,.68,.21],[4,-1.75,.73,.21],[-4.0,-2,.82,-.26]]);
+  at('wood', [[-14.7,-9.2,1.2,.86],[-4.8,-1.9,1.1,.13],[-2.8,2.18,.88,.1]]);
+  at('sack', [[-5.5,3.25,.72,.14],[-6.2,3.4,.65,.9]]);
+  at('flagRed', [[-13.4,-2.3,2.56,.2]]);
+  at('flagBlue', [[10.4,3.15,2.7,-.23],[6.5,13.1,2.4,.15]]);
+  at('banner', [[3.4,-3.1,2.5,.2]]);
+  at('flagYellow', [[-10,3.6,2.3,.2]]);
+  at('wheelbarrow', [[-16,3.3,1.7,.84],[-18,-8.2,1.65,.46]]);
+  at('rock', [[-3.2,.94,.43],[-3.7,1.27,.48],[2.2,1.06,.39],[1.7,2.5,.45],
+    [2.15,-2.27,.48],[-1.4,-2.79,.38],[.9,-2.47,.32],[8.8,1.39,.56],[15.6,1.23,.48]]);
+  at('grass', [[-2.8,-5.3,.71],[2.15,-5.6,.68],[2.6,3.9,.57],[-3.15,3.1,.57],[-2.9,10.5,.85],
+    [-19.7,.96,.73],[-18,1.25,.71],[16.7,-1.08,.71]]);
+  at('flowers', [[-20.45,4.05,1.17],[-20.39,4.72,.87],[3.54,-3.68,.87],[13.25,11.71,.99],[13.74,12.45,1.11]]);
+  at('barrel', [[16.4,2.8,1,0],[15.85,3.1,.74,0]]);
+  at('flowers', [[8.9,-3.15,1.4],[5.3,-3.1,1.1],[16.5,-3.1,1.3],[4.4,3.3,1.15],[8.4,4.9,.85],[17.7,8.9,1.1],[-17.9,7.8,.97],[-13.4,13.7,1.2]]);
+  const { fire } = workSites;
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2;
+    add('rock', fire.x + Math.cos(a) * .59, fire.z + Math.sin(a) * .59, .35, a);
+  }
+  add('wood', fire.x, fire.z, .85, .62);
+  return decor;
+}
+
+export function addInstances(scene, decor, assets) {
+  for (const name of new Set(decor.map(item => item.name))) {
+    const objects = decor.filter(item => item.name === name);
+    const { scene: source, bounds, size, center } = assets[name];
+    const largestDimension = Math.max(size.x, size.y, size.z);
+    const transform = new THREE.Object3D();
+    const centered = new THREE.Matrix4().makeTranslation(-center.x, -bounds.min.y, -center.z);
+    const matrix = new THREE.Matrix4();
+    const tint = new THREE.Color();
+    source.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const instances = new THREE.InstancedMesh(mesh.geometry, mesh.material, objects.length);
+      instances.castShadow = !['grass','flowers','bush','lily'].includes(name);
+      instances.receiveShadow = name !== 'lily';
+      objects.forEach((item, i) => {
+        const y = name === 'lily' ? -.29 : elevation(item.x,item.z);
+        transform.position.set(item.x, y, item.z);
+        transform.rotation.y = item.rotation;
+        transform.scale.setScalar(item.size / largestDimension);
+        transform.updateMatrix();
+        matrix.copy(transform.matrix).multiply(centered).multiply(mesh.matrixWorld);
+        instances.setMatrixAt(i, matrix);
+        instances.setColorAt(i, tint.set(item.tint ?? '#ffffff'));
+      });
+      scene.add(instances);
+    });
+  }
+}
