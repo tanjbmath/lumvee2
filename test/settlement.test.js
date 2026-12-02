@@ -582,3 +582,22 @@ test('recruitment is a paid, permanent surprise outcome with a real workplace an
   restored.recruits.industry = 'invalid';
   assert.throws(()=>decodeSettlement(JSON.stringify(restored)));
 });
+
+test('a new farmer works a separate completed field and harvests crops', () => {
+  const state = ample();
+  const mill = settleLesson(state,request('agriculture','mill'),result,() => 0);
+  mill.elapsed = mill.duration;
+  stepSettlement(state,0);
+  const field = settleLesson(state,request('agriculture','field'),result,() => 0);
+  assert.equal(field.pose.kind,'secondField');
+  field.elapsed = field.duration;
+  stepSettlement(state,0);
+  const reward = settleLesson(state,request('agriculture','hire'),result,() => 0);
+  assert.equal(reward.type,'recruitment');
+  const village = createCitizens(state,noIllness);
+  const phases = tick(state,village,95);
+  assert.ok(phases['recruit-agriculture'].has('till'));
+  assert.ok(phases['recruit-agriculture'].has('water'));
+  assert.ok(phases['recruit-agriculture'].has('harvest'));
+  assert.ok(Object.values(state.crops[field.pose.id] ?? []).some(value=>value !== null));
+});

@@ -327,6 +327,7 @@ export function settleLesson(state, request, result, random = Math.random) {
     state.gold -= Math.floor(cost.gold * discount);
     state.districts[sector].resource -= Math.floor(cost.resource * discount);
     state.lessons.push({ id, activity });
+    state.nextId++;
     state.recruits[sector] = site.id;
     state.districts[sector].level += 1;
     state.discoveries.push(`workforce-${sector}`);
