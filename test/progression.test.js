@@ -7,7 +7,7 @@ import { decodeSettlement, newSettlement, settleLesson, stepSettlement } from '.
 
 const districtIds = Object.keys(sectors);
 
-function commission(state, sector, id = state.nextId, choose = .27) {
+function commission(state, sector, id = state.nextId, choose = .30) {
   state.gold = 10000;
   state.districts[sector].resource = 10000;
   return settleLesson(state,{ id:String(id),sector,activity:'arithmetic-practice' },
@@ -105,4 +105,22 @@ test('completed township buildings bring new routines and those citizens survive
   const reloaded = createCitizens(decodeSettlement(JSON.stringify(state)));
   assert.equal(reloaded.people.find(person=>person.id === 'lark').phase,lark.phase);
   assert.equal(reloaded.people.find(person=>person.id === 'wren').placeId,wren.placeId);
+});
+
+test('mixed building and recruitment rewards preserve the route to epoch readiness', () => {
+  const state = newSettlement();
+  let hires = 0;
+  for (let i = 0; i < 80 && !forestProgress(state).ready; i++) {
+    const district = districtIds[i % districtIds.length];
+    const before = forestProgress(state);
+    const job = commission(state,district,`mixed-${i}`,i % 2 ? .05 : .999);
+    assert.ok(job);
+    if (job.type === 'recruitment') hires++;
+    else finish(state,job);
+    assert.equal(forestProgress(state).projects,before.projects+1);
+  }
+  assert.ok(hires > 0);
+  assert.ok(hires <= districtIds.length);
+  assert.equal(forestProgress(state).ready,true);
+  assert.equal(forestProgress(decodeSettlement(JSON.stringify(state))).ready,true);
 });

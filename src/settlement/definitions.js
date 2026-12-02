@@ -193,6 +193,16 @@ export const tuning = {
   goldStep: 28,
   resourceStep: 16,
   scores: { easy: 1, medium: 1.2, hard: 1.45 },
+  rewardRarity: {
+    // Ordered catalogue slots: two common, one uncommon, one rare; township
+    // landmark is also rare, but still requires its existing milestone.
+    developmentTiers: [0,0,1,2],
+    matureTier: 2,
+    baseWeights: [1,.55,.18],
+    difficultyBoost: { easy:.7, medium:1.6, hard:3.2 },
+    // Conditional probability of an eligible, one-time recruit.
+    recruitment: { easy:[.04,.12], medium:[.09,.26], hard:[.16,.42] },
+  },
   construction: { frame: 25, field: 19, mill: 30, fair: 24, work: 26, orchard: 22 },
   plotBuildSeconds: 72,
   baseLandGold: 5000,

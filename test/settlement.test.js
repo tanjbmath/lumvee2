@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advise } from '../src/settlement/advisor.js';
 import { createCitizens } from '../src/settlement/citizens.js';
+import { developmentTier, developmentWeights, recruitmentChance } from '../src/settlement/rarity.js';
 import { goldStore, healthClinic, landPlots, riverAt, sectors, tuning } from '../src/settlement/definitions.js';
 import { entrance, makeNavigation, placementProblem } from '../src/settlement/layout.js';
 import { chooseLesson, lessonMessage } from '../src/settlement/lessons.js';
@@ -176,7 +177,7 @@ test('the expanded map migrates existing saves with their placements, citizens a
   }];
   legacy.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(legacy));
-  assert.equal(restored.version,6);
+  assert.equal(restored.version,7);
   assert.equal(restored.time,legacy.time);
   assert.equal(restored.gold,legacy.gold);
   assert.deepEqual(restored.buildings.slice(0,legacy.buildings.length),legacy.buildings);
@@ -247,7 +248,7 @@ test('seven-district saves add Willowrest without replacing paid work or resetti
   prior.citizens = [{ id:'moss', x:-12,z:-7,facing:.4,phase:'carry',elapsed:4,duration:0,round:3 }];
   prior.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(prior));
-  assert.equal(restored.version,6);
+  assert.equal(restored.version,7);
   assert.equal(restored.gold,prior.gold);
   assert.equal(restored.time,prior.time);
   assert.equal(restored.forestMilestoneFloor,prior.forestMilestoneFloor);
@@ -547,4 +548,107 @@ test('existing landmarks keep their saved placements and can be moved onto extra
   assert.match(placementProblem(landmark,occupied(state),state.ownedPlots),/extra plot/);
   state.ownedPlots.push('eastgate');
   assert.equal(storeBuildSites(state,'trailStone')[0].sector,'eastgate');
+});
+
+test('recruitment is a paid, permanent surprise outcome with a real workplace and no duplicate worker', () => {
+  const state = ample();
+  const first = settleLesson(state,request('industry','build-first'),result,() => 0);
+  assert.equal(first.pose.kind,'sawmill');
+  first.elapsed = first.duration;
+  stepSettlement(state,0);
+  state.gold = 2000;
+  state.districts.industry.resource = 400;
+  const village = createCitizens(state,noIllness);
+  const originalCount = village.people.length;
+  const gold = state.gold;
+  const reward = settleLesson(state,request('industry','hire-first'),result,() => 0);
+  assert.deepEqual(reward,{type:'recruitment',sector:'industry'});
+  assert.equal(state.recruits.industry,first.pose.id);
+  assert.ok(state.gold < gold);
+  assert.equal(state.jobs.length,0);
+  assert.equal(state.districts.industry.level,3);
+  assert.ok(state.discoveries.includes('workforce-industry'));
+  assert.equal(settleLesson(state,request('industry','hire-first'),result,() => assert.fail('Duplicate roll')),null);
+  village.rebuild();
+  village.rebuild();
+  assert.equal(village.people.length,originalCount+1);
+  const phases = tick(state,village,60);
+  assert.ok(phases['recruit-industry'].has('inside'));
+  assert.ok(phases['recruit-industry'].has('exit'));
+  village.snapshot();
+  const restored = decodeSettlement(JSON.stringify(state));
+  const loaded = createCitizens(restored,noIllness);
+  assert.equal(loaded.people.filter(p=>p.id==='recruit-industry').length,1);
+  assert.equal(loaded.details(loaded.people.find(p=>p.id==='recruit-industry')).occupation,'Artisan');
+  restored.recruits.industry = 'invalid';
+  assert.throws(()=>decodeSettlement(JSON.stringify(restored)));
+});
+
+test('a new farmer works a separate completed field and harvests crops', () => {
+  const state = ample();
+  const mill = settleLesson(state,request('agriculture','mill'),result,() => 0);
+  mill.elapsed = mill.duration;
+  stepSettlement(state,0);
+  const field = settleLesson(state,request('agriculture','field'),result,() => 0);
+  assert.equal(field.pose.kind,'secondField');
+  field.elapsed = field.duration;
+  stepSettlement(state,0);
+  const reward = settleLesson(state,request('agriculture','hire'),result,() => 0);
+  assert.equal(reward.type,'recruitment');
+  const village = createCitizens(state,noIllness);
+  const phases = tick(state,village,95);
+  assert.ok(phases['recruit-agriculture'].has('till'));
+  assert.ok(phases['recruit-agriculture'].has('water'));
+  assert.ok(phases['recruit-agriculture'].has('harvest'));
+  assert.ok(Object.values(state.crops[field.pose.id] ?? []).some(value=>value !== null));
+});
+
+test('rarity odds increase with difficulty and accuracy for every eligible district pool', () => {
+  const difficulties = ['easy','medium','hard'];
+  const ratio = (weights,tiers,minimum) => weights.reduce((sum,w,i)=>sum+(tiers[i]>=minimum?w:0),0)
+    / weights.reduce((sum,w)=>sum+w,0);
+  for (const [sector,spec] of Object.entries(sectors)) {
+    const catalog = [...spec.developments,spec.mature].map(kind=>({kind}));
+    // Every nonempty eligibility subset, including pools depleted of common rewards.
+    for (let mask=1; mask < (1<<catalog.length); mask++) {
+      const pool = catalog.filter((_,i)=>mask & (1<<i));
+      const tiers = pool.map(({kind})=>developmentTier(sector,kind));
+      for (const minimum of [1,2]) {
+        if (!tiers.some(t=>t>=minimum) || !tiers.some(t=>t<minimum)) continue;
+        const odds = difficulties.map(difficulty=>ratio(developmentWeights(sector,pool,{score:80,difficulty}),tiers,minimum));
+        assert.ok(odds[0] > 0 && odds[0] < odds[1] && odds[1] < odds[2],sector);
+        for (const difficulty of difficulties) {
+          const scores = [10,50,100].map(score=>ratio(developmentWeights(sector,pool,{score,difficulty}),tiers,minimum));
+          assert.ok(scores[0] < scores[1] && scores[1] < scores[2],sector);
+        }
+      }
+    }
+  }
+  for (const score of [10,50,100]) {
+    const odds = difficulties.map(difficulty=>recruitmentChance({score,difficulty}));
+    assert.ok(odds[0] > 0 && odds[0] < odds[1] && odds[1] < odds[2] && odds[2] < 1);
+  }
+  for (const difficulty of difficulties) assert.ok(recruitmentChance({score:10,difficulty}) < recruitmentChance({score:100,difficulty}));
+});
+
+test('difficulty changes actual surprise selection without bypassing eligibility', () => {
+  const fresh = ample();
+  const initial = settleLesson(fresh,request('industry','initial'),{score:100,difficulty:'hard'},()=>.999);
+  assert.equal(initial.pose.kind,sectors.industry.developments.at(-1));
+  assert.notEqual(initial.pose.kind,sectors.industry.mature);
+  initial.elapsed=initial.duration;
+  stepSettlement(fresh,0);
+  const source = JSON.stringify(fresh);
+  for (const difficulty of ['easy','medium','hard']) {
+    const state=decodeSettlement(source);
+    const reward=settleLesson(state,request('industry','next'),{score:80,difficulty},()=>.20);
+    assert.equal(reward.type === 'recruitment',difficulty !== 'easy');
+    if (reward.type === 'recruitment') {
+      const saved=decodeSettlement(JSON.stringify(state));
+      assert.equal(saved.recruits.industry,initial.pose.id);
+      assert.equal(settleLesson(saved,request('industry','next'),{score:100,difficulty:'hard'},()=>assert.fail('Reroll')),null);
+      const subsequent=settleLesson(saved,request('industry','another'),{score:100,difficulty:'hard'},()=>0);
+      assert.ok(subsequent?.pose);
+    }
+  }
 });

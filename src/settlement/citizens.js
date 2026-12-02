@@ -2,6 +2,7 @@ import { buildings, buildAreas, distance, healthClinic, isPlotShelter, orchardTr
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
 import { deliver, healthcareConditions, occupied, townBonuses } from './simulation.js';
 import { exportsByRole, marketHasRoom, stockMarket } from './trade.js';
+import { recruitSpecs } from './recruits.js';
 
 export const roster = [
   { id: 'moss', name: 'Moss', role: 'chop', sector: 'industry', model: 'hero', tint: '#ffe0ac', x: -15, z: -8.3, speed: 2.2 },
@@ -44,7 +45,7 @@ const illnessEligible = new Set(['idle','travel','work','door','rest','social'])
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
   'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
   'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft',
-  'careSupplies','carePour','exportCarry','exportDrop', ...patientPhases]);
+  'careSupplies','carePour','exportCarry','exportDrop','arrive', ...patientPhases]);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
@@ -112,7 +113,23 @@ export function createCitizens(state, random = Math.random) {
       }));
     }
   }
+  function welcomeRecruits() {
+    for (const [sector,siteId] of Object.entries(state.recruits ?? {})) {
+      const id = `recruit-${sector}`;
+      if (people.some(person => person.id === id)) continue;
+      const site = byId(siteId), spec = recruitSpecs[sector];
+      if (!site || !spec) continue;
+      people.push(citizenFrom({
+        id, name:spec.name, role:sector === 'agriculture' ? 'farm' : 'staff',
+        sector, model:spec.model, tint:spec.tint, speed:2.03, recruitSite:siteId,
+      },{
+        ...nav.project(entrance(site,1.25)), facing:site.angle, phase:'arrive',
+        elapsed:0, duration:0, round:0, placeId:siteId,
+      }));
+    }
+  }
   welcomeTownshipCitizens();
+  welcomeRecruits();
   const activeProject = person => {
     const available = state.jobs.filter(job => !people.some(other => other !== person && other.projectId === job.id));
     const principal = people.find(other => other.id === 'ash');
@@ -138,7 +155,11 @@ export function createCitizens(state, random = Math.random) {
     const shops = state.buildings.filter(b => b.sector === 'industry' && buildings[b.kind].indoor);
     const shop = loops(shops, person.round);
     const fields = state.buildings.filter(b => b.sector === 'agriculture' && buildings[b.kind].style === 'field');
-    const field = fields.find(item => item.id === person.placeId) ?? loops(fields, person.round);
+    const reserved = state.recruits?.agriculture;
+    const availableFields = person.recruitSite && person.role === 'farm'
+      ? fields.filter(item => item.id === person.recruitSite)
+      : fields.filter(item => item.id !== reserved);
+    const field = fields.find(item => item.id === person.placeId) ?? loops(availableFields.length ? availableFields : fields, person.round);
     const windmills = state.buildings.filter(b => b.sector === 'agriculture' && buildings[b.kind].indoor);
     const fieldIndex = person.id === 'poppy' ? person.round * 2 % 3 : 3 + person.round * 2 % 3;
     const row = person.row ?? fieldIndex;
@@ -180,6 +201,7 @@ export function createCitizens(state, random = Math.random) {
     return !person.moving;
   }
   const pausePoint = person => {
+    if (person.recruitSite) return entrance(byId(person.recruitSite),2.4);
     if (person.workplace) return entrance(workplace(person),1.8);
     const [x, z] = { chop: [-13.7, -3.4], mine: [-12.1, -3.25], farm: person.id === 'poppy' ? [-5.8, 4.8] : [-7.8, 5.7],
       home: person.id === 'briar' ? [4.3, -3.8] : [10.3, -3.5], play: person.id === 'pip' ? [10, 3.7] : [16.3, 3.95], builder: [-5, -1.9],
@@ -260,6 +282,9 @@ export function createCitizens(state, random = Math.random) {
       return;
     }
     switch (person.phase) {
+      case 'arrive':
+        if (move(person,entrance(byId(person.recruitSite),2.8),dt)) finish(person);
+        break;
       case 'standby':
         if (project) {
           person.projectId = project.id;
@@ -286,6 +311,9 @@ export function createCitizens(state, random = Math.random) {
           phase(person,'careSupplies');
         } else if (dueForRest(person) || isBuilder) {
           phase(person, 'rest');
+        } else if (role === 'staff') {
+          person.placeId = person.recruitSite;
+          phase(person,'door');
         } else if (person.workplace) {
           person.placeId = workplace(person).id;
           phase(person,'travel');
@@ -300,6 +328,9 @@ export function createCitizens(state, random = Math.random) {
           phase(person, buildings[t.venue.kind].indoor ? 'door' : 'travel');
         } else {
           if (role === 'farm') {
+            // Let any existing farmer finish a row already in the reserved field.
+            if (person.recruitSite && people.some(other => other !== person && other.role === 'farm'
+              && other.placeId === person.recruitSite && other.row === t.row)) break;
             person.placeId = t.field.id;
             person.row = t.row;
           }
@@ -476,7 +507,7 @@ export function createCitizens(state, random = Math.random) {
         break;
       case 'exit':
         if (move(person, entrance(namedPlace), dt, true)) {
-          if (['home','play','study','healer'].includes(role)) deliver(state, person.sector);
+          if (['home','play','study','healer','staff'].includes(role)) deliver(state, person.sector);
           if (role === 'home') phase(person, 'rest');
           else finish(person);
         }
@@ -538,6 +569,7 @@ export function createCitizens(state, random = Math.random) {
     nav = makeNavigation(occupied(state),state.ownedPlots);
     bonuses = townBonuses(state);
     welcomeTownshipCitizens();
+    welcomeRecruits();
     for (const person of people) {
       person.path = null;
       if (movedId && movedId === person.placeId && interiorPhases.has(person.phase)) {
@@ -600,6 +632,7 @@ export function createCitizens(state, random = Math.random) {
       ?? (isPlotShelter(place) ? place.sector : person.sector)];
     let activity = actions[mode];
     switch (mode) {
+      case 'arrive': activity = 'Arriving in the village'; break;
       case 'travel': activity = outwardTasks[role]; break;
       case 'work': activity = role === 'chop' ? 'Chopping timber' : 'Mining stone'; break;
       case 'pick': activity = `Picking up ${goods[role]}`; break;
@@ -618,7 +651,7 @@ export function createCitizens(state, random = Math.random) {
       case 'enter':
       case 'returnInside': activity = `Entering ${placeName ?? 'the building'}`; break;
       case 'inside': {
-        const action = { home: 'Spending time at home', study: 'Studying', play: 'Spending time with friends', healer: 'Preparing care supplies' }[role] ?? 'Working';
+        const action = { staff: recruitSpecs[person.sector]?.task, home: 'Spending time at home', study: 'Studying', play: 'Spending time with friends', healer: 'Preparing care supplies' }[role] ?? 'Working';
         activity = placeName ? `${action} inside ${placeName}` : `${action} indoors`;
         break;
       }
@@ -626,7 +659,7 @@ export function createCitizens(state, random = Math.random) {
       case 'tendReturn': activity = `Returning to ${placeName ?? 'the nursery'}`; break;
       case 'sleep': activity = person.resume === 'rise' ? 'Sleeping' : 'Resting'; break;
     }
-    return { occupation: occupations[role], district, activity: activity ?? actions.idle };
+    return { occupation: person.recruitSite ? recruitSpecs[person.sector].occupation : occupations[role], district, activity: activity ?? actions.idle };
   }
   function followPoint(person) {
     const place = (person.phase === 'inside' || person.phase === 'standby') && byId(person.placeId);

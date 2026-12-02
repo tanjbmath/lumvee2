@@ -3,6 +3,8 @@ import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, gol
 import { placementProblem } from './layout.js';
 import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, validTrade } from './trade.js';
+import { recruitSite, validRecruits } from './recruits.js';
+import { developmentWeights, recruitmentChance } from './rarity.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
@@ -17,10 +19,10 @@ const isLanguage = language => Object.hasOwn(languages, language);
 
 export function newSettlement() {
   return {
-    version: 6, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
+    version: 7, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
-    jobs: [], discoveries: [], lessons: [], ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
+    jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
     nextId: 1, citizens: null, crops: {}, felledAt: null, forestMilestoneFloor: 0,
   };
 }
@@ -43,7 +45,7 @@ export function decodeSettlement(raw) {
     && [item.x, item.z, item.angle].every(Number.isFinite)
     && Number.isSafeInteger(item.level) && item.level > 0;
   const requiredStarters = version === 1 ? startingBuildings : version === 2 ? previousStarters : allStarters;
-  if (![1,2,3,4,5,6].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
+  if (![1,2,3,4,5,6,7].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
     || !Array.isArray(owned) || new Set(owned).size !== owned.length || !owned.every(id=>Object.hasOwn(landPlots,id))
     || !Array.isArray(unplaced) || new Set(unplaced).size !== unplaced.length
     || !unplaced.every(kind=>typeof kind === 'string' && Object.hasOwn(goldStore,kind))
@@ -58,6 +60,7 @@ export function decodeSettlement(raw) {
     || state.buildings.some(item=>unplaced.includes(item.kind))
     || !requiredStarters.every(start => state.buildings.some(building => building.id === start.id && building.kind === start.kind && building.sector === start.sector))
     || new Set(state.buildings.map(building => building.id)).size !== state.buildings.length
+    || (version >= 7 && !validRecruits(state,state.recruits))
     || !Array.isArray(state.jobs) || !state.jobs.every(job => validPose(job.pose) && !Object.hasOwn(goldStore,job.pose.kind)
       && typeof job.id === 'string' && nonnegative(job.elapsed) && nonnegative(job.duration) && job.duration > 0
       && typeof job.upgrade === 'boolean' && (!job.upgrade || state.buildings.some(building => building.id === job.pose.id)))
@@ -79,7 +82,8 @@ export function decodeSettlement(raw) {
   state.unplacedLandmarks = unplaced;
   state.trade = version >= 5 ? state.trade : newTrade();
   state.trade.staffed ??= true;
-  state.version = 6;
+  state.recruits = version >= 7 ? state.recruits : {};
+  state.version = 7;
   state.crops ??= {};
   state.felledAt ??= null;
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
@@ -315,11 +319,26 @@ export function settleLesson(state, request, result, random = Math.random) {
 
   const options = developmentOptions(state, sector);
   const strength = (result.score / 100) * tuning.scores[result.difficulty];
-  // Better lessons make a substantial development likelier. Any difficulty can discover all of them.
+  const cost = upgradeCost(state, sector);
+  const discount = 0.78 + 0.22 * (1 - clamp(strength, 0, 1));
+  const site = recruitSite(state,sector);
+  // Only roll for a worker when a suitable finished workplace exists.
+  // Rarity odds increase with difficulty and accuracy, not eligibility.
+  if (site && random() < recruitmentChance(result)) {
+    state.gold -= Math.floor(cost.gold * discount);
+    state.districts[sector].resource -= Math.floor(cost.resource * discount);
+    state.lessons.push({ id, activity });
+    state.nextId++;
+    state.recruits[sector] = site.id;
+    state.districts[sector].level += 1;
+    state.discoveries.push(`workforce-${sector}`);
+    return { type:'recruitment', sector };
+  }
+  // Explicit rarity tiers, rather than model size, determine the weighted draw.
+  // The existing placement and township gates are applied before the draw.
   let pose, upgrade = false;
   if (options.length) {
-    const weighted = options.map(candidate => buildings[candidate.kind].size * (0.4 + strength)
-      + (11 - buildings[candidate.kind].size) * (1.6 - strength));
+    const weighted = developmentWeights(sector,options,result);
     let pick = random() * weighted.reduce((sum, weight) => sum + weight, 0);
     pose = options.find((_, i) => (pick -= weighted[i]) < 0) ?? options.at(-1);
   } else {
@@ -331,8 +350,6 @@ export function settleLesson(state, request, result, random = Math.random) {
   }
   pose.finish = rollFinish(strength,pose.finish,random);
   const style = buildings[pose.kind].style;
-  const cost = upgradeCost(state, sector);
-  const discount = 0.78 + 0.22 * (1 - clamp(strength, 0, 1));
   const job = {
     id: `project-${state.nextId++}`, pose, upgrade, elapsed: 0,
     duration: (tuning.construction[style] + (sectors[sector].supply ? 20 : 0)) * (1.13 - 0.22 * clamp(strength, 0, 1.45)),
