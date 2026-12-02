@@ -1,4 +1,4 @@
-import { buildings, distance, healthClinic, orchardTrees, sectors, tuning, workSites as sites } from './definitions.js';
+import { buildings, buildAreas, distance, healthClinic, landPlots, orchardTrees, tuning, workSites as sites } from './definitions.js';
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
 import { deliver, healthcareConditions, occupied } from './simulation.js';
 
@@ -84,7 +84,7 @@ function validRecord(record) {
 }
 
 export function createCitizens(state, random = Math.random) {
-  let nav = makeNavigation(occupied(state));
+  let nav = makeNavigation(occupied(state),state.ownedPlots);
   function citizenFrom(person, fallback) {
     const saved = Array.isArray(state.citizens) && state.citizens.find(record => record?.id === person.id);
     const hasPlace = !interiorPhases.has(saved?.phase) || state.buildings.some(pose => pose.id === saved.placeId);
@@ -142,7 +142,10 @@ export function createCitizens(state, random = Math.random) {
     const row = person.row ?? fieldIndex;
     const { plant, edge: fieldEdge, work: fieldWork } = fieldSpots(field)[row];
     const recreation = state.buildings.filter(b => b.sector === 'entertainment' && b.kind !== 'camp');
-    const venue = recreation.length && person.round % 2 ? loops(recreation, person.round) : byId('green');
+    const shelters = person.role === 'play' && person.round % 6 === person.id.length % 3
+      ? state.buildings.filter(pose=>Object.hasOwn(landPlots,pose.sector)) : [];
+    const venue = shelters.length ? loops(shelters,Math.floor(person.round / 6) + Number(person.id === 'juniper'))
+      : recreation.length && person.round % 2 ? loops(recreation, person.round) : byId('green');
     return { home, shop, field, plant, fieldEdge, fieldWork, row, venue, mill: loops(windmills, person.round) };
   }
   function move(person, target, dt, direct = false) {
@@ -330,12 +333,13 @@ export function createCitizens(state, random = Math.random) {
           const side = person.id === 'pip' ? -1 : 1;
           if (venue.id === 'green') destination = { x:sites.fire.x + side*1.5, z:sites.fire.z - .45 };
           else if (venue.kind === 'storyPavilion') destination = entrance(venue,2.5,side*1.2);
+          else if (Object.hasOwn(landPlots,venue.sector)) destination = entrance(venue,1.5,side*1.2);
           else destination = entrance(venue);
         }
         if (!move(person, destination, dt)) break;
         if (role === 'farm') phase(person,'farmApproach');
         else {
-            const place = venue?.kind === 'storyPavilion' ? entrance(venue) : venue;
+            const place = venue?.kind === 'storyPavilion' || Object.hasOwn(landPlots,venue?.sector) ? entrance(venue) : venue;
             face(person,role === 'play' ? (venue.id === 'green' ? sites.fire : place) : sites[role]);
           phase(person,role === 'play' ? 'social' : 'work',role === 'play' ? 5.2 : 4.95);
         }
@@ -388,7 +392,7 @@ export function createCitizens(state, random = Math.random) {
         }
         break;
       case 'prepare': {
-        const supply = sectors[job.pose.sector].supply;
+        const supply = buildAreas[job.pose.sector].supply;
         const stock = supply ? fromArray(supply) : { x: job.pose.x < 0 ? -2.6 : 2.6, z: job.pose.z < 0 ? -1.08 : 1.08 };
         if (move(person,stock,dt)) phase(person, 'pick', 0.95);
         break;
@@ -451,7 +455,7 @@ export function createCitizens(state, random = Math.random) {
         break;
       case 'social':
         if (ready) {
-          deliver(state, person.sector);
+          if (!Object.hasOwn(landPlots,namedPlace?.sector)) deliver(state, person.sector);
           if (person.round % 2) phase(person, 'rest');
           else finish(person);
         }
@@ -502,7 +506,7 @@ export function createCitizens(state, random = Math.random) {
     }
   }
   function rebuild(movedId) {
-    nav = makeNavigation(occupied(state));
+    nav = makeNavigation(occupied(state),state.ownedPlots);
     welcomeTownshipCitizens();
     for (const person of people) {
       person.path = null;
@@ -544,8 +548,13 @@ export function createCitizens(state, random = Math.random) {
     if (mode === 'careStand' || mode === 'careRise') motion = 'wake';
     if (mode === 'carePour') { motion = 'pour'; tool = 'mug'; }
     if (mode === 'social') {
-      motion = time >= 1.65 && time < 3.4 ? (person.id === 'pip' ? 'play' : 'cheer') : 'talk';
-      if (role === 'play' && time > 3.4) tool = 'mug';
+      if (Object.hasOwn(landPlots,byId(person.placeId)?.sector)) {
+        motion = 'sit';
+        tool = 'mug';
+      } else {
+        motion = time >= 1.65 && time < 3.4 ? (person.id === 'pip' ? 'play' : 'cheer') : 'talk';
+        if (role === 'play' && time > 3.4) tool = 'mug';
+      }
     }
     return { motion, tool, hidden: mode === 'inside' || mode === 'standby', sleeping: mode === 'sleep' && dueForRest(person),
       unwell: person.careSlot != null && mode !== 'careRise', carry };
@@ -555,7 +564,8 @@ export function createCitizens(state, random = Math.random) {
     const place = byId(person.placeId);
     const placeName = buildings[place?.kind]?.name;
     const job = person.projectId && state.jobs.find(entry => entry.id === person.projectId);
-    const district = sectors[patientPhases.has(mode) ? 'healthcare' : job?.pose.sector ?? person.sector];
+    const district = buildAreas[patientPhases.has(mode) ? 'healthcare' : job?.pose.sector
+      ?? (Object.hasOwn(landPlots,place?.sector) ? place.sector : person.sector)];
     let activity = actions[mode];
     switch (mode) {
       case 'travel': activity = outwardTasks[role]; break;
@@ -566,7 +576,8 @@ export function createCitizens(state, random = Math.random) {
       case 'build': activity = 'Working on a surprise project'; break;
       case 'social':
         activity = role === 'story' ? 'Telling a story at the pavilion'
-          : place?.kind === 'storyPavilion' ? 'Listening to a story' : actions.social;
+          : place?.kind === 'storyPavilion' ? 'Listening to a story'
+          : Object.hasOwn(landPlots,place?.sector) ? `Taking a break at the ${placeName}` : actions.social;
         break;
       case 'tend': activity = place?.kind === 'orchard' ? 'Watering the orchard trees' : actions.tend; break;
       case 'door': activity = `Heading to ${placeName ?? 'the building'}`; break;

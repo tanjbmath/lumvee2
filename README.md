@@ -14,6 +14,8 @@ Era readiness requires a mature town with 40 completed projects, at least three 
 
 As Timberworks produces more, villagers are more likely to feel unwell. A heart marks a citizen who slows down and heads to Willowrest Clinic to rest. Sage prepares care supplies while residents recover automatically. Building up Willowrest reduces illness and shortens recovery.
 
+Open Districts and scroll to Land plots to visit Alder Beach or either group of woodland parcels. The beach and each woodland entrance open from a village route. Further woodland parcels require ownership of a parcel sharing an edge. A plot stays in your town once bought with Gold. You can leave it open or spend Gold to build a Beach Pavilion or Woodland Shelter. Their finished resting places ease village stress, and the buildings can be moved for free in Design mode.
+
 In Design mode, choose a district and one of its buildings. Drag the 3D preview, rotate it, then confirm when the footprint is green. On touchscreens, drag the ground beside the preview to pan the camera. Production, citizen tasks and construction pause while you edit. Undo last move restores the previous placement during the current design session. Rowan’s guide offers English, Bahasa Melayu, 华文 and Mixed dialogue.
 
 Alderbrook saves to this browser in its own versioned slot. Days advance while you actively play. The expanded map adds space in each original district and includes building areas to the north and east, with Willowrest on the southern road. Existing layouts, progress and already-paid construction carry forward. Later epochs, parent accounts, cloud saves and visits are future phases. MiniSTEP runs within its published embed and keeps its authoritative questions in the original service.

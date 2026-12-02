@@ -1,4 +1,4 @@
-import { buildings, clamp, expansionBuildings, healthClinic, sectors, startingBuildings, tuning } from './definitions.js';
+import { buildings, clamp, expansionBuildings, healthClinic, landPlots, sectors, startingBuildings, tuning } from './definitions.js';
 import { placementProblem } from './layout.js';
 import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 
@@ -14,22 +14,26 @@ const isLanguage = language => Object.hasOwn(languages, language);
 
 export function newSettlement() {
   return {
-    version: 3, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
+    version: 4, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
     districts: sectorMap(() => newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
-    jobs: [], discoveries: [], lessons: [], nextId: 1, citizens: null, crops: {}, felledAt: null, forestMilestoneFloor: 0,
+    jobs: [], discoveries: [], lessons: [], ownedPlots: [], nextId: 1, citizens: null, crops: {}, felledAt: null, forestMilestoneFloor: 0,
   };
 }
 
 export function decodeSettlement(raw) {
   if (raw === null) return newSettlement();
   const state = JSON.parse(raw);
-  const validPose = item => item && typeof item.id === 'string' && Object.hasOwn(buildings, item.kind)
-    && Object.hasOwn(sectors, item.sector) && [item.x, item.z, item.angle].every(Number.isFinite)
-    && Number.isSafeInteger(item.level) && item.level > 0;
   const version = state?.version;
+  const owned = version === 4 ? state.ownedPlots : [];
+  const validPose = item => item && typeof item.id === 'string' && Object.hasOwn(buildings, item.kind)
+    && (Object.hasOwn(sectors,item.sector) ? buildings[item.kind].price == null
+      : owned.includes(item.sector) && item.id === `plot-${item.sector}` && landPlots[item.sector].kind === item.kind)
+    && [item.x, item.z, item.angle].every(Number.isFinite)
+    && Number.isSafeInteger(item.level) && item.level > 0;
   const requiredStarters = version === 1 ? startingBuildings : version === 2 ? previousStarters : allStarters;
-  if (![1,2,3].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
+  if (![1,2,3,4].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
+    || !Array.isArray(owned) || new Set(owned).size !== owned.length || !owned.every(id=>Object.hasOwn(landPlots,id))
     || !isLanguage(state.language) || !Number.isSafeInteger(state.nextId) || state.nextId < 1
     || typeof state.hasSeenGuide !== 'boolean' || !requiredStarters.every(({ sector }) => {
       const d = state.districts?.[sector];
@@ -54,8 +58,9 @@ export function decodeSettlement(raw) {
       state.districts[pose.sector] ??= newDistrict(state.time);
       state.buildings.push({ ...pose, level: 1 });
     }
-    state.version = 3;
   }
+  state.ownedPlots = owned;
+  state.version = 4;
   state.crops ??= {};
   state.felledAt ??= null;
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
@@ -72,8 +77,9 @@ export function conditions(state) {
   const demand = Math.max(0, presence('industry') - presence('entertainment') * 0.72 - 0.32);
   const food = clamp(0.83 + (presence('agriculture') - presence('residential') * 0.78) * 0.23 + stewardship * .05, 0.48, 1.22);
   const workers = clamp(0.8 + (presence('residential') - presence('industry') * 0.63) * 0.22, 0.51, 1.25);
+  const restPlaces = state.buildings.filter(building=>Object.hasOwn(landPlots,building.sector)).length;
   return {
-    food, workers, stressTarget: clamp(0.1 + demand * 0.22, 0.06, 0.83),
+    food, workers, stressTarget: Math.max(.06,clamp(.1 + demand * .22,.06,.83) - Math.min(.12,restPlaces * .06)),
     industry: food * workers * (1 - state.stress * 0.44) * (1 + Math.min(.22,research * .055)),
     agriculture: workers * clamp(0.85 + presence('industry') * 0.16 + stewardship * .05, 0.75, 1.35),
     residential: food * (1 - state.stress * 0.27),
@@ -122,8 +128,10 @@ export function stepSettlement(state, seconds) {
     if (job.elapsed < job.duration) continue;
     if (job.upgrade) Object.assign(state.buildings.find(item => item.id === job.pose.id), job.pose);
     else state.buildings.push(job.pose);
-    state.districts[job.pose.sector].level += 1;
-    if (!state.discoveries.includes(job.pose.kind)) state.discoveries.push(job.pose.kind);
+    if (Object.hasOwn(sectors,job.pose.sector)) {
+      state.districts[job.pose.sector].level += 1;
+      if (!state.discoveries.includes(job.pose.kind)) state.discoveries.push(job.pose.kind);
+    }
     completed.push(job);
   }
   if (completed.length) state.jobs = state.jobs.filter(job => !completed.includes(job));
@@ -163,6 +171,41 @@ export function occupied(state) {
   return [...state.buildings, ...state.jobs.filter(job => !job.upgrade).map(job => job.pose)];
 }
 
+export function plotNeighbors(id) {
+  if (!Object.hasOwn(landPlots,id)) return [];
+  const plot = landPlots[id];
+  const [left,right,top,bottom] = plot.bounds;
+  return Object.entries(landPlots).filter(([,other]) => {
+    const [a,b,c,d] = other.bounds;
+    return ((right === a || left === b) && Math.min(bottom,d) > Math.max(top,c))
+      || ((bottom === c || top === d) && Math.min(right,b) > Math.max(left,a));
+  }).map(([key])=>key);
+}
+
+export function canReachPlot(state,id) {
+  return Object.hasOwn(landPlots,id) && (landPlots[id].entry || plotNeighbors(id).some(key=>state.ownedPlots.includes(key)));
+}
+
+export function buyPlot(state,id) {
+  if (!canReachPlot(state,id) || state.ownedPlots.includes(id) || state.gold < landPlots[id].price) return false;
+  state.gold -= landPlots[id].price;
+  state.ownedPlots.push(id);
+  return true;
+}
+
+export function startPlotBuilding(state,id) {
+  if (!Object.hasOwn(landPlots,id) || !state.ownedPlots.includes(id)) return null;
+  const { kind,badge:[x,z] } = landPlots[id];
+  const pose = { id:`plot-${id}`,kind,sector:id,x,z,angle:0,level:1 };
+  const price = buildings[kind].price;
+  const placements = occupied(state);
+  if (state.gold < price || placements.some(item=>item.id === pose.id) || placementProblem(pose,placements,state.ownedPlots)) return null;
+  const job = { id:`project-${state.nextId++}`,pose,upgrade:false,elapsed:0,duration:tuning.plotBuildSeconds };
+  state.gold -= price;
+  state.jobs.push(job);
+  return job;
+}
+
 function developmentOptions(state, sector) {
   const builds = occupied(state);
   const { plots, extraPlots, developments, mature, bounds } = sectors[sector];
@@ -172,14 +215,14 @@ function developmentOptions(state, sector) {
   function placement(kind, preferred) {
     for (const [x, z] of preferred) {
       const pose = { id, kind, sector, x, z, angle: 0, level: 1 };
-      if (!placementProblem(pose, builds)) return pose;
+      if (!placementProblem(pose, builds, state.ownedPlots)) return pose;
     }
     // Custom layouts can leave valid room between the default plots.
     const [left, right, top, bottom] = bounds;
     for (let z = bottom - 2; z > top + 1; z -= 1.6) {
       for (let x = left + 2; x < right - 1; x += 1.6) {
         const pose = { id, kind, sector, x, z, angle: 0, level: 1 };
-        if (!placementProblem(pose, builds)) return pose;
+        if (!placementProblem(pose, builds, state.ownedPlots)) return pose;
       }
     }
     return null;

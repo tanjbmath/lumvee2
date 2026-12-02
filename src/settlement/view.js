@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
-import { buildings, clamp, orchardTrees, sectors, settlementBounds, tuning, workSites } from './definitions.js';
+import { bridgeLane, buildings, buildAreas, clamp, landPlots, orchardTrees, settlementBounds, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb'],
@@ -11,6 +11,7 @@ const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest
 const URLs = Object.fromEntries(Object.entries(modelFiles).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
 const compactMedia = matchMedia('(max-width: 740px), (pointer: coarse)');
 const compact = () => compactMedia.matches;
+const walkingHeight = (x,z) => bridgeLane(x,z) ? Math.max(.03,elevation(x,z)) : elevation(x,z);
 
 export async function createSettlementView(container, state, village) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -67,7 +68,7 @@ export async function createSettlementView(container, state, village) {
   sun.position.set(-18,61,18);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(compact() ? 768 : 1536);
-  Object.assign(sun.shadow.camera, { left: -57, right: 57, top: 49, bottom: -49, near: 0.5, far: 134 });
+  Object.assign(sun.shadow.camera, { left: -82, right: 82, top: 60, bottom: -61, near: 0.5, far: 150 });
   sun.shadow.bias = -0.00032;
   sun.shadow.normalBias = .055;
   scene.add(sun,sun.target,hemi);
@@ -228,6 +229,12 @@ export async function createSettlementView(container, state, village) {
       object('bench',1.48,mesh,-1.52,1.3);
       object('flowers',1.02,mesh,1.65,1.39);
     }
+    if (Object.hasOwn(landPlots,pose.sector)) {
+      tintTent(structure,pose.kind === 'beachPavilion' ? '#72efff' : '#d7e6a9');
+      addBunting(mesh);
+      object('bench',1.45,mesh,-1.62,1.55);
+      object('barrel',.72,mesh,1.45,1.45);
+    }
     if (pose.level > 1) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
     return { mesh, structure, crops, level: pose.level };
@@ -307,7 +314,7 @@ export async function createSettlementView(container, state, village) {
     return { mesh, stages };
   }
 
-  const highlights = Object.fromEntries(Object.entries(sectors).map(([id, sector]) => {
+  const highlights = Object.fromEntries(Object.entries(buildAreas).map(([id, sector]) => {
     const outline = districtOutline(sector);
     scene.add(outline);
     return [id,outline];
@@ -320,9 +327,10 @@ export async function createSettlementView(container, state, village) {
 
   function setSelection(id, design) {
     dirty = true;
+    const inspectingLand = Object.hasOwn(landPlots,id);
     for (const [key, outline] of Object.entries(highlights)) {
-      outline.visible = key === id;
-      outline.material.opacity = design ? .92 : .3;
+      outline.visible = key === id || (inspectingLand && Object.hasOwn(landPlots,key));
+      outline.material.opacity = key !== id ? .22 : design ? .92 : inspectingLand ? .77 : .3;
     }
   }
   function setPreview(pose, valid) {
@@ -409,7 +417,7 @@ export async function createSettlementView(container, state, village) {
         indoors.set(person.placeId, (indoors.get(person.placeId) ?? 0) + 1);
         continue;
       }
-      const floor = elevation(person.x,person.z);
+      const floor = walkingHeight(person.x,person.z);
       projection.set(person.x,floor + .8,person.z).project(camera);
       if (Math.abs(projection.x) > 1.24 || Math.abs(projection.y) > 1.25) continue;
       actor.group.visible = true;
@@ -621,7 +629,7 @@ export async function createSettlementView(container, state, village) {
   }
   function updateFollow(dt) {
     const point = village.followPoint(followed);
-    const y = elevation(point.x,point.z) + .95;
+    const y = walkingHeight(point.x,point.z) + .95;
     const weight = reduceMotion.matches ? 1 : 1 - Math.exp(-dt * 8.5);
     target.x = THREE.MathUtils.lerp(target.x,point.x,weight);
     target.y = THREE.MathUtils.lerp(target.y,y,weight);

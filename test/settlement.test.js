@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advise } from '../src/settlement/advisor.js';
 import { createCitizens } from '../src/settlement/citizens.js';
-import { healthClinic, tuning } from '../src/settlement/definitions.js';
+import { healthClinic, landPlots, riverAt, tuning } from '../src/settlement/definitions.js';
 import { entrance, makeNavigation, placementProblem } from '../src/settlement/layout.js';
 import { chooseLesson, lessonMessage } from '../src/settlement/lessons.js';
 import {
-  canUpgrade, conditions, decodeSettlement, energize, healthcareConditions, newSettlement, occupied, saveKey, settleLesson,
-  settlementMilestone, stepSettlement, upgradeCost,
+  buyPlot, canReachPlot, canUpgrade, conditions, decodeSettlement, energize, healthcareConditions, newSettlement, occupied,
+  plotNeighbors, saveKey, settleLesson, settlementMilestone, startPlotBuilding, stepSettlement, upgradeCost,
 } from '../src/settlement/simulation.js';
 
 const ample = () => {
@@ -174,7 +174,7 @@ test('the expanded map migrates existing saves with their placements, citizens a
   }];
   legacy.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(legacy));
-  assert.equal(restored.version,3);
+  assert.equal(restored.version,4);
   assert.equal(restored.time,legacy.time);
   assert.equal(restored.gold,legacy.gold);
   assert.deepEqual(restored.buildings.slice(0,legacy.buildings.length),legacy.buildings);
@@ -245,7 +245,7 @@ test('seven-district saves add Willowrest without replacing paid work or resetti
   prior.citizens = [{ id:'moss', x:-12,z:-7,facing:.4,phase:'carry',elapsed:4,duration:0,round:3 }];
   prior.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(prior));
-  assert.equal(restored.version,3);
+  assert.equal(restored.version,4);
   assert.equal(restored.gold,prior.gold);
   assert.equal(restored.time,prior.time);
   assert.equal(restored.forestMilestoneFloor,prior.forestMilestoneFloor);
@@ -307,4 +307,66 @@ test('unwell citizens stop work, visit Willowrest, and recover across a reload a
   assert.equal(reloaded.visual(patient).unwell,false);
   assert.ok(patient.wellUntil > restored.time);
   assert.ok(reloaded.people.filter(person=>person.careSlot != null).length <= tuning.healthcare.capacity);
+});
+
+test('woodland expansion requires a shared edge and charges Gold only once', () => {
+  const state = ample();
+  state.gold = 3000;
+  assert.equal(canReachPlot(state,'bridgewood'),true);
+  assert.equal(canReachPlot(state,'eastgate'),true);
+  assert.equal(canReachPlot(state,'beach'),true);
+  assert.equal(buyPlot(state,'heronWood'),false);
+  assert.equal(buyPlot(state,'pineRidge'),false);
+  assert.equal(state.gold,3000);
+  assert.equal(buyPlot(state,'bridgewood'),true);
+  assert.equal(buyPlot(state,'bridgewood'),false);
+  assert.equal(state.gold,3000 - landPlots.bridgewood.price);
+  assert.deepEqual(plotNeighbors('mossGrove'),['heronWood','birchHollow']);
+  assert.equal(buyPlot(state,'mossGrove'),false);
+  const [x,z] = landPlots.heronWood.badge;
+  const start = { x:0,z:0 };
+  assert.equal(makeNavigation(occupied(state),state.ownedPlots).route(start,{x,z}),null);
+  assert.equal(buyPlot(state,'heronWood'),true);
+  assert.equal(buyPlot(state,'mossGrove'),true);
+  assert.equal(canReachPlot(state,'fernGlade'),false);
+  assert.equal(buyPlot(state,'eastgate'),true);
+  assert.equal(buyPlot(state,'pineRidge'),false);
+  assert.equal(buyPlot(state,'fernGlade'),true);
+  assert.equal(canReachPlot(state,'pineRidge'),true);
+  const nav = makeNavigation(occupied(state),state.ownedPlots);
+  assert.deepEqual(nav.route(start,{x,z}).at(-1),{x,z});
+  assert.equal(nav.clear({ x:riverAt(-6),z:-6 }),false);
+  assert.equal(nav.clear({ x:riverAt(.72),z:.72 }),true);
+});
+
+test('beach ownership, paid construction and the permanent rest effect survive reload', () => {
+  const legacy = ample();
+  legacy.version = 3;
+  delete legacy.ownedPlots;
+  const state = decodeSettlement(JSON.stringify(legacy));
+  assert.deepEqual(state.ownedPlots,[]);
+  state.districts.industry.level = 4;
+  const stress = conditions(state).stressTarget;
+  assert.equal(startPlotBuilding(state,'beach'),null);
+  assert.equal(buyPlot(state,'beach'),true);
+  assert.equal(conditions(state).stressTarget,stress);
+  const project = startPlotBuilding(state,'beach');
+  assert.equal(project.pose.kind,'beachPavilion');
+  assert.equal(startPlotBuilding(state,'beach'),null);
+  assert.equal(state.gold,1440);
+  assert.equal(conditions(state).stressTarget,stress);
+  const loaded = decodeSettlement(JSON.stringify(state));
+  assert.deepEqual(loaded.jobs,state.jobs);
+  assert.deepEqual(loaded.ownedPlots,['beach']);
+  const village = createCitizens(loaded,noIllness);
+  const phases = tick(loaded,village,tuning.plotBuildSeconds + 1);
+  assert.ok(phases.ash.has('build'));
+  assert.equal(loaded.jobs.length,0);
+  assert.equal(loaded.buildings.filter(pose=>pose.kind === 'beachPavilion').length,1);
+  assert.equal(loaded.discoveries.length,0);
+  assert.ok(conditions(loaded).stressTarget < stress);
+  const moved = { ...project.pose,x:project.pose.x + 1,angle:.2 };
+  assert.equal(placementProblem(moved,occupied(loaded),loaded.ownedPlots),'');
+  assert.match(placementProblem({ ...moved,z:55 },occupied(loaded),loaded.ownedPlots),/clearing/);
+  assert.deepEqual(decodeSettlement(JSON.stringify(loaded)),loaded);
 });

@@ -53,6 +53,25 @@ export const sectors = {
   },
 };
 
+export const landPlots = {
+  beach: { name: 'Alder Beach', bounds: [-18,-1,42,51.5], price: 340, entry: true, kind: 'beachPavilion', icon: 'waves', color: '#f4d599' },
+  bridgewood: { name: 'Bridgewood', bounds: [-46,-32,-7,7], price: 280, entry: true, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  heronWood: { name: 'Heron Wood', bounds: [-46,-32,-21,-7], price: 420, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  birchHollow: { name: 'Birch Hollow', bounds: [-60,-46,-7,7], price: 420, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  mossGrove: { name: 'Moss Grove', bounds: [-60,-46,-21,-7], price: 620, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  eastgate: { name: 'Eastgate Wood', bounds: [56,70,-7,7], price: 280, entry: true, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  fernGlade: { name: 'Fern Glade', bounds: [56,70,7,21], price: 420, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  hazelGrove: { name: 'Hazel Grove', bounds: [70,84,-7,7], price: 420, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  pineRidge: { name: 'Pine Ridge', bounds: [70,84,7,21], price: 620, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+};
+
+for (const plot of Object.values(landPlots)) {
+  const [left,right,top,bottom] = plot.bounds;
+  plot.badge = [(left + right) / 2,(top + bottom) / 2];
+  if (plot.kind === 'woodlandShelter') plot.buildBounds = [left + 2.1,right - 2.1,top + 2.1,bottom - 2.1];
+}
+export const buildAreas = { ...sectors, ...landPlots };
+
 export const buildings = {
   workshop: { name: 'Woodcutters’ shop', model: 'sawmill', size: 5.7, width: 4.6, depth: 4.2, style: 'work', indoor: true },
   sawmill: { name: 'Alder Sawmill', model: 'sawmill', size: 6.5, width: 5.2, depth: 4.7, style: 'work', indoor: true },
@@ -91,6 +110,8 @@ export const buildings = {
   restGarden: { name: 'Willow Rest Garden', model: 'tent', size: 4.95, width: 4.65, depth: 4.45, style: 'fair' },
   careSpring: { name: 'Willow Spring', model: 'careSpring', size: 2.85, width: 2.55, depth: 2.4, style: 'frame' },
   recoveryLodge: { name: 'Meadow Recovery Lodge', model: 'recoveryLodge', size: 6.6, width: 4.9, depth: 6.1, style: 'frame', indoor: true },
+  beachPavilion: { name: 'Beach Pavilion', model: 'tent', size: 5.4, width: 5, depth: 4.85, style: 'fair', price: 220 },
+  woodlandShelter: { name: 'Woodland Shelter', model: 'tent', size: 5, width: 4.75, depth: 4.6, style: 'fair', price: 220 },
 };
 
 export const startingBuildings = [
@@ -109,7 +130,7 @@ export const expansionBuildings = [
 
 export const healthClinic = { id: 'willowrest-clinic', kind: 'clinic', sector: 'healthcare', x: 12.6, z: 36.4, angle: .08 };
 
-export const settlementBounds = { left: -23, right: 56, top: -47, bottom: 48 };
+export const settlementBounds = { left: -63, right: 86, top: -47, bottom: 52 };
 
 const sectorEntries = Object.entries(sectors);
 
@@ -143,6 +164,7 @@ export const tuning = {
   resourceStep: 16,
   scores: { easy: 1, medium: 1.2, hard: 1.45 },
   construction: { frame: 25, field: 19, mill: 30, fair: 24, work: 26, orchard: 22 },
+  plotBuildSeconds: 72,
   healthcare: {
     capacity: 3, grace: 50, recoveryGrace: 75, onset: .0022, productivityRisk: .0017, workloadRisk: .0023,
     protectionPerLevel: 1.15, restSeconds: 19, shortestRest: 6, walkSpeed: .67,
@@ -151,3 +173,7 @@ export const tuning = {
 
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const riverAt = z => -27 + 2.25 * Math.sin(z / 9) + 1.6 * Math.cos(z / 15);
+export const riverHalfWidth = z => 2.65 + Math.cos(z / 11) * .47;
+export const bridgeLane = (x,z) => x >= -29.1 && x <= -21.2 && Math.abs(z - .72) < .92;
+export const shoreline = x => 56 + 1.8 * Math.sin(x * .115) + 1.1 * Math.cos(x * .21);

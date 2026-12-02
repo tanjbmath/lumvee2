@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadDistance, roadPaths } from './layout.js';
-import { sectorAt, settlementBounds, workSites } from './definitions.js';
+import { landPlots, riverAt as river, riverHalfWidth as riverWidth, sectorAt, shoreline, workSites } from './definitions.js';
 
 export function randomSource(seed) {
   return () => {
@@ -9,18 +9,28 @@ export function randomSource(seed) {
   };
 }
 
-const river = z => -27 + 2.25 * Math.sin(z / 9) + 1.6 * Math.cos(z / 15);
-const riverWidth = z => 2.65 + Math.cos(z / 11) * 0.47;
 const waterDistance = (x, z) => Math.abs(x - river(z)) - riverWidth(z);
-const southEdge = x => 25 + (settlementBounds.bottom - 26)
+const southEdge = x => 25 + 22
   * THREE.MathUtils.smoothstep(x,-4,2) * (1 - THREE.MathUtils.smoothstep(x,26,33));
+const sandLine = x => shoreline(x) - (10.5 + 3.3 * (1 - THREE.MathUtils.smoothstep(x,-2,8)));
+const forestPlots = Object.values(landPlots).filter(plot=>plot.buildBounds);
+const inClearing = (x,z,margin) => forestPlots.some(({ buildBounds:[left,right,top,bottom] })=>
+  x >= left-margin && x <= right+margin && z >= top-margin && z <= bottom+margin);
+
 export function elevation(x, z) {
   const bank = waterDistance(x, z);
-  if (bank < 0.9) return THREE.MathUtils.lerp(-1.25, 0.08, THREE.MathUtils.smoothstep(bank, -1.35, 0.85));
-  const rim = Math.max(-x - 23,x - 55,-z - 46,z - southEdge(x));
+  const coast = shoreline(x);
+  const shoreHeight = -.30 + THREE.MathUtils.clamp((coast - z) * .16,-2,.36);
+  if (bank < 0.9) {
+    const channel = THREE.MathUtils.lerp(-1.25,0.08,THREE.MathUtils.smoothstep(bank,-1.35,0.85));
+    return THREE.MathUtils.lerp(channel,Math.min(channel,shoreHeight),THREE.MathUtils.smoothstep(z,coast - 2.1,coast + .5));
+  }
+  const clearings = 1 - THREE.MathUtils.smoothstep(Math.abs(z),21,33);
+  const rim = Math.max(-x - 23 - 39 * clearings,x - 55 - 30 * clearings,-z - 46,z - southEdge(x));
   const outer = THREE.MathUtils.smoothstep(rim,0,19);
   const meadow = 0.075 * (Math.sin(x * 0.32 + z * 0.2) + Math.cos(z * 0.4 - x * 0.19));
-  return meadow + outer * (1.3 + Math.cos(x / 6 + z / 8) * 0.82 + Math.sin(z / 9 - x / 6) * 0.88);
+  const land = meadow + outer * (1.3 + Math.cos(x / 6 + z / 8) * 0.82 + Math.sin(z / 9 - x / 6) * 0.88);
+  return THREE.MathUtils.lerp(land,shoreHeight,THREE.MathUtils.smoothstep(z,43,51));
 }
 
 const groundColors = {
@@ -28,6 +38,8 @@ const groundColors = {
   woodland: new THREE.Color('#426f43'),
   bank: new THREE.Color('#cdb97a'),
   riverbed: new THREE.Color('#849779'),
+  sand: new THREE.Color('#e4c78b'),
+  wetSand: new THREE.Color('#b79666'),
 };
 
 function groundMesh() {
@@ -55,6 +67,9 @@ function groundMesh() {
     const tint = clearing[sectorAt(x,z)];
     if (tint) grass.lerp(tint,.53);
     if (bank < 1.8) grass.lerp(bank < -0.4 ? groundColors.riverbed : groundColors.bank, (1 - THREE.MathUtils.smoothstep(bank,-0.1,1.8)) * 0.89);
+    const sand = THREE.MathUtils.smoothstep(z,sandLine(x)-2,sandLine(x)+4);
+    grass.lerp(groundColors.sand,sand);
+    grass.lerp(groundColors.wetSand,sand * THREE.MathUtils.smoothstep(z,shoreline(x)-2,shoreline(x)+1) * .77);
     grass.multiplyScalar(0.92 + random() * 0.14 + Math.sin(x * 0.23 + z * 0.39) * 0.055);
     for (let corner = 0; corner < 3; corner++) grass.toArray(colors, (i + corner) * 3);
   }
@@ -91,6 +106,7 @@ function addRiver(scene) {
   const vertices = [], uv = [], indices = [];
   for (let i = 0; i <= 203; i++) {
     const z = -117 + i * 1.05, middle = river(z);
+    if (z > shoreline(middle) + 1.05) break;
     for (let j = 0; j <= 4; j++) {
       vertices.push(middle + (j / 2 - 1) * riverWidth(z), -0.30, z);
       uv.push(j / 4, z);
@@ -120,6 +136,40 @@ function addRiver(scene) {
   return material.uniforms;
 }
 
+function addSea(scene, uniforms) {
+  const vertices = [], uv = [], indices = [];
+  for (let i = 0; i <= 126; i++) {
+    const x = -116 + i * 2.05;
+    const edge = shoreline(x) - .42;
+    vertices.push(x,-.294,edge,x,-.294,156);
+    uv.push(x,-.42,x,156-shoreline(x));
+    if (i) indices.push(i*2-2,i*2-1,i*2,i*2,i*2-1,i*2+1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geometry.setIndex(indices);
+  const material = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms,
+    vertexShader: 'varying vec2 coast; void main(){coast = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);}',
+    fragmentShader: `varying vec2 coast; uniform float time, light;
+      void main() {
+        float distance = coast.y;
+        float shimmer = sin(coast.x * 1.8 + distance * 2.2 - time * 1.4)
+          * sin(coast.x * .47 - distance * 2.7 + time * .85);
+        float tide = .75 + .32 * sin(time * 1.3 - coast.x * .23);
+        float foam = (1.0 - smoothstep(.06,.31,abs(distance - tide))) * (.58 + .36 * sin(coast.x * .95 + time * .5));
+        float wave = (1.0 - smoothstep(.04,.19,abs(distance - tide - 2.0))) * .26;
+        vec3 sea = mix(vec3(.21,.61,.64),vec3(.12,.38,.50),smoothstep(1.0,25.0,distance));
+        sea += foam * vec3(.45,.37,.31) + wave * vec3(.37,.34,.31) + max(shimmer,0.0) * .043;
+        sea = mix(sea,vec3(.43,.62,.64),smoothstep(35.0,98.0,distance));
+        gl_FragColor = vec4(sea * light,1.0);
+      }`,
+  });
+  scene.add(new THREE.Mesh(geometry,material));
+}
+
 export function addLandscape(scene) {
   scene.add(groundMesh());
   for (const path of roadPaths) scene.add(pathMesh(path, 1.23, '#bd9863'));
@@ -132,8 +182,10 @@ export function addLandscape(scene) {
     [[38.2,.1],[39,3.7],[39.5,7.1]],
     [[38,2.1],[34.9,5.9],[34.0,11.2],[35.2,13.1]],
     [[1.4,40],[4.6,40.2],[8.6,40.6],[12.8,40.6]],
+    [[1.3,45],[-.9,44.5],[-3.2,45.1]],
   ]) scene.add(pathMesh(path, 0.63, '#b3a064'));
   const water = addRiver(scene);
+  addSea(scene,water);
 
   const patches = new THREE.Group();
   const ring = new THREE.CircleGeometry(2.05, 38).rotateX(-Math.PI / 2);
@@ -216,7 +268,8 @@ export function landscapeDecor() {
     add('rock', fire.x + Math.cos(a) * .59, fire.z + Math.sin(a) * .59, .35, a);
   }
   add('wood', fire.x, fire.z, .85, .62);
-  return decor;
+  return decor.filter(({name,x,z})=>z < shoreline(x) - 1.6
+    && (!['pine','treeLarge','treeSmall'].includes(name) || (z < sandLine(x)+.5 && !inClearing(x,z,.55))));
 }
 
 export function addInstances(scene, decor, assets) {

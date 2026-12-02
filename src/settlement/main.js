@@ -1,14 +1,15 @@
 import './style.css';
 import { adviceTopic, advise } from './advisor.js';
 import { createCitizens } from './citizens.js';
-import { buildings, sectorAt, sectors, tuning } from './definitions.js';
+import { buildings, buildAreas, landPlots, sectorAt, sectors, tuning } from './definitions.js';
 import { fillSymbols, symbol } from './icons.js';
 import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
-import { canUpgrade, energize, languages, occupied, settleLesson, stepSettlement, upgradeCost } from './simulation.js';
+import { buyPlot, canReachPlot, canUpgrade, energize, languages, occupied, plotNeighbors,
+  settleLesson, startPlotBuilding, stepSettlement, upgradeCost } from './simulation.js';
 import { createSettlementView } from './view.js';
 
 const el = id => document.getElementById(id);
@@ -40,7 +41,7 @@ const village = createCitizens(state);
 let progress = forestProgress(state);
 let view;
 
-const districtMarkers = Object.entries(sectors).map(([id,spec]) => {
+const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
   const holder = document.createElement('div');
   holder.className = 'district-marker';
   holder.style.setProperty('--district',spec.color);
@@ -52,6 +53,10 @@ const districtMarkers = Object.entries(sectors).map(([id,spec]) => {
   button.title = spec.name;
   button.innerHTML = `<span class="pin-icon">${symbol(spec.icon)}</span><span class="pin-copy">${spec.name}</span><i class="pin-state" aria-hidden="true"></i>`;
   button.addEventListener('click',() => chooseDistrict(id));
+  holder.append(button);
+  markerLayer.append(holder);
+
+  if (Object.hasOwn(landPlots,id)) return { id,holder,button };
 
   const challenge = document.createElement('button');
   challenge.type = 'button';
@@ -62,11 +67,10 @@ const districtMarkers = Object.entries(sectors).map(([id,spec]) => {
   challenge.hidden = true;
   challenge.addEventListener('click',() => openLesson(id));
 
-  holder.append(button,challenge);
-  markerLayer.append(holder);
+  holder.append(challenge);
   return { id,holder,button,challenge };
 });
-const sectorButtons = Object.fromEntries(districtMarkers.map(({id,button}) => [id,button]));
+const sectorButtons = Object.fromEntries(areaMarkers.map(({id,button}) => [id,button]));
 
 const citizenTags = [];
 function citizenTag(index) {
@@ -125,7 +129,7 @@ function chooseDistrict(id) {
   clearCitizen(false);
   selected = id;
   view.setSelection(selected,design);
-  if (!design) wakeDistrict(id);
+  if (!design && Object.hasOwn(sectors,id)) wakeDistrict(id);
   updateSelection();
 }
 
@@ -167,12 +171,12 @@ function updateCitizen() {
 
 function jumpToDistrict(id) {
   clearCitizen(false);
-  if (design) chooseDistrict(id);
+  if (design || Object.hasOwn(landPlots,id)) chooseDistrict(id);
   else {
     if (selected) clearDistrict();
     wakeDistrict(id);
   }
-  const [x,z] = sectors[id].badge;
+  const [x,z] = buildAreas[id].badge;
   view.lookAt(x,z + 2.2,true);
 }
 
@@ -181,6 +185,10 @@ function updateSelection() {
   if (design) { drawLayout(); return; }
   districtInfo.hidden = !selected;
   if (!selected) return;
+  if (Object.hasOwn(landPlots,selected)) {
+    drawPlotDetails(selected);
+    return;
+  }
   const spec = sectors[selected];
   districtInfo.style.setProperty('--district',spec.color);
   districtInfo.innerHTML = `
@@ -196,6 +204,53 @@ function updateSelection() {
   bind('close-district',clearDistrict);
   bind('district-lesson',() => openLesson(selected));
   updateStats();
+}
+
+function drawPlotDetails(id) {
+  const plot = landPlots[id], building = buildings[plot.kind];
+  const owned = state.ownedPlots.includes(id);
+  const reachable = canReachPlot(state,id);
+  const finished = state.buildings.some(pose=>pose.sector === id);
+  const working = state.jobs.some(job=>job.pose.sector === id);
+  const price = owned ? building.price : plot.price;
+  const prerequisite = new Intl.ListFormat(undefined,{ type:'disjunction' })
+    .format(plotNeighbors(id).map(key=>landPlots[key].name));
+  const description = finished ? 'Villagers can visit to unwind. Rest places lower village stress.'
+    : working ? 'The crew is building a place for villagers to rest.'
+    : owned ? `Build a ${building.name} to give villagers a place to unwind and lower village stress.`
+    : reachable ? `Add this plot to your town. A ${building.name} costs another ${count(building.price)} Gold.`
+    : `Buy ${prerequisite} first to reach this plot.`;
+  districtInfo.style.setProperty('--district',plot.color);
+  districtInfo.innerHTML = `
+    <div class="panel-top">
+      <span class="pin-icon">${symbol(plot.icon)}</span><div><strong>${plot.name}</strong><span>${owned ? 'Owned land' : reachable ? 'Land for sale' : 'Locked land'}</span></div>
+      <button id="close-district" class="panel-dismiss" type="button" aria-label="Close land details">${symbol('close')}</button>
+    </div>
+    <p class="selection-copy">${description}</p>
+    ${!owned && !reachable ? `<div class="district-details"><span>Price</span><strong>${count(price)} Gold</strong></div>` : ''}
+    ${reachable && !working && !finished ? `<button id="plot-action" class="primary-btn" type="button" data-price="${price}">
+      ${symbol('coin')} ${owned ? `Build ${building.name}` : 'Buy land'} · ${count(price)} Gold</button>` : ''}`;
+  bind('close-district',clearDistrict);
+  if (el('plot-action')) bind('plot-action',() => { void purchasePlotItem(id,owned); });
+  updateStats();
+}
+
+async function purchasePlotItem(id, owned) {
+  const action = el('plot-action');
+  action.dataset.pending = 'true';
+  action.disabled = true;
+  try {
+    const result = await storage.transact(village.snapshot,
+      () => owned ? startPlotBuilding(state,id) : buyPlot(state,id));
+    if (result) {
+      village.rebuild();
+      notice(owned ? 'A crew is on its way.' : `${landPlots[id].name} is yours!`);
+      chime([392,493,659]);
+    }
+  } catch {
+    notice('The purchase could not be saved. Try again.');
+  }
+  if (selected === id && !design) drawPlotDetails(id);
 }
 
 function setDesign(enabled) {
@@ -231,7 +286,7 @@ function drawLayout() {
     return;
   }
   if (!selected) {
-    content.innerHTML = '<p class="placement-hint">Choose a district to move its buildings.</p>';
+    content.innerHTML = '<p class="placement-hint">Choose a district or plot to move its buildings.</p>';
     return;
   }
   const changing = new Set(state.jobs.map(job => job.pose.id));
@@ -248,6 +303,7 @@ function drawLayout() {
     list.append(button);
   }
   if (items.length) content.append(list);
+  else if (Object.hasOwn(landPlots,selected)) content.innerHTML = '<p class="placement-hint">Build on this plot from its map badge.</p>';
   else content.innerHTML = '<p class="placement-hint">This district’s buildings are under construction.</p>';
   if (layoutUndo) {
     const undo = document.createElement('button');
@@ -268,7 +324,7 @@ function startPlacement(pose) {
 function adjustDraft(changes = {}) {
   if (!draft) return;
   Object.assign(draft,changes);
-  draftIssue = placementProblem(draft, occupied(state));
+  draftIssue = placementProblem(draft, occupied(state),state.ownedPlots);
   const hint = el('placement-hint');
   hint.textContent = draftIssue || 'Drag the model, rotate, then tap the check mark.';
   hint.classList.toggle('invalid',Boolean(draftIssue));
@@ -327,6 +383,14 @@ function openDistricts() {
       <button class="district-entry" type="button" data-district="${id}" style="--district:${spec.color}">
         <span class="pin-icon">${symbol(spec.icon)}</span>
         <span><strong>${spec.name}</strong><small>${spec.short}</small></span>
+        ${symbol('arrow')}
+      </button>`).join('')}</div>
+    <h3 class="land-directory-title">Land plots</h3>
+    <div class="district-directory">${Object.entries(landPlots).map(([id,plot]) => `
+      <button class="district-entry" type="button" data-district="${id}" style="--district:${plot.color}">
+        <span class="pin-icon">${symbol(plot.icon)}</span>
+        <span><strong>${plot.name}</strong><small>${state.ownedPlots.includes(id) ? 'Owned'
+          : `${count(plot.price)} Gold${canReachPlot(state,id) ? '' : ' · Locked'}`}</small></span>
         ${symbol('arrow')}
       </button>`).join('')}</div>`);
   for (const item of dialog.querySelectorAll('[data-district]')) item.addEventListener('click', () => {
@@ -451,7 +515,12 @@ function updateStats() {
   const dayIcon = el('day-icon'), daySymbol = night ? 'moon' : 'sun';
   if (dayIcon.dataset.symbol !== daySymbol) { dayIcon.dataset.symbol = daySymbol; dayIcon.innerHTML = symbol(daySymbol); }
   el('milestone').textContent = progress.stage.title;
-  for (const { id,button,challenge } of districtMarkers) {
+  for (const { id,button,challenge } of areaMarkers) {
+    if (!challenge) {
+      button.classList.toggle('sleeping',!canReachPlot(state,id));
+      button.classList.toggle('eligible',!state.ownedPlots.includes(id) && canReachPlot(state,id) && state.gold >= landPlots[id].price);
+      continue;
+    }
     const eligible = canUpgrade(state,id);
     button.classList.toggle('eligible',eligible);
     challenge.hidden = !eligible || design;
@@ -463,6 +532,11 @@ function updateStats() {
   el('advisor').hidden = design || !(activeTopic || state.hasSeenGuide || sawTap);
   el('starter-tip').hidden = state.hasSeenGuide || sawTap || design || progress.projects > 0;
   if (design || !selected || districtInfo.hidden) return;
+  if (Object.hasOwn(landPlots,selected)) {
+    const action = el('plot-action');
+    if (action && !action.dataset.pending) action.disabled = state.gold < Number(action.dataset.price);
+    return;
+  }
   const district = state.districts[selected], spec = sectors[selected];
   const cost = upgradeCost(state,selected);
   const project = state.jobs.find(job => job.pose.sector === selected);
@@ -481,8 +555,8 @@ function updateStats() {
 }
 
 function viewLabels() {
-  for (const { id,holder } of districtMarkers) {
-    const [x,z] = sectors[id].badge;
+  for (const { id,holder } of areaMarkers) {
+    const [x,z] = buildAreas[id].badge;
     const p = view.project(x,z,3.25);
     holder.hidden = !p.visible || Boolean(design && draft);
     if (!holder.hidden) holder.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
@@ -542,7 +616,16 @@ async function start() {
       }
       const point = view.groundPoint(x,y);
       const district = sectorAt(point.x,point.z);
-      if (!district) return;
+      if (!district) {
+        if (design) {
+          const plot = state.ownedPlots.find(id=> {
+            const [left,right,top,bottom] = landPlots[id].bounds;
+            return point.x >= left && point.x <= right && point.z >= top && point.z <= bottom;
+          });
+          if (plot) chooseDistrict(plot);
+        }
+        return;
+      }
       if (design) chooseDistrict(district);
       else wakeDistrict(district);
     },
@@ -616,6 +699,7 @@ async function start() {
           if (progress.ready && !previous.ready) message = 'Alderbrook has met its Forest milestones.';
           else if (progress.stageIndex > previous.stageIndex) message += ` Alderbrook is now a ${progress.stage.title.toLowerCase()}.`;
           notice(message,4800);
+          if (!design && Object.hasOwn(landPlots,selected)) drawPlotDetails(selected);
           chime([440,554,659,880]);
           void save();
         }

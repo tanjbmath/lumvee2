@@ -261,6 +261,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
   .district-pin:is(.eligible,.working) .pin-state { display: block }
 }
 .district-directory { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.land-directory-title { margin: 18px 0 7px; font: 600 1.18rem var(--display) }
 .district-entry {
   display: flex; align-items: center; text-align: left; gap: 9px; min-height: 54px; padding: 7px;
   border-radius: 10px; border: 1px solid var(--trim); background: #2a4331;
