@@ -1,3 +1,5 @@
+import { goldStore } from './definitions.js';
+
 export const medievalEra = 'medieval';
 
 // The scene model can change while the site's kind, doors and simulation
@@ -20,7 +22,8 @@ const medievalModels = {
 
 export const hasMedievalModel = kind => Object.hasOwn(medievalModels,kind);
 export function eraModel(pose) {
-  if (pose.era !== medievalEra || !hasMedievalModel(pose.kind)) return null;
+  if (pose.era !== medievalEra || pose.id?.startsWith('store-') || Object.hasOwn(goldStore,pose.kind)
+    || !hasMedievalModel(pose.kind)) return null;
   const model = medievalModels[pose.kind];
   return model === 'gardenGazebo' || model === 'stonePath' ? model : `medieval/${model}`;
 }

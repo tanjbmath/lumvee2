@@ -1,8 +1,5 @@
 import './style.css';
 import '../toy-ui.css';
-import trailStonePicture from '../assets/settlement/store/trailStone.webp';
-import irrigationWheelPicture from '../assets/settlement/store/irrigationWheel.webp';
-import moonbellHallPicture from '../assets/settlement/store/moonbellHall.webp';
 import { adviceTopic, advise } from './advisor.js';
 import { createCitizens } from './citizens.js';
 import { buildings, buildAreas, goldStore, landPlots, sectorAt, sectors, tuning } from './definitions.js';
@@ -28,7 +25,8 @@ const compactGold = new Intl.NumberFormat(undefined,{ notation:'compact',maximum
 const narrowHud = matchMedia('(max-width: 740px)');
 const world = el('settlement-world');
 const root = el('settlement');
-const storePictures = { trailStone:trailStonePicture, irrigationWheel:irrigationWheelPicture, moonbellHall:moonbellHallPicture };
+const storePictures = Object.fromEntries(Object.entries(import.meta.glob('../assets/settlement/store/*.webp',
+  { eager:true, query:'?url', import:'default' })).map(([path,url])=>[path.split('/').at(-1).replace('.webp',''),url]));
 const dialog = el('game-dialog');
 const districtInfo = el('district-info');
 const citizenInfo = el('citizen-info');
@@ -544,7 +542,7 @@ function openGoldStore() {
     <div class="store-balance">${symbol('coin')} ${count(state.gold)} Gold</div>
     <div class="store-list">${Object.keys(goldStore).map(kind=>`
       <button class="store-card" type="button" data-store-item="${kind}">
-        <img src="${storePictures[kind]}" alt="" width="384" height="288">
+        <img src="${storePictures[kind]}" alt="" width="384" height="288" loading="lazy">
         <strong>${buildings[kind].name}</strong>
       </button>`).join('')}</div>`);
   for (const button of dialog.querySelectorAll('[data-store-item]')) {

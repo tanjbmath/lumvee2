@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { eraModel } from '../src/settlement/building-eras.js';
+import { storeLandmarks } from '../src/settlement/store-landmarks.js';
 import { advise } from '../src/settlement/advisor.js';
 import { createCitizens } from '../src/settlement/citizens.js';
 import { developmentTier, developmentWeights, recruitmentChance } from '../src/settlement/rarity.js';
@@ -683,5 +685,22 @@ test('difficulty changes actual surprise selection without bypassing eligibility
       const subsequent=settleLesson(saved,request('industry','another'),{score:100,difficulty:'hard'},()=>0);
       assert.ok(subsequent?.pose);
     }
+  }
+});
+
+
+test('novelty landmarks keep their own models and persist after purchase and placement', () => {
+  for (const kind of Object.keys(storeLandmarks)) {
+    const state = ample();
+    state.ownedPlots.push('beach');
+    const [site] = storeBuildSites(state,kind);
+    assert.ok(site,kind);
+    assert.ok(buyStoreItem(state,kind),kind);
+    assert.equal(buyStoreItem(state,kind),false);
+    const restored = decodeSettlement(JSON.stringify(state));
+    const placed = placeStoreItem(restored,kind,site);
+    assert.deepEqual(placed,site);
+    assert.equal(eraModel({...placed,era:'medieval'}),null);
+    assert.deepEqual(decodeSettlement(JSON.stringify(restored)).buildings.at(-1),site);
   }
 });

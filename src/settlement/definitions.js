@@ -1,3 +1,5 @@
+import { storeLandmarks } from './store-landmarks.js';
+
 export const sectors = {
   industry: {
     name: 'Timberworks', short: 'Industry', currency: 'Productivity', icon: 'hammer', color: '#f4a263',
@@ -74,6 +76,8 @@ export const buildAreas = { ...sectors, ...landPlots };
 export const isPlotShelter = pose => Boolean(pose && landPlots[pose.sector]?.kind === pose.kind);
 
 export const buildings = {
+  ...Object.fromEntries(Object.entries(storeLandmarks).map(([kind,{name,model,size,width,depth}]) =>
+    [kind,{name,model,size,width,depth,style:'fair'}])),
   workshop: { name: 'Woodcutters’ shop', model: 'sawmill', size: 5.7, width: 4.6, depth: 4.2, style: 'work', indoor: true },
   sawmill: { name: 'Alder Sawmill', model: 'sawmill', size: 6.5, width: 5.2, depth: 4.7, style: 'work', indoor: true },
   smithYard: { name: 'Open-air Smithing Yard', model: 'anvil', size: 1.45, width: 3.2, depth: 2.8, style: 'work' },
@@ -133,6 +137,7 @@ export const goldStore = {
   trailStone: { legacySector:'residential', price:900, effect:'Citizens walk 8% faster outdoors.', multiplier:1.08 },
   irrigationWheel: { legacySector:'agriculture', price:1500, effect:'Crops grow and regrow 20% faster.', multiplier:1.2 },
   moonbellHall: { legacySector:'entertainment', price:750, effect:'A decorative landmark for your town.' },
+  ...Object.fromEntries(Object.entries(storeLandmarks).map(([kind,{price,effect}]) => [kind,{price,effect}])),
 };
 
 export const buildingFinishes = [

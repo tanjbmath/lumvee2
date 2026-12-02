@@ -41,7 +41,7 @@ export function decodeSettlement(raw) {
   const unplaced = version >= 6 ? state.unplacedLandmarks : [];
   const validArea = item => {
     const landmark = goldStore[item.kind];
-    if (landmark) return item.id === storeId(item.kind) && (owned.includes(item.sector) || item.sector === landmark.legacySector);
+    if (landmark) return item.id === storeId(item.kind) && (owned.includes(item.sector) || (landmark.legacySector && item.sector === landmark.legacySector));
     if (item.kind==='lanternPost') return item.sector==='residential';
     if (item.kind==='smithYard') return item.sector==='industry';
     if (Object.hasOwn(sectors,item.sector)) return buildings[item.kind].price == null;
