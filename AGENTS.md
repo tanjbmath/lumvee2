@@ -249,6 +249,7 @@ Intentional removal or replacement of existing features or content requires expl
 - Do not unintentionally modify the original Lumvee, MiniSTEP or Noviverse repositories.
 - Follow existing repository conventions and branch instructions.
 - Commit approved changes with meaningful commit messages.
+- Keep subsequent implementation changes in a separate development branch and open pull request for user review. Merge into main and deploy only after explicit user approval.
 - Do not merge incomplete or known broken implementations into the production branch.
 - Verify deployment results when deployment is requested.
 - Report actual repository, branch, commit ID, testing results and outstanding limitations.

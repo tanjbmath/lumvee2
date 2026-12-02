@@ -15,7 +15,7 @@ import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
   placeStoreItem, settleLesson, startPlotBuilding, stepSettlement, storeBuildSites, upgradeCost } from './simulation.js';
-import { marketCapacity, marketFull, marketOpen } from './trade.js';
+import { marketCapacity, marketOpen, collectionReady, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
 
 const el = id => document.getElementById(id);
@@ -116,12 +116,22 @@ const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
   holder.append(challenge);
   let storageFull;
   if (id === 'commerce') {
-    storageFull = document.createElement('span');
+    storageFull = document.createElement('button');
+    storageFull.type = 'button';
     storageFull.className = 'district-storage-full';
-    storageFull.setAttribute('role','img');
-    storageFull.setAttribute('aria-label','Coppercross storage full');
-    storageFull.innerHTML = symbol('storage');
+    storageFull.setAttribute('aria-label','Call cart to collect goods');
+    storageFull.title = 'Call cart';
+    storageFull.innerHTML = `<span>${symbol('storage')}</span>`;
     storageFull.hidden = true;
+    storageFull.addEventListener('click',event => {
+      event.stopPropagation();
+      if (design || dialog.open || leavingForFamily || !requestCollection(state)) return;
+      // Hide synchronously, before the next simulation/HUD update.
+      storageFull.hidden = true;
+      wakeDistrict('commerce');
+      updateStats();
+      void save();
+    });
     holder.append(storageFull);
   }
   return { id,holder,button,challenge,storageFull };
@@ -619,7 +629,7 @@ function openGuide() {
       <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
       <div>${symbol('eye')} <span>Tap a citizen to see what they’re doing and follow them up close.</span></div>
       <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
-      <div>${symbol('shop')} <span>When Coppercross fills its storage, a crate badge appears and a cart comes automatically. Grow Coppercross to store more goods. Gold arrives when the loaded cart leaves.</span></div>
+      <div>${symbol('shop')} <span>When Coppercross fills its storage, a cart comes automatically if the market is active. Tap the crate badge to call it immediately. The badge disappears once the cart is called. Gold arrives when the loaded cart leaves.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode, tap a building, drag or rotate it, then tap the check mark. Tap Play to resume.</span></div>
       <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
@@ -769,7 +779,7 @@ function updateStats() {
     button.classList.toggle('eligible',eligible);
     challenge.hidden = !eligible || design;
     button.classList.toggle('working',state.jobs.some(job => job.pose.sector === id));
-    if (storageFull) storageFull.hidden = design || !marketFull(state);
+    if (storageFull) storageFull.hidden = design || !collectionReady(state);
   }
   const patients = village.people.filter(person => person.careSlot != null).length;
   if (!design || activeTopic === undefined) activeTopic = adviceTopic(state,patients);
