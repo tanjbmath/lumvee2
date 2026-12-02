@@ -1,4 +1,5 @@
 import './style.css';
+import '../toy-ui.css';
 import trailStonePicture from '../assets/settlement/store/trailStone.webp';
 import irrigationWheelPicture from '../assets/settlement/store/irrigationWheel.webp';
 import moonbellHallPicture from '../assets/settlement/store/moonbellHall.webp';

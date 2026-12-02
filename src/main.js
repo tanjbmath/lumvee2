@@ -3,6 +3,7 @@ import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/nunito/latin-700.css';
 import '@fontsource/nunito/latin-800.css';
 import './theme.css';
+import './toy-ui.css';
 import { scenery } from './forest/scenery.js';
 import { decodeProgress, freshProgress } from './forest/progression.js';
 import { Expedition } from './game/play.js';
