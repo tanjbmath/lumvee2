@@ -13,7 +13,14 @@ function finish(state,job){assert.ok(job?.pose);job.elapsed=job.duration;stepSet
 test('fishing is gated by granary, farm recruitment and a dry accessible river bank',()=>{
   const state=newSettlement();
   assert.equal(fishingPlan(occupied(state),state.ownedPlots),null);
-  for(let round=0;round<3;round++)for(const sector of Object.keys(sectors))finish(state,lesson(state,sector,`town-${round}-${sector}`));
+  finish(state,lesson(state,'agriculture','mill',0));
+  const field=lesson(state,'agriculture','field',0);assert.equal(field.pose.kind,'secondField');finish(state,field);
+  assert.equal(lesson(state,'agriculture','hire',0).type,'recruitment');
+  for(let round=0;round<3;round++)for(const sector of Object.keys(sectors)){
+    if(sector==='agriculture')continue;
+    finish(state,lesson(state,sector,`town-${round}-${sector}`));
+  }
+  const granary=lesson(state,'agriculture','granary');assert.equal(granary.pose.kind,'granary');finish(state,granary);
   assert.ok(state.buildings.some(p=>p.kind==='granary'));
   const plan=fishingPlan(occupied(state),state.ownedPlots);
   assert.ok(plan);
@@ -25,7 +32,7 @@ test('fishing is gated by granary, farm recruitment and a dry accessible river b
     reward=lesson(state,'agriculture',`fish-${i}`,0);
     if(reward.pose)finish(state,reward);
   }
-  assert.equal(reward.type,'fishing');
+  assert.equal(reward.type,'fishing',JSON.stringify({discoveries:state.discoveries,agriculture:state.buildings.filter(p=>p.sector==='agriculture').map(p=>p.kind),recruits:state.recruits,plan:!!fishingPlan(occupied(state),state.ownedPlots)}));
   assert.ok(state.recruits.agriculture);
   const id=state.lessons.at(-1).id;
   assert.equal(settleLesson(state,{id,sector:'agriculture',activity:'arithmetic-practice'},{score:100,difficulty:'hard'},()=>assert.fail('Reroll')),null);

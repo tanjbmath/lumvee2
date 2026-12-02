@@ -466,7 +466,10 @@ export function createCitizens(state, random = Math.random) {
           if(ready){deliver(state,person.sector);finish(person);}
           break;
         }
-        if(!fishPlan){finish(person);break;}
+        if(!fishPlan){
+          if(person.phase==='fishPack')phase(person,'fishCarry');else finish(person);
+          break;
+        }
         if(person.phase==='fishTravel'){
           if(move(person,fishPlan.bank,dt)){face(person,fishPlan.water);phase(person,'fishCast',1.2);}
         }else if(distance(person,fishPlan.bank)>.035){
