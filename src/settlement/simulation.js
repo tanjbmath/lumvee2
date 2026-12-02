@@ -1,5 +1,6 @@
 import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, goldStore, healthClinic, isPlotShelter,
   landPlots, sectors, startingBuildings, tuning } from './definitions.js';
+import { eraModel, hasMedievalModel, medievalEra } from './building-eras.js';
 import { placementProblem } from './layout.js';
 import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, validTrade } from './trade.js';
@@ -47,6 +48,7 @@ export function decodeSettlement(raw) {
   };
   const validPose = item => item && typeof item.id === 'string' && Object.hasOwn(buildings, item.kind)
     && validArea(item)
+    && (item.era == null || (Object.hasOwn(sectors,item.sector) && eraModel(item)))
     && (item.finish == null || (Number.isInteger(item.finish) && item.finish >= 0 && item.finish < buildingFinishes.length))
     && [item.x, item.z, item.angle].every(Number.isFinite)
     && Number.isSafeInteger(item.level) && item.level > 0;
@@ -328,10 +330,22 @@ export function settleLesson(state, request, result, random = Math.random) {
     || !Object.hasOwn(tuning.scores, result.difficulty) || !canUpgrade(state, sector)
     || state.lessons.some(lesson => lesson.id === id)) return null;
 
-  const options = developmentOptions(state, sector);
   const strength = (result.score / 100) * tuning.scores[result.difficulty];
   const cost = upgradeCost(state, sector);
   const discount = 0.78 + 0.22 * (1 - clamp(strength, 0, 1));
+  const districtBuildings = state.buildings.filter(pose => pose.sector === sector && hasMedievalModel(pose.kind));
+  const medievalDistrict = districtBuildings.some(pose => pose.era === medievalEra);
+  // Use the stable building order and let a queued project settle before the
+  // next quiz. Existing jobs and saved sites retain their identity and pose.
+  if (medievalDistrict || forestProgress(state).ready) {
+    const next = districtBuildings.find(pose => !pose.era);
+    if (next) {
+      const pose = { ...next, era:medievalEra, level:next.level + 1 };
+      return startLessonProject(state,request,pose,true,strength,cost,discount);
+    }
+  }
+
+  const options = developmentOptions(state, sector);
   const site = recruitSite(state,sector);
   // Only roll for a worker when a suitable finished workplace exists.
   // Rarity odds increase with difficulty and accuracy, not eligibility.
@@ -442,6 +456,7 @@ export function settleLesson(state, request, result, random = Math.random) {
     const buildingRoll = mixed ? (roll < improvementStart ? roll : roll - improvementChance) / (1 - improvementChance) : roll;
     let pick = buildingRoll * weighted.reduce((sum, weight) => sum + weight, 0);
     pose = options.find((_, i) => (pick -= weighted[i]) < 0) ?? options.at(-1);
+    if (medievalDistrict && hasMedievalModel(pose.kind)) pose.era = medievalEra;
   } else {
     const spec = sectors[sector];
     const kinds = new Set([...spec.developments,spec.mature,...allStarters.filter(item => item.sector === sector).map(item => item.kind)]);
@@ -452,6 +467,10 @@ export function settleLesson(state, request, result, random = Math.random) {
     pose = { ...target, level: target.level + 1 };
   }
   pose.finish = rollFinish(strength,pose.finish,random);
+  return startLessonProject(state,request,pose,upgrade,strength,cost,discount);
+}
+
+function startLessonProject(state,{ id, sector, activity },pose,upgrade,strength,cost,discount) {
   const style = buildings[pose.kind].style;
   const job = {
     id: `project-${state.nextId++}`, pose, upgrade, elapsed: 0,

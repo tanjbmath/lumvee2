@@ -6,6 +6,7 @@ import {publicScene,decodeScene,inviteCode,normalizeCode,pack,unpack,allowedInte
 
 test('public scene carries render state but never host balances, profiles or quiz records',()=>{
   const state=newSettlement(),village=createCitizens(state,()=>1);
+  state.buildings.find(pose=>pose.id==='shop').era='medieval';
   state.gold=123456;state.districts.industry.resource=98765;state.lessons.push({id:'secret-lesson',activity:'secret-quiz'});
   state.profile='secret-profile';state.language='zh';
   const frame=publicScene(state,village,true),wire=pack('scene',{scene:frame});
