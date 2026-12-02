@@ -7,8 +7,9 @@ import { entrance, makeNavigation, placementProblem } from '../src/settlement/la
 import { chooseLesson, lessonMessage } from '../src/settlement/lessons.js';
 import {
   buyPlot, canReachPlot, canUpgrade, conditions, decodeSettlement, energize, healthcareConditions, newSettlement, occupied,
-  plotNeighbors, saveKey, settleLesson, settlementMilestone, startPlotBuilding, stepSettlement, upgradeCost,
+  plotNeighbors, plotPrice, saveKey, settleLesson, settlementMilestone, startPlotBuilding, stepSettlement, upgradeCost,
 } from '../src/settlement/simulation.js';
+import { advanceTrade, cartPosition, shipmentValue, stockMarket } from '../src/settlement/trade.js';
 
 const ample = () => {
   const state = newSettlement();
@@ -35,7 +36,7 @@ function tick(state, village, seconds) {
 test('districts produce together, sleep, and recover without cancelling stress', () => {
   const state = newSettlement();
   const village = createCitizens(state,noIllness);
-  const phases = tick(state,village,85);
+  const phases = tick(state,village,105);
   assert.ok(state.gold > 34);
   assert.equal(state.districts.industry.activity,0);
   assert.ok(phases.moss.has('sleep'));
@@ -92,8 +93,8 @@ test('citizens work, transport and enter buildings, and alternate projects get t
   const phases = tick(state,village,56);
   for (const [id, expected] of [
     ['moss',['work','pick','carry','drop','inside','exit']],
-    ['fenn',['work','pick','carry','drop']],
-    ['poppy',['farmApproach','till','plant','water','grow','harvest','leaveField','carry']],
+    ['fenn',['work','pick','exportCarry','exportDrop']],
+    ['poppy',['farmApproach','till','plant','water','grow','harvest','leaveField','exportCarry','exportDrop']],
     ['briar',['door','enter','inside','exit']],
     ['pip',['social','rest']],
     ['birch',['dispatch','carry','build','returnInside','standby']],
@@ -174,7 +175,7 @@ test('the expanded map migrates existing saves with their placements, citizens a
   }];
   legacy.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(legacy));
-  assert.equal(restored.version,4);
+  assert.equal(restored.version,5);
   assert.equal(restored.time,legacy.time);
   assert.equal(restored.gold,legacy.gold);
   assert.deepEqual(restored.buildings.slice(0,legacy.buildings.length),legacy.buildings);
@@ -245,7 +246,7 @@ test('seven-district saves add Willowrest without replacing paid work or resetti
   prior.citizens = [{ id:'moss', x:-12,z:-7,facing:.4,phase:'carry',elapsed:4,duration:0,round:3 }];
   prior.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(prior));
-  assert.equal(restored.version,4);
+  assert.equal(restored.version,5);
   assert.equal(restored.gold,prior.gold);
   assert.equal(restored.time,prior.time);
   assert.equal(restored.forestMilestoneFloor,prior.forestMilestoneFloor);
@@ -311,28 +312,32 @@ test('unwell citizens stop work, visit Willowrest, and recover across a reload a
 
 test('woodland expansion requires a shared edge and charges Gold only once', () => {
   const state = ample();
-  state.gold = 3000;
+  state.gold = 200_000;
   assert.equal(canReachPlot(state,'bridgewood'),true);
   assert.equal(canReachPlot(state,'eastgate'),true);
   assert.equal(canReachPlot(state,'beach'),true);
   assert.equal(buyPlot(state,'heronWood'),false);
   assert.equal(buyPlot(state,'pineRidge'),false);
-  assert.equal(state.gold,3000);
+  assert.equal(state.gold,200_000);
+  assert.equal(plotPrice(state),5_000);
   assert.equal(buyPlot(state,'bridgewood'),true);
   assert.equal(buyPlot(state,'bridgewood'),false);
-  assert.equal(state.gold,3000 - landPlots.bridgewood.price);
+  assert.equal(state.gold,195_000);
+  assert.equal(plotPrice(state),10_000);
   assert.deepEqual(plotNeighbors('mossGrove'),['heronWood','birchHollow']);
   assert.equal(buyPlot(state,'mossGrove'),false);
   const [x,z] = landPlots.heronWood.badge;
   const start = { x:0,z:0 };
   assert.equal(makeNavigation(occupied(state),state.ownedPlots).route(start,{x,z}),null);
   assert.equal(buyPlot(state,'heronWood'),true);
+  assert.equal(plotPrice(state),20_000);
   assert.equal(buyPlot(state,'mossGrove'),true);
   assert.equal(canReachPlot(state,'fernGlade'),false);
   assert.equal(buyPlot(state,'eastgate'),true);
   assert.equal(buyPlot(state,'pineRidge'),false);
   assert.equal(buyPlot(state,'fernGlade'),true);
   assert.equal(canReachPlot(state,'pineRidge'),true);
+  assert.equal(plotPrice(state),160_000);
   const nav = makeNavigation(occupied(state),state.ownedPlots);
   assert.deepEqual(nav.route(start,{x,z}).at(-1),{x,z});
   assert.equal(nav.clear({ x:riverAt(-6),z:-6 }),false);
@@ -344,6 +349,7 @@ test('beach ownership, paid construction and the permanent rest effect survive r
   legacy.version = 3;
   delete legacy.ownedPlots;
   const state = decodeSettlement(JSON.stringify(legacy));
+  state.gold = 6000;
   assert.deepEqual(state.ownedPlots,[]);
   state.districts.industry.level = 4;
   const stress = conditions(state).stressTarget;
@@ -353,7 +359,7 @@ test('beach ownership, paid construction and the permanent rest effect survive r
   const project = startPlotBuilding(state,'beach');
   assert.equal(project.pose.kind,'beachPavilion');
   assert.equal(startPlotBuilding(state,'beach'),null);
-  assert.equal(state.gold,1440);
+  assert.equal(state.gold,780);
   assert.equal(conditions(state).stressTarget,stress);
   const loaded = decodeSettlement(JSON.stringify(state));
   assert.deepEqual(loaded.jobs,state.jobs);
@@ -369,4 +375,61 @@ test('beach ownership, paid construction and the permanent rest effect survive r
   assert.equal(placementProblem(moved,occupied(loaded),loaded.ownedPlots),'');
   assert.match(placementProblem({ ...moved,z:55 },occupied(loaded),loaded.ownedPlots),/clearing/);
   assert.deepEqual(decodeSettlement(JSON.stringify(loaded)),loaded);
+});
+
+test('Coppercross pays only when a loaded cart leaves and a paused market preserves the shipment', () => {
+  const state = newSettlement();
+  const before = state.gold;
+  const cargo = ['timber','stone','produce'];
+  state.districts.commerce.activity = 0;
+  for (const item of cargo) assert.equal(stockMarket(state,item),true);
+  for (let i=0;i<95;i++) stepSettlement(state,1);
+  assert.equal(state.gold,before);
+  assert.equal(state.trade.cart,null);
+  assert.deepEqual(state.trade.stock,cargo);
+  assert.equal(energize(state,'commerce'),true);
+  advanceTrade(state,.1);
+  const initialX = cartPosition(state.trade.cart).x;
+  advanceTrade(state,tuning.trade.travelTime);
+  assert.ok(cartPosition(state.trade.cart).x < initialX);
+  assert.equal(state.trade.cart.phase,'loading');
+  for (let i=0;i<cargo.length;i++) advanceTrade(state,tuning.trade.loadTime);
+  assert.equal(state.trade.cart.phase,'outbound');
+  assert.equal(state.gold,before);
+  assert.deepEqual(state.trade.cart.cargo,cargo);
+  assert.deepEqual(state.trade.stock,[]);
+  const restored = decodeSettlement(JSON.stringify(state));
+  restored.districts.commerce.activity = 0;
+  advanceTrade(restored,tuning.trade.travelTime);
+  assert.equal(restored.trade.cart.elapsed,0);
+  assert.equal(restored.gold,before);
+  energize(restored,'commerce');
+  restored.trade.staffed = false;
+  advanceTrade(restored,tuning.trade.travelTime);
+  assert.equal(restored.trade.cart.elapsed,0);
+  assert.equal(restored.gold,before);
+  restored.trade.staffed = true;
+  advanceTrade(restored,tuning.trade.travelTime);
+  assert.equal(restored.gold,before + shipmentValue(restored,cargo));
+  assert.equal(restored.trade.cart,null);
+  advanceTrade(restored,tuning.trade.travelTime);
+  assert.equal(restored.gold,before + shipmentValue(restored,cargo));
+});
+
+test('commerce levels double shipment value, with historical plots and balances carried forward', () => {
+  const prior = newSettlement();
+  prior.version = 4;
+  prior.ownedPlots = ['beach','bridgewood'];
+  prior.gold = 27_000;
+  delete prior.trade;
+  const restored = decodeSettlement(JSON.stringify(prior));
+  assert.deepEqual(restored.ownedPlots,prior.ownedPlots);
+  assert.deepEqual(restored.trade,{stock:[],cart:null,staffed:true});
+  assert.equal(restored.gold,prior.gold);
+  assert.equal(plotPrice(restored),20_000);
+  const low = shipmentValue(restored,['timber','produce']);
+  restored.districts.commerce.level = 4;
+  assert.equal(shipmentValue(restored,['timber','produce']),8 * low);
+  restored.districts.agriculture.level = 4;
+  assert.ok(shipmentValue(restored,['timber','produce']) > 8 * low);
 });

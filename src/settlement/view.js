@@ -3,8 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
-import { bridgeLane, buildings, buildAreas, clamp, landPlots, orchardTrees, settlementBounds, tuning, workSites } from './definitions.js';
+import { bridgeLane, buildings, buildAreas, clamp, landPlots, orchardTrees, settlementBounds, tradeYard, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
+import { cartPosition, marketOpen } from './trade.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb'],
   { eager: true, query: '?url', import: 'default' });
@@ -79,7 +80,7 @@ export async function createSettlementView(container, state, village) {
     ...Object.values(buildings).map(item => item.model),
     ...decor.map(item => item.name), 'hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
-    'bucket','mug','flame','rockTall','bridge',
+    'bucket','mug','flame','rockTall','bridge','tradeWagon',
   ]);
   const loader = new GLTFLoader();
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
@@ -107,6 +108,73 @@ export async function createSettlementView(container, state, village) {
     mesh.position.set(pose.x,elevation(pose.x,pose.z),pose.z);
     mesh.rotation.y = pose.angle ?? 0;
   };
+  const marketGoods = new THREE.Group();
+  const cartGroup = new THREE.Group();
+  const cartGoods = new THREE.Group();
+  const wagon = object('tradeWagon',3.55,cartGroup);
+  scene.add(marketGoods,cartGroup);
+  cartGroup.add(cartGoods);
+  const wheels = [['WagonWheelLeft',-.872],['WagonWheelRight',.863]].map(([name,x]) => {
+    const wheel = wagon.getObjectByName(name);
+    const pivot = new THREE.Group();
+    pivot.position.set(x,.555,-2.361);
+    wheel.parent.add(pivot);
+    pivot.add(wheel);
+    wheel.position.copy(pivot.position).negate();
+    return pivot;
+  });
+  const carter = makeActor(scene,{ id:'carter',role:'trade',model:'keeper',tint:'#f9d6a7',facing:0 },assets);
+  const cargoModel = { timber:'wood', stone:'flint', produce:'sack' };
+
+  function syncCargo(group, cargo, aboard) {
+    if (group.children.length === cargo.length && group.children.every((mesh,i)=>mesh.userData.cargo === cargo[i])) return;
+    group.clear();
+    cargo.forEach((item,i) => {
+      const column = i % (aboard ? 3 : 6);
+      const row = Math.floor(i / (aboard ? 3 : 6));
+      const x = aboard ? (column - 1) * .32 : tradeYard.x + (column - 2.5) * .75;
+      const z = aboard ? .3 - row * .43 : tradeYard.z - .52 - (row % 2) * .57;
+      const y = aboard ? .43 + row * .065 : elevation(x,z) + Math.floor(row / 2) * .31;
+      const mesh = object(cargoModel[item],aboard ? .48 : .68,group,x,z,y,aboard ? .14 : i * .61);
+      mesh.userData.cargo = item;
+    });
+    shadowDirty = true;
+  }
+
+  function renderTrade(dt) {
+    const { stock,cart } = state.trade;
+    syncCargo(marketGoods,stock,false);
+    cartGroup.visible = carter.group.visible = Boolean(cart);
+    if (!cart) return;
+    const pose = cartPosition(cart);
+    setPosition(cartGroup,pose);
+    for (const wheel of wheels) wheel.rotation.x = pose.distance / (.55 * wagon.scale.x);
+    syncCargo(cartGoods,cart.cargo,true);
+
+    const loading = cart.phase === 'loading';
+    const operating = marketOpen(state);
+    const beat = cart.elapsed / tuning.trade.loadTime;
+    const atStock = loading && beat >= .24 && beat < .68;
+    const hasGoods = loading && beat >= .68;
+    const offset = loading ? Math.max(0,1 - Math.abs(beat - .45) * 2.22) : 0;
+    const x = loading ? pose.x - .98 - offset * .38 : pose.x + Math.sin(pose.angle) * 1.99;
+    const z = loading ? pose.z - .85 - offset * .88 : pose.z + Math.cos(pose.angle) * 1.99;
+    const angle = loading ? (hasGoods ? .35 : -2.77) : pose.angle;
+    setPosition(carter.group,{x,z,angle});
+    const motion = !operating ? 'idle' : atStock ? 'pick' : 'walk';
+    const action = carter.clips[motion];
+    if (action !== carter.running) {
+      carter.running?.fadeOut(.1);
+      action.reset().fadeIn(.1).play();
+      carter.running = action;
+    }
+    if (atStock) action.setDuration(tuning.trade.loadTime * .44);
+    if (motion === 'walk') action.timeScale = loading ? 1 : 1.65;
+    const tool = operating && hasGoods ? cargoModel[stock[0]] : null;
+    for (const [kind,mesh] of carter.tools) mesh.visible = kind === tool;
+    carter.mixer.update(dt);
+    if (tool) carter.lockCarry();
+  }
   const tree = object('treeLarge',6.75,scene);
   const treeScale = tree.scale.x;
   setPosition(tree, { ...workSites.chop, angle: -.34 });
@@ -387,6 +455,7 @@ export async function createSettlementView(container, state, village) {
     hemi.intensity = 1.52 + daylight * .66;
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;
+    renderTrade(dt);
     const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;
     fire.scale.y = fire.scale.x * (1 + flutter);
     fireGlow.intensity = (7 + flutter * 10) * (1.26 - daylight * .65);

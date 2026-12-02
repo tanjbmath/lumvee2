@@ -1,8 +1,8 @@
-import { bridgeLane, buildings, buildAreas, distance, landPlots, riverAt, riverHalfWidth, settlementBounds, workSites } from './definitions.js';
+import { bridgeLane, buildings, buildAreas, distance, landPlots, riverAt, riverHalfWidth, settlementBounds, tradeRoad, workSites } from './definitions.js';
 
 const clearance = 0.46;
 const roads = [
-  [[-24, 1], [-15, -0.35], [-7, 0.6], [0, 0], [7, -0.6], [15, 0.15], [24, -0.9], [34, -.2], [44, .25], [58, -.55]],
+  [[-24, 1], [-15, -0.35], [-7, 0.6], [0, 0], [7, -0.6], [15, 0.15], [24, -0.9], [34, -.2], ...tradeRoad],
   [[1, -53], [0.4, -40], [0.18, -29], [0.45, -22], [0.6, -13], [-0.2, -7], [0, 0], [0.35, 8], [-0.4, 16], [0.1, 25], [1.2, 31], [1.4, 40], [1.25, 47]],
   [[28.8, -26.5], [28.5, -13], [28.9, -.55], [28.7, 12], [28.85, 26]],
   [[.28, -24.8], [8.6, -24.75], [17, -24.6], [24.15, -25.05], [28.8, -26.5]],

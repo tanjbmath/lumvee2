@@ -1,6 +1,7 @@
 import { buildings, clamp, expansionBuildings, healthClinic, landPlots, sectors, startingBuildings, tuning } from './definitions.js';
 import { placementProblem } from './layout.js';
 import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
+import { advanceTrade, newTrade, validTrade } from './trade.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
@@ -14,10 +15,10 @@ const isLanguage = language => Object.hasOwn(languages, language);
 
 export function newSettlement() {
   return {
-    version: 4, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
-    districts: sectorMap(() => newDistrict()),
+    version: 5, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
+    districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
-    jobs: [], discoveries: [], lessons: [], ownedPlots: [], nextId: 1, citizens: null, crops: {}, felledAt: null, forestMilestoneFloor: 0,
+    jobs: [], discoveries: [], lessons: [], ownedPlots: [], trade: newTrade(), nextId: 1, citizens: null, crops: {}, felledAt: null, forestMilestoneFloor: 0,
   };
 }
 
@@ -25,15 +26,16 @@ export function decodeSettlement(raw) {
   if (raw === null) return newSettlement();
   const state = JSON.parse(raw);
   const version = state?.version;
-  const owned = version === 4 ? state.ownedPlots : [];
+  const owned = version >= 4 ? state.ownedPlots : [];
   const validPose = item => item && typeof item.id === 'string' && Object.hasOwn(buildings, item.kind)
     && (Object.hasOwn(sectors,item.sector) ? buildings[item.kind].price == null
       : owned.includes(item.sector) && item.id === `plot-${item.sector}` && landPlots[item.sector].kind === item.kind)
     && [item.x, item.z, item.angle].every(Number.isFinite)
     && Number.isSafeInteger(item.level) && item.level > 0;
   const requiredStarters = version === 1 ? startingBuildings : version === 2 ? previousStarters : allStarters;
-  if (![1,2,3,4].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
+  if (![1,2,3,4,5].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
     || !Array.isArray(owned) || new Set(owned).size !== owned.length || !owned.every(id=>Object.hasOwn(landPlots,id))
+    || (version === 5 && !validTrade(state.trade))
     || !isLanguage(state.language) || !Number.isSafeInteger(state.nextId) || state.nextId < 1
     || typeof state.hasSeenGuide !== 'boolean' || !requiredStarters.every(({ sector }) => {
       const d = state.districts?.[sector];
@@ -60,7 +62,9 @@ export function decodeSettlement(raw) {
     }
   }
   state.ownedPlots = owned;
-  state.version = 4;
+  state.trade = version === 5 ? state.trade : newTrade();
+  state.trade.staffed ??= true;
+  state.version = 5;
   state.crops ??= {};
   state.felledAt ??= null;
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
@@ -119,8 +123,8 @@ export function stepSettlement(state, seconds) {
   for (const id of ids) {
     const d = state.districts[id], output = productivity(d, support[id]);
     d.resource = Math.min(99999, d.resource + dt * 0.35 * output);
-    state.gold = Math.min(99999, state.gold + dt * (id === 'commerce' ? .22 : sectors[id].supply ? .11 : .22) * output);
   }
+  advanceTrade(state,dt);
 
   const completed = [];
   for (const job of state.jobs) {
@@ -141,7 +145,6 @@ export function stepSettlement(state, seconds) {
 export function deliver(state, sector) {
   const district = state.districts[sector];
   const output = productivity(district, conditions(state)[sector]);
-  state.gold = Math.min(99999, state.gold + 1.15 * output);
   district.resource = Math.min(99999, district.resource + 1.7 * output);
 }
 
@@ -186,9 +189,12 @@ export function canReachPlot(state,id) {
   return Object.hasOwn(landPlots,id) && (landPlots[id].entry || plotNeighbors(id).some(key=>state.ownedPlots.includes(key)));
 }
 
+export const plotPrice = state => tuning.baseLandGold * 2 ** state.ownedPlots.length;
+
 export function buyPlot(state,id) {
-  if (!canReachPlot(state,id) || state.ownedPlots.includes(id) || state.gold < landPlots[id].price) return false;
-  state.gold -= landPlots[id].price;
+  const price = plotPrice(state);
+  if (!canReachPlot(state,id) || state.ownedPlots.includes(id) || state.gold < price) return false;
+  state.gold -= price;
   state.ownedPlots.push(id);
   return true;
 }

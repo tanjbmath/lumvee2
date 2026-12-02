@@ -8,14 +8,17 @@ import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
-import { buyPlot, canReachPlot, canUpgrade, energize, languages, occupied, plotNeighbors,
+import { buyPlot, canReachPlot, canUpgrade, energize, languages, occupied, plotNeighbors, plotPrice,
   settleLesson, startPlotBuilding, stepSettlement, upgradeCost } from './simulation.js';
+import { marketOpen } from './trade.js';
 import { createSettlementView } from './view.js';
 
 const el = id => document.getElementById(id);
 const bind = (id, callback) => el(id).addEventListener('click', callback);
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const count = value => number.format(Math.floor(value));
+const compactGold = new Intl.NumberFormat(undefined,{ notation:'compact',maximumFractionDigits:1 });
+const narrowHud = matchMedia('(max-width: 740px)');
 const world = el('settlement-world');
 const root = el('settlement');
 const dialog = el('game-dialog');
@@ -199,6 +202,7 @@ function updateSelection() {
     <div class="district-details"><span>${spec.currency}</span><strong id="district-resource"></strong></div>
     <div id="activity-bar" class="activity-bar" role="meter" aria-label="District activity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
     ${selected === 'healthcare' ? '<p id="district-health" class="selection-copy"></p>' : ''}
+    ${selected === 'commerce' ? '<p id="district-trade" class="selection-copy"></p>' : ''}
     <p id="district-progress" class="selection-copy"></p>
     <button id="district-lesson" class="primary-btn" type="button" hidden>${symbol('spark')} Start a MiniSTEP challenge</button>`;
   bind('close-district',clearDistrict);
@@ -212,7 +216,7 @@ function drawPlotDetails(id) {
   const reachable = canReachPlot(state,id);
   const finished = state.buildings.some(pose=>pose.sector === id);
   const working = state.jobs.some(job=>job.pose.sector === id);
-  const price = owned ? building.price : plot.price;
+  const price = owned ? building.price : plotPrice(state);
   const prerequisite = new Intl.ListFormat(undefined,{ type:'disjunction' })
     .format(plotNeighbors(id).map(key=>landPlots[key].name));
   const description = finished ? 'Villagers can visit to unwind. Rest places lower village stress.'
@@ -390,7 +394,7 @@ function openDistricts() {
       <button class="district-entry" type="button" data-district="${id}" style="--district:${plot.color}">
         <span class="pin-icon">${symbol(plot.icon)}</span>
         <span><strong>${plot.name}</strong><small>${state.ownedPlots.includes(id) ? 'Owned'
-          : `${count(plot.price)} Gold${canReachPlot(state,id) ? '' : ' · Locked'}`}</small></span>
+          : `${count(plotPrice(state))} Gold${canReachPlot(state,id) ? '' : ' · Locked'}`}</small></span>
         ${symbol('arrow')}
       </button>`).join('')}</div>`);
   for (const item of dialog.querySelectorAll('[data-district]')) item.addEventListener('click', () => {
@@ -409,6 +413,7 @@ function openGuide() {
       <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
       <div>${symbol('eye')} <span>Tap a citizen to see what they’re doing and follow them up close.</span></div>
       <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
+      <div>${symbol('shop')} <span>Workers bring goods to Coppercross. Gold arrives when the trade cart leaves with its shipment. Tap Coppercross to wake the market if trade pauses.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode to pause the village and rearrange buildings.</span></div>
       <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
@@ -509,7 +514,10 @@ async function completeLesson(event) {
 
 function updateStats() {
   updateCitizen();
-  el('gold').textContent = count(state.gold);
+  const gold = el('gold'), total = count(state.gold);
+  gold.textContent = narrowHud.matches && state.gold >= 10_000 ? compactGold.format(state.gold) : total;
+  gold.parentElement.setAttribute('aria-label',`${total} Gold`);
+  gold.parentElement.title = `${total} Gold`;
   el('day').textContent = `Day ${Math.floor(state.time / tuning.dayLength) + 1}`;
   const night = state.time % tuning.dayLength > tuning.dayLength * .59;
   const dayIcon = el('day-icon'), daySymbol = night ? 'moon' : 'sun';
@@ -518,7 +526,7 @@ function updateStats() {
   for (const { id,button,challenge } of areaMarkers) {
     if (!challenge) {
       button.classList.toggle('sleeping',!canReachPlot(state,id));
-      button.classList.toggle('eligible',!state.ownedPlots.includes(id) && canReachPlot(state,id) && state.gold >= landPlots[id].price);
+      button.classList.toggle('eligible',!state.ownedPlots.includes(id) && canReachPlot(state,id) && state.gold >= plotPrice(state));
       continue;
     }
     const eligible = canUpgrade(state,id);
@@ -545,6 +553,16 @@ function updateStats() {
   if (selected === 'healthcare') {
     el('district-health').textContent = patients === 0 ? 'Everyone is feeling well.' :
       patients === 1 ? 'One neighbour is getting care.' : `${patients} neighbours are getting care.`;
+  }
+  if (selected === 'commerce') {
+    const { stock,cart } = state.trade;
+    const status = !state.trade.staffed ? 'Trade paused while Saffron recovers.'
+      : !marketOpen(state) ? 'Trade paused. Tap the market badge to wake Coppercross.'
+      : cart?.phase === 'inbound' ? 'A cart is on its way.'
+      : cart?.phase === 'loading' ? 'Loading the cart.'
+      : cart?.phase === 'outbound' ? 'The shipment is on its way out.'
+      : 'Waiting for the next shipment.';
+    el('district-trade').textContent = `${stock.length} ${stock.length === 1 ? 'load' : 'loads'} waiting. ${status}`;
   }
   const activity = Math.floor(district.activity);
   el('activity-bar').setAttribute('aria-valuenow',activity);
@@ -689,7 +707,9 @@ async function start() {
       const moving = !design && !dialog.open;
       if (moving) {
         village.step(dt);
+        const goldBefore = state.gold;
         const completed = stepSettlement(state,dt);
+        const goldEarned = state.gold - goldBefore;
         if (completed.length) {
           const previous = progress;
           progress = forestProgress(state);
@@ -701,6 +721,11 @@ async function start() {
           notice(message,4800);
           if (!design && Object.hasOwn(landPlots,selected)) drawPlotDetails(selected);
           chime([440,554,659,880]);
+          void save();
+        }
+        if (goldEarned > 0) {
+          if (!completed.length) notice(`Coppercross shipped its goods. +${count(goldEarned)} Gold.`);
+          chime([493,659]);
           void save();
         }
         if (state.time - lastSave >= 5) {

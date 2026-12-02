@@ -1,6 +1,7 @@
-import { buildings, buildAreas, distance, healthClinic, landPlots, orchardTrees, tuning, workSites as sites } from './definitions.js';
+import { buildings, buildAreas, distance, healthClinic, landPlots, orchardTrees, tradeYard, tuning, workSites as sites } from './definitions.js';
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
 import { deliver, healthcareConditions, occupied } from './simulation.js';
+import { exportsByRole, marketHasRoom, stockMarket } from './trade.js';
 
 export const roster = [
   { id: 'moss', name: 'Moss', role: 'chop', sector: 'industry', model: 'hero', tint: '#ffe0ac', x: -15, z: -8.3, speed: 2.2 },
@@ -43,7 +44,7 @@ const illnessEligible = new Set(['idle','travel','work','door','rest','social'])
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
   'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
   'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft',
-  'careSupplies','carePour', ...patientPhases]);
+  'careSupplies','carePour','exportCarry','exportDrop', ...patientPhases]);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
@@ -52,7 +53,7 @@ const occupations = {
   chop: 'Woodcutter', mine: 'Miner', farm: 'Farmer', home: 'Resident', play: 'Villager',
   study: 'Student', trade: 'Trader', tend: 'Gardener', builder: 'Builder', story: 'Storyteller', joiner: 'Joiner', healer: 'Healer',
 };
-const goods = { chop: 'timber', mine: 'stone', farm: 'crops', trade: 'trading crates', builder: 'building supplies' };
+const goods = { chop: 'timber', joiner: 'timber', mine: 'stone', farm: 'crops', trade: 'trading crates', builder: 'building supplies' };
 const outwardTasks = {
   chop: 'Heading to the timber grove', mine: 'Heading to the stone deposit', farm: 'Walking to the crop rows',
   trade: 'Going to collect trading crates', tend: 'Walking to the saplings', play: 'Heading to meet friends',
@@ -189,6 +190,8 @@ export function createCitizens(state, random = Math.random) {
     : entrance(t.shop, 1.13);
   const dueForRest = person => state.districts[person.sector].activity < 24 && (person.round % 3 !== (person.id.length % 3));
   const isLying = person => person.id === 'oat' || person.id === 'pip' || person.id === 'moss';
+  const exportsThisRound = person => Object.hasOwn(exportsByRole,person.role) && marketHasRoom(state)
+    && (person.round + Number(person.id === 'moss')) % 2 === 0;
   const clinic = () => byId(healthClinic.id);
   const clinicPorch = side => {
     const place = clinic(), porch = entrance(place,1.65,side);
@@ -352,7 +355,7 @@ export function createCitizens(state, random = Math.random) {
         }
         break;
       case 'leaveField':
-        if (move(person,t.fieldEdge,dt,true)) phase(person,'carry');
+        if (move(person,t.fieldEdge,dt,true)) phase(person,exportsThisRound(person) ? 'exportCarry' : 'carry');
         break;
       case 'work':
         if (ready) {
@@ -380,7 +383,27 @@ export function createCitizens(state, random = Math.random) {
         }
         break;
       case 'pick':
-        if (ready) phase(person, 'carry');
+        if (ready) phase(person,exportsThisRound(person) ? 'exportCarry' : 'carry');
+        break;
+      case 'exportCarry': {
+        const side = person.role === 'mine' ? 1 : person.id === 'poppy' ? -.9 : person.id === 'oat' ? -.35 : .35;
+        const destination = {x:tradeYard.x + side,z:tradeYard.z + .65};
+        if (move(person,destination,dt)) {
+          face(person,{x:destination.x,z:tradeYard.z - 1});
+          phase(person,'exportDrop',.95);
+        }
+        break;
+      }
+      case 'exportDrop':
+        if (ready) {
+          if (stockMarket(state,exportsByRole[role])) {
+            deliver(state,person.sector);
+            finish(person);
+          } else if (role === 'joiner') {
+            deliver(state,person.sector);
+            phase(person,'door');
+          } else phase(person,'carry');
+        }
         break;
       case 'tend':
         if (ready) phase(person,'tendReturn');
@@ -423,8 +446,11 @@ export function createCitizens(state, random = Math.random) {
         break;
       case 'craft':
         if (ready) {
-          deliver(state,person.sector);
-          phase(person,'door');
+          if (exportsThisRound(person)) phase(person,'exportCarry');
+          else {
+            deliver(state,person.sector);
+            phase(person,'door');
+          }
         }
         break;
       case 'careSupplies':
@@ -504,6 +530,7 @@ export function createCitizens(state, random = Math.random) {
       }
       stepPerson(person,dt);
     }
+    state.trade.staffed = people.some(person => person.role === 'trade' && !patientPhases.has(person.phase));
   }
   function rebuild(movedId) {
     nav = makeNavigation(occupied(state),state.ownedPlots);
@@ -530,9 +557,10 @@ export function createCitizens(state, random = Math.random) {
   }
   function visual(person) {
     const { phase: mode, elapsed: time, role } = person;
-    const carry = mode === 'carry' || mode === 'leaveField' || (mode === 'drop' && time < 0.55)
+    const carry = mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
+      || mode === 'leaveField' || (mode === 'drop' && time < 0.55)
       || (['pick','harvest'].includes(mode) && time > 0.62);
-    const payload = { chop: 'wood', mine: 'flint', farm: 'sack', builder: 'crate', trade: 'crate' }[role];
+    const payload = { chop: 'wood', joiner: 'wood', mine: 'flint', farm: 'sack', builder: 'crate', trade: 'crate' }[role];
     let motion = person.moving ? (role === 'builder' && !carry ? 'run' : 'walk') : 'idle';
     let tool = carry ? payload : null;
     if (mode === 'work') { motion = role; tool = role === 'chop' ? 'tool' : 'pickaxe'; }
@@ -541,6 +569,7 @@ export function createCitizens(state, random = Math.random) {
     if (mode === 'water' || mode === 'tend') { motion = 'water'; tool = 'bucket'; }
     if (mode === 'grow') motion = 'talk';
     if (['pick','plant','harvest','drop','sitDown','lieDown'].includes(mode)) motion = mode;
+    if (mode === 'exportDrop') motion = 'drop';
     if (mode === 'wake') motion = person.resume;
     if (mode === 'sleep') motion = person.resume === 'rise' ? 'sleep' : 'sit';
     if (mode === 'careSit') motion = 'sitDown';
@@ -573,6 +602,8 @@ export function createCitizens(state, random = Math.random) {
       case 'pick': activity = `Picking up ${goods[role]}`; break;
       case 'carry': activity = `Delivering ${goods[role]}`; break;
       case 'drop': activity = `Unloading ${goods[role]}`; break;
+      case 'exportCarry': activity = `Carrying ${goods[role]} to Coppercross`; break;
+      case 'exportDrop': activity = `Unloading ${goods[role]} at Coppercross`; break;
       case 'build': activity = 'Working on a surprise project'; break;
       case 'social':
         activity = role === 'story' ? 'Telling a story at the pavilion'

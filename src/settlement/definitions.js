@@ -54,15 +54,15 @@ export const sectors = {
 };
 
 export const landPlots = {
-  beach: { name: 'Alder Beach', bounds: [-18,-1,42,51.5], price: 340, entry: true, kind: 'beachPavilion', icon: 'waves', color: '#f4d599' },
-  bridgewood: { name: 'Bridgewood', bounds: [-46,-32,-7,7], price: 280, entry: true, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
-  heronWood: { name: 'Heron Wood', bounds: [-46,-32,-21,-7], price: 420, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
-  birchHollow: { name: 'Birch Hollow', bounds: [-60,-46,-7,7], price: 420, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
-  mossGrove: { name: 'Moss Grove', bounds: [-60,-46,-21,-7], price: 620, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
-  eastgate: { name: 'Eastgate Wood', bounds: [56,70,-7,7], price: 280, entry: true, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
-  fernGlade: { name: 'Fern Glade', bounds: [56,70,7,21], price: 420, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
-  hazelGrove: { name: 'Hazel Grove', bounds: [70,84,-7,7], price: 420, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
-  pineRidge: { name: 'Pine Ridge', bounds: [70,84,7,21], price: 620, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  beach: { name: 'Alder Beach', bounds: [-18,-1,42,51.5], entry: true, kind: 'beachPavilion', icon: 'waves', color: '#f4d599' },
+  bridgewood: { name: 'Bridgewood', bounds: [-46,-32,-7,7], entry: true, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  heronWood: { name: 'Heron Wood', bounds: [-46,-32,-21,-7], kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  birchHollow: { name: 'Birch Hollow', bounds: [-60,-46,-7,7], kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  mossGrove: { name: 'Moss Grove', bounds: [-60,-46,-21,-7], kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  eastgate: { name: 'Eastgate Wood', bounds: [56,70,-7,7], entry: true, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  fernGlade: { name: 'Fern Glade', bounds: [56,70,7,21], kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  hazelGrove: { name: 'Hazel Grove', bounds: [70,84,-7,7], kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
+  pineRidge: { name: 'Pine Ridge', bounds: [70,84,7,21], kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
 };
 
 for (const plot of Object.values(landPlots)) {
@@ -130,6 +130,9 @@ export const expansionBuildings = [
 
 export const healthClinic = { id: 'willowrest-clinic', kind: 'clinic', sector: 'healthcare', x: 12.6, z: 36.4, angle: .08 };
 
+export const tradeRoad = [[44,.25],[51,-.35],[54,-1.05],[55.6,-4.85],[57.7,-7.1],[70,-7.1],[81,-7.1],[94,-6.4],[104,-6.25]];
+export const tradeYard = { x: 44.5, z: -1.15 };
+
 export const settlementBounds = { left: -63, right: 86, top: -47, bottom: 52 };
 
 const sectorEntries = Object.entries(sectors);
@@ -165,6 +168,12 @@ export const tuning = {
   scores: { easy: 1, medium: 1.2, hard: 1.45 },
   construction: { frame: 25, field: 19, mill: 30, fair: 24, work: 26, orchard: 22 },
   plotBuildSeconds: 72,
+  baseLandGold: 5000,
+  goldLimit: 1_000_000_000,
+  trade: {
+    minActivity: 18, minStock: 3, stockLimit: 24, baseCapacity: 5, maxCapacity: 12,
+    travelTime: 12, loadTime: 1.2, maxRateLevel: 14, sourceGrowth: .12,
+  },
   healthcare: {
     capacity: 3, grace: 50, recoveryGrace: 75, onset: .0022, productivityRisk: .0017, workloadRisk: .0023,
     protectionPerLevel: 1.15, restSeconds: 19, shortestRest: 6, walkSpeed: .67,
