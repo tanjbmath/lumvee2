@@ -10,6 +10,7 @@ import { fillSymbols, symbol } from './icons.js';
 import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
+import { fitEditControls } from './design-controls.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
@@ -30,6 +31,7 @@ const dialog = el('game-dialog');
 const districtInfo = el('district-info');
 const citizenInfo = el('citizen-info');
 const layoutPanel = el('layout-panel');
+const editControls=el('building-edit-controls');
 const markerLayer = el('district-labels');
 let selected = null, citizen = null, design = false, draft = null, draftIssue = '';
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
@@ -312,14 +314,22 @@ async function purchasePlotItem(id, owned) {
 }
 
 function setDesign(enabled) {
+  if(placementPending)return;
   if (enabled) clearCitizen();
   else layoutUndo = null;
   design = enabled;
   if (!design) cancelDraft(false);
   districtInfo.hidden = true;
   layoutPanel.hidden = !design;
+  editControls.hidden=true;
   root.classList.toggle('editing',design);
-  el('design').setAttribute('aria-pressed',String(design));
+  const toggle=el('design');
+  toggle.setAttribute('aria-pressed',String(design));
+  toggle.dataset.symbol=design?'play':'design';
+  toggle.innerHTML=symbol(toggle.dataset.symbol);
+  toggle.title=design?'Resume village':'Design mode';
+  toggle.setAttribute('aria-label',toggle.title);
+  world.setAttribute('aria-label',design?'Design mode. Select a building to move or rotate it. Drag empty ground to pan.':'Alderbrook. Drag to pan, select a district icon for details, or tap a citizen to follow them.');
   view.setSelection(selected,design);
   updateSelection();
   updateStats();
@@ -327,73 +337,90 @@ function setDesign(enabled) {
 }
 
 function drawLayout() {
-  const content = el('layout-content');
-  el('districts').disabled = Boolean(draft);
-  if (draft) {
-    content.innerHTML = `
+  const content=el('layout-content');
+  el('districts').disabled=Boolean(draft);
+  layoutPanel.hidden=!design||Boolean(draft);
+  editControls.hidden=!design||!draft;
+  if(!design)return;
+  if(draft){
+    editControls.innerHTML=`
       ${draftSites.length ? `<div class="store-plot-choice"><label for="store-placement-plot">Place on</label>
         <select id="store-placement-plot">
-        ${draftSites.map(site=>`<option value="${site.sector}"${site.sector === draft.sector ? ' selected' : ''}>${landPlots[site.sector].name}</option>`).join('')}
-      </select></div>` : ''}
+        ${draftSites.map(site=>`<option value="${site.sector}"${site.sector===draft.sector?' selected':''}>${landPlots[site.sector].name}</option>`).join('')}
+        </select></div>` : ''}
       <div class="layout-adjust">
-        <label>Rotate <input id="rotation" type="range" min="-180" max="180" step="1" value="${Math.round(draft.angle * 180 / Math.PI)}"></label>
-        <button id="cancel-placement" class="text-btn" type="button" aria-label="${draftFromStore ? 'Cancel placement' : 'Cancel move'}">${symbol('close')}</button>
-        <button id="confirm-placement" class="primary-btn" type="button" aria-label="${draftFromStore ? 'Place building' : 'Confirm move'}">${symbol('check')}</button>
+        <label class="rotation-control"><span aria-hidden="true">${symbol('rotate')}</span><input id="rotation" type="range" aria-label="Rotate building" title="Rotate building" min="-180" max="180" step="1" value="${Math.round(draft.angle*180/Math.PI)}"></label>
+        <button id="cancel-placement" class="text-btn" type="button" title="${draftFromStore?'Cancel placement':'Cancel move'}" aria-label="${draftFromStore?'Cancel placement':'Cancel move'}">${symbol('close')}</button>
+        <button id="confirm-placement" class="primary-btn" type="button" title="${draftFromStore?'Place building':'Confirm move'}" aria-label="${draftFromStore?'Place building':'Confirm move'}">${symbol('check')}</button>
       </div>
-      <p id="placement-hint" class="placement-hint"></p>`;
-    el('store-placement-plot')?.addEventListener('change',event => setPlacementDraft(draftSites.find(site=>site.sector === event.target.value)));
-    el('rotation').addEventListener('input', event => adjustDraft({ angle: Number(event.target.value) * Math.PI / 180 }));
-    bind('cancel-placement',() => cancelDraft());
+      <p id="placement-hint" class="placement-hint" role="status"></p>`;
+    el('store-placement-plot')?.addEventListener('change',event=>setPlacementDraft(draftSites.find(site=>site.sector===event.target.value)));
+    el('rotation').addEventListener('input',event=>adjustDraft({angle:Number(event.target.value)*Math.PI/180}));
+    bind('cancel-placement',()=>cancelDraft());
     bind('confirm-placement',commitPlacement);
     adjustDraft();
+    positionEditControls();
     return;
   }
-  if (!selected) {
-    content.innerHTML = '<p class="placement-hint">Choose a district or plot to move its buildings.</p>';
-    return;
+  editControls.replaceChildren();
+  content.innerHTML='<p class="placement-hint">Tap a building to edit it.</p>';
+  // Retain an optional keyboard-accessible list, rather than requiring it for selection.
+  const changing=new Set(state.jobs.map(job=>job.pose.id));
+  const items=state.buildings.filter(item=>item.sector===selected&&!changing.has(item.id));
+  if(items.length){
+    const details=document.createElement('details');
+    details.className='layout-picker';
+    details.innerHTML='<summary>Building list</summary>';
+    const list=document.createElement('div');list.className='layout-list';
+    for(const item of items){
+      const button=document.createElement('button');
+      button.className='text-btn';button.type='button';
+      button.innerHTML=`<span>${buildings[item.kind].name}</span>${symbol('arrow')}`;
+      button.addEventListener('click',()=>startPlacement(item));
+      list.append(button);
+    }
+    details.append(list);content.append(details);
   }
-  const changing = new Set(state.jobs.map(job => job.pose.id));
-  const items = state.buildings.filter(item => item.sector === selected && !changing.has(item.id));
-  content.replaceChildren();
-  const list = document.createElement('div');
-  list.className = 'layout-list';
-  for (const item of items) {
-    const button = document.createElement('button');
-    button.className = 'text-btn';
-    button.type = 'button';
-    button.innerHTML = `<span>${buildings[item.kind].name}</span>${symbol('arrow')}`;
-    button.addEventListener('click', () => startPlacement(item));
-    list.append(button);
-  }
-  if (items.length) content.append(list);
-  else if (Object.hasOwn(landPlots,selected)) content.innerHTML = '<p class="placement-hint">Build on this plot from its map badge.</p>';
-  else content.innerHTML = '<p class="placement-hint">This district’s buildings are under construction.</p>';
-  if (layoutUndo) {
-    const undo = document.createElement('button');
-    undo.type = 'button';
-    undo.className = 'text-btn layout-undo';
-    undo.textContent = 'Undo last move';
-    undo.addEventListener('click',undoLastMove);
-    content.append(undo);
+  if(layoutUndo){
+    const undo=document.createElement('button');
+    undo.type='button';undo.className='text-btn layout-undo';
+    undo.innerHTML=symbol('undo')+' Undo last move';
+    undo.addEventListener('click',undoLastMove);content.append(undo);
   }
 }
 
-function startPlacement(pose, fromStore = false) {
+function positionEditControls(){
+  if(!draft||editControls.hidden||!view)return;
+  const anchor=view.previewAnchor(draft);
+  if(!anchor)return;
+  const bounds=root.getBoundingClientRect();
+  const header=root.querySelector('.topbar').getBoundingClientRect();
+  const bottom=root.querySelector('.bottom-bar').getBoundingClientRect();
+  const camera=root.querySelector('.camera-controls').getBoundingClientRect();
+  const {x,y}=fitEditControls(anchor,{width:bounds.width,height:bounds.height},
+    {width:editControls.offsetWidth,height:editControls.offsetHeight},
+    {left:8,right:Math.max(8,bounds.right-camera.left+7),top:Math.max(8,header.bottom-bounds.top+8),bottom:Math.max(8,bounds.bottom-bottom.top+6)});
+  const transform=`translate3d(${x}px,${y}px,0)`;
+  if(editControls.style.transform!==transform)editControls.style.transform=transform;
+}
+
+function startPlacement(pose, fromStore = false, focus = true) {
+  if(placementPending)return;
   draftSites = Object.hasOwn(goldStore,pose.kind) ? storeBuildSites(state,pose.kind) : [];
   if (Object.hasOwn(goldStore,pose.kind) && !draftSites.length) {
     notice(state.ownedPlots.length ? 'Make room on an owned plot to move this building.' : 'Buy an extra plot to move this building.');
     return;
   }
   draftFromStore = fromStore;
-  setPlacementDraft(draftSites.find(site=>site.sector === pose.sector) ?? draftSites[0] ?? pose);
+  setPlacementDraft(draftSites.find(site=>site.sector === pose.sector) ?? draftSites[0] ?? pose,focus);
 }
 
-function setPlacementDraft(pose) {
+function setPlacementDraft(pose,focus=true) {
   if (!pose || placementPending) return;
   draft = { ...pose, angle: Math.atan2(Math.sin(pose.angle),Math.cos(pose.angle)) };
   selected = pose.sector;
   view.setSelection(selected,design);
-  view.lookAt(pose.x,pose.z + 1.9,true);
+  if(focus)view.lookAt(pose.x,pose.z + 1.9,true);
   drawLayout();
 }
 
@@ -402,15 +429,17 @@ function adjustDraft(changes = {}) {
   Object.assign(draft,changes);
   draftIssue = placementProblem(draft, occupied(state),state.ownedPlots);
   const hint = el('placement-hint');
-  hint.textContent = draftIssue || (draftFromStore
-    ? `Place ${buildings[draft.kind].name} on this plot.`
-    : 'Drag the model, rotate, then tap the check mark.');
+  hint.textContent = draftIssue || '';
+  hint.hidden=!draftIssue;
   hint.classList.toggle('invalid',Boolean(draftIssue));
   el('confirm-placement').disabled = Boolean(draftIssue);
   view.setPreview(draft,!draftIssue);
+  positionEditControls();
 }
 
 function cancelDraft(redraw = true) {
+  if(placementPending)return;
+  editControls.hidden=true;
   draft = null;
   draftFromStore = false;
   draftSites = [];
@@ -443,6 +472,10 @@ async function commitStorePlacement() {
   const pending = draft;
   placementPending = true;
   el('confirm-placement').disabled = true;
+  el('cancel-placement').disabled=true;
+  el('rotation').disabled=true;
+  if(el('store-placement-plot'))el('store-placement-plot').disabled=true;
+  el('design').disabled=true;
   let placed;
   try {
     placed = await storage.transact(village.snapshot,() => draft === pending ? placeStoreItem(state,pending.kind,pending) : null);
@@ -450,6 +483,10 @@ async function commitStorePlacement() {
     notice('The placement could not be saved.');
   } finally {
     placementPending = false;
+    el('design').disabled=false;
+    el('cancel-placement').disabled=false;
+    el('rotation').disabled=false;
+    if(el('store-placement-plot'))el('store-placement-plot').disabled=false;
   }
   if (placed) {
     village.rebuild();
@@ -584,7 +621,7 @@ function openGuide() {
       <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
       <div>${symbol('shop')} <span>When Coppercross fills its storage, a crate badge appears and a cart comes automatically. Grow Coppercross to store more goods. Gold arrives when the loaded cart leaves.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
-      <div>${symbol('design')} <span>Open Design mode to pause the village and rearrange buildings.</span></div>
+      <div>${symbol('design')} <span>Open Design mode, tap a building, drag or rotate it, then tap the check mark. Tap Play to resume.</span></div>
       <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
     </div>
     <div class="guide-footer"><label>Rowan’s language
@@ -772,8 +809,9 @@ function updateStats() {
 }
 
 function viewLabels() {
+  positionEditControls();
   for (const { id,holder,button } of areaMarkers) {
-    if (button.hidden || (design && draft)) {
+    if (button.hidden || (design && (draft || !Object.hasOwn(landPlots,id) || state.ownedPlots.includes(id)))) {
       holder.hidden = true;
       continue;
     }
@@ -817,7 +855,7 @@ async function start() {
   const input = bindWorldInput(world,view,{
     markerLayer,
     dragDraft(x,y,type) {
-      if (!draft || (type === 'touch' && !view.touchesPreview(x,y))) return false;
+      if (!draft || placementPending || !view.touchesPreview(x,y)) return false;
       const point = view.groundPoint(x,y);
       dragOffset = { x: draft.x - point.x, z: draft.z - point.z };
       return true;
@@ -829,7 +867,20 @@ async function start() {
       view.pan(dx,dy);
     },
     tap(x,y,type) {
-      if (design && draft) return moveDraftTo(x,y);
+      if(design){
+        if(placementPending)return;
+        if(draft && view.touchesPreview(x,y))return;
+        const hit=view.buildingAt(x,y);
+        if(hit && !draftFromStore){
+          if(state.jobs.some(job=>job.pose.id===hit.id)){
+            notice('This building is still being worked on.');return;
+          }
+          if(draft?.id===hit.id)return;
+          if(draft){cancelDraft(false);notice('Previous unconfirmed move cancelled.');}
+          startPlacement(hit,false,false);return;
+        }
+        if(draft)return moveDraftTo(x,y);
+      }
       const person = !design && view.citizenAt(x,y,type !== 'mouse');
       if (person) {
         chooseCitizen(person);
@@ -855,7 +906,6 @@ async function start() {
   bind('design',() => setDesign(!design));
   bind('gold-store',openGoldStore);
   bind('village-progress',openMilestones);
-  bind('exit-design',() => setDesign(false));
   bind('guide',openGuide);
   bind('districts',openDistricts);
   bind('advisor',openAdvisor);

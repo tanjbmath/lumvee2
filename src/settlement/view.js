@@ -10,6 +10,7 @@ import { sawReward, sawAssets, sawStation, sawStroke, sawCutProgress } from './c
 import { fishingReward, fishingAssets, fishingWithRod, fishingMotion, waterHeight } from './fishing.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
+import { pickBuilding, insideFootprint, footprintAnchor } from './design-controls.js';
 import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
   settlementBounds, tradeYard, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
@@ -685,7 +686,7 @@ export async function createSettlementView(container, state, village) {
     scene.add(outline);
     return [id,outline];
   }));
-  let preview = null;
+  let preview = null, previewPose=null;
   const footprintMat = new THREE.MeshBasicMaterial({ color: '#8af087', transparent: true, opacity: .47, depthWrite: false });
   const previewFoot = new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2), footprintMat);
   previewFoot.visible = false;
@@ -700,6 +701,7 @@ export async function createSettlementView(container, state, village) {
     }
   }
   function setPreview(pose, valid) {
+    previewPose=pose;
     dirty = true;
     if (preview && (!pose || preview.id !== pose.id)) {
       removeOwned(preview.mesh);
@@ -1080,21 +1082,38 @@ export async function createSettlementView(container, state, village) {
     } else dirty = true;
     returnView = null;
   }
-  function touchesPreview(clientX,clientY) {
-    if (!preview) return false;
-    const { x,y,z } = preview.mesh.position;
-    const bounds = container.getBoundingClientRect();
+  function buildingAt(clientX,clientY){
     updateCamera();
-    projection.set(x,y + 1.5,z).project(camera);
-    const radius = Math.max(24,2.9 * height / (camera.top - camera.bottom));
-    return Math.hypot((projection.x + 1) * width / 2 + bounds.left - clientX,
-      (1 - projection.y) * height / 2 + bounds.top - clientY) <= radius;
+    const bounds=container.getBoundingClientRect();
+    setRay(clientX-bounds.left,clientY-bounds.top);
+    const candidates=[...houses].filter(([,entry])=>entry.mesh.visible).map(([id,entry])=>({id,mesh:entry.mesh}));
+    const blockers=[...sceneryOccluders,tree,stump,ore,bridgeDeck,...Array.from(projects.values(),entry=>entry.mesh)];
+    const hit=pickBuilding(raycast,candidates,blockers);
+    if(hit)return hit.id?state.buildings.find(pose=>pose.id===hit.id):null;
+    // Fields, yards and late-loaded models have selectable open ground inside
+    // their actual rotated footprint, even between their individual props.
+    const point=groundPoint(clientX,clientY);
+    return state.buildings.find(pose=>houses.get(pose.id)?.mesh.visible&&insideFootprint(point,pose))??null;
+  }
+  function touchesPreview(clientX,clientY){
+    if(!preview)return false;
+    updateCamera();
+    const bounds=container.getBoundingClientRect();
+    setRay(clientX-bounds.left,clientY-bounds.top);
+    if(pickBuilding(raycast,[{id:preview.id,mesh:preview.mesh}])?.id)return true;
+    const pose={...state.buildings.find(p=>p.id===preview.id),...previewPose};
+    return insideFootprint(groundPoint(clientX,clientY),pose);
+  }
+  function previewAnchor(pose){
+    if(!preview)return null;
+    updateCamera();
+    return footprintAnchor(pose,project);
   }
   function reveal(pose) {
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
   return { loadUpgradeAsset, render, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, setSelection, setPreview, touchesPreview, reveal };
+    resetCamera, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal };
 }
 
 function addBunting(group) {
