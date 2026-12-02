@@ -173,7 +173,12 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .district-info .primary-btn { width: 100%; margin-top: 10px }
 .text-btn { border-color: #b8ca8a57; background: #415c40; color: #fcf2d3; box-shadow: none }
 .text-btn:hover { background: #52734e }
-.layout-panel { width: min(334px,calc(100% - 88px)); }
+.layout-panel { width: min(230px,calc(100% - 88px)); }
+.layout-panel .panel-top { margin-bottom: 3px }
+.layout-panel .panel-top strong { font-size: 1.05rem }
+.layout-picker { margin-top: 7px; font-size: .76rem; color: var(--faint) }
+.layout-picker summary { cursor: pointer; padding: 5px 0 }
+.layout-picker .layout-list { margin-top: 4px }
 .layout-panel .panel-top { margin-bottom: 9px }
 .layout-list { display: grid; gap: 5px; max-height: min(25dvh, 190px); overflow: auto }
 .layout-list button { text-align: left; justify-content: space-between; min-height: 36px }
@@ -182,7 +187,23 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .layout-adjust { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: end }
 .layout-adjust label { display: grid; font-size: .76rem; gap: 3px }
 .layout-adjust input { width: 100%; accent-color: #ead291; margin: 0 0 5px }
-.layout-adjust button { width: 40px; padding: 5px }
+.layout-adjust button { width: 44px; min-height:44px; padding: 5px }
+.building-edit-controls {
+  position:absolute; top:0; left:0; z-index:2; width:min(276px,calc(100% - 82px));
+  padding:6px; border:1px solid #dfca8a75; border-radius:13px;
+  background:linear-gradient(145deg,#344c36fc,#213629fa); box-shadow:var(--shadow);
+  pointer-events:auto; touch-action:manipulation;
+}
+.building-edit-controls .layout-adjust {grid-template-columns:minmax(0,1fr) 44px 44px;align-items:center;gap:5px}
+.building-edit-controls .rotation-control {display:flex;align-items:center;gap:3px;min-width:0;height:44px}
+.rotation-control span {display:grid;place-items:center;flex:0 0 19px;color:#f5d999}
+.rotation-control svg {width:18px;height:18px}
+.building-edit-controls .rotation-control input {min-width:0;flex:1;width:100%;height:38px;margin:0;touch-action:none;cursor:ew-resize}
+.building-edit-controls button svg {width:20px;height:20px}
+.building-edit-controls .placement-hint {margin:5px 2px 1px;font-size:.72rem}
+.building-edit-controls .store-plot-choice select {max-width:100%}
+.hud-hidden .building-edit-controls {pointer-events:none}
+#design[data-symbol="play"] {color:#f3e5a7}
 .store-plot-choice { display: flex; align-items: center; gap: 8px; margin: 0 0 9px; font-size: .8rem }
 .store-plot-choice select {
   min-width: 0; padding: 5px 8px; color: var(--ink); background: #263c2e;
