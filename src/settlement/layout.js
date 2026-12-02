@@ -1,11 +1,14 @@
-import { buildings, distance, sectors, workSites } from './definitions.js';
+import { buildings, distance, sectors, settlementBounds, workSites } from './definitions.js';
 
 const clearance = 0.46;
 const roads = [
-  [[-24, 1], [-15, -0.35], [-7, 0.6], [0, 0], [7, -0.6], [15, 0.15], [24, -0.9]],
-  [[0.45, -22], [0.6, -13], [-0.2, -7], [0, 0], [0.35, 8], [-0.4, 16], [0.1, 25]],
+  [[-24, 1], [-15, -0.35], [-7, 0.6], [0, 0], [7, -0.6], [15, 0.15], [24, -0.9], [34, -.2], [44, .25], [58, -.55]],
+  [[1, -53], [0.4, -40], [0.18, -29], [0.45, -22], [0.6, -13], [-0.2, -7], [0, 0], [0.35, 8], [-0.4, 16], [0.1, 25], [1.2, 31]],
+  [[28.8, -26.5], [28.5, -13], [28.9, -.55], [28.7, 12], [28.85, 26]],
+  [[.28, -24.8], [8.6, -24.75], [17, -24.6], [24.15, -25.05], [28.8, -26.5]],
 ];
 export const roadPaths = roads;
+const roadSegments = roads.flatMap(path => path.slice(1).map((end,i) => [path[i],end]));
 
 function segmentDistance(x, z, [ax, az], [bx, bz]) {
   const dx = bx - ax, dz = bz - az;
@@ -14,7 +17,9 @@ function segmentDistance(x, z, [ax, az], [bx, bz]) {
 }
 
 export function roadDistance(x, z) {
-  return Math.min(...roads.flatMap(road => road.slice(1).map((end, i) => segmentDistance(x, z, road[i], end))));
+  let nearest = Infinity;
+  for (const [start,end] of roadSegments) nearest = Math.min(nearest,segmentDistance(x,z,start,end));
+  return nearest;
 }
 
 function axes(pose) {
@@ -69,16 +74,26 @@ function clear(point, boxes) {
     && !Object.values(workSites).some(site => distance(point, site) < site.radius + clearance);
 }
 
-const extent = 21, step = 0.75;
-const grid = 2 * extent / step + 1;
-const nodes = grid * grid;
+const { left, right, top, bottom } = settlementBounds;
+const step = 0.75;
+const columns = Math.ceil((right - left) / step) + 1;
+const rowsInGrid = Math.ceil((bottom - top) / step) + 1;
+const nodes = columns * rowsInGrid;
 const neighborMoves = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
-const indexAt = (i, j) => j * grid + i;
-const coordinate = id => ({ x: id % grid * step - extent, z: Math.floor(id / grid) * step - extent });
+const indexAt = (i, j) => j * columns + i;
+const coordinate = id => ({ x: left + id % columns * step, z: top + Math.floor(id / columns) * step });
+const inBounds = ({x,z}) => x >= left && x <= right && z >= top && z <= bottom;
 
 export function makeNavigation(placements) {
   const boxes = obstacles(placements);
-  const available = Uint8Array.from({ length: nodes }, (_, i) => Number(clear(coordinate(i), boxes)));
+  const available = new Uint8Array(nodes);
+  function cellClear(id) {
+    if (!available[id]) {
+      const point = coordinate(id);
+      available[id] = inBounds(point) && clear(point,boxes) ? 2 : 1;
+    }
+    return available[id] === 2;
+  }
   function lineClear(a, b) {
     const samples = Math.max(1, Math.ceil(distance(a, b) / 0.31));
     for (let i = 0; i <= samples; i++) {
@@ -88,12 +103,12 @@ export function makeNavigation(placements) {
     return true;
   }
   function nearest(point) {
-    const x = Math.round((point.x + extent) / step), z = Math.round((point.z + extent) / step);
+    const x = Math.round((point.x - left) / step), z = Math.round((point.z - top) / step);
     let best = -1, shortest = Infinity;
-    for (let j = Math.max(0, z - 2); j <= Math.min(grid - 1, z + 2); j++) {
-      for (let i = Math.max(0, x - 2); i <= Math.min(grid - 1, x + 2); i++) {
+    for (let j = Math.max(0, z - 2); j <= Math.min(rowsInGrid - 1, z + 2); j++) {
+      for (let i = Math.max(0, x - 2); i <= Math.min(columns - 1, x + 2); i++) {
         const id = indexAt(i, j), candidate = coordinate(id), gap = distance(point, candidate);
-        if (available[id] && gap < shortest && lineClear(point, candidate)) {
+        if (cellClear(id) && gap < shortest && lineClear(point, candidate)) {
           best = id;
           shortest = gap;
         }
@@ -102,6 +117,7 @@ export function makeNavigation(placements) {
     return best;
   }
   function route(from, to) {
+    if (!inBounds(from) || !inBounds(to)) return null;
     if (lineClear(from, to)) return [to];
     const start = nearest(from), end = nearest(to);
     if (start < 0 || end < 0) return null;
@@ -133,11 +149,11 @@ export function makeNavigation(placements) {
         return smooth;
       }
       closed[current] = 1;
-      const x = current % grid, z = Math.floor(current / grid);
+      const x = current % columns, z = Math.floor(current / columns);
       for (const [dx, dz] of neighborMoves) {
         const i = x + dx, j = z + dz, candidate = indexAt(i, j);
-        if (i < 0 || j < 0 || i >= grid || j >= grid || !available[candidate] || closed[candidate]) continue;
-        if (dx && dz && (!available[indexAt(i, z)] || !available[indexAt(x, j)])) continue;
+        if (i < 0 || j < 0 || i >= columns || j >= rowsInGrid || !cellClear(candidate) || closed[candidate]) continue;
+        if (dx && dz && (!cellClear(indexAt(i, z)) || !cellClear(indexAt(x, j)))) continue;
         const cost = costs[current] + Math.hypot(dx, dz);
         if (cost >= costs[candidate]) continue;
         if (!queue.includes(candidate)) queue.push(candidate);
@@ -147,11 +163,11 @@ export function makeNavigation(placements) {
     }
     return null;
   }
-  return { route, clear: point => clear(point, boxes), project: point => {
-    if (clear(point, boxes)) return point;
+  return { route, clear: point => inBounds(point) && clear(point, boxes), project: point => {
+    if (inBounds(point) && clear(point, boxes)) return point;
     let closest = null, best = Infinity;
     for (let i = 0; i < nodes; i++) {
-      if (!available[i]) continue;
+      if (!cellClear(i)) continue;
       const candidate = coordinate(i);
       const gap = distance(candidate, point);
       if (gap < best) { best = gap; closest = candidate; }
@@ -170,7 +186,8 @@ export function placementProblem(pose, placements) {
     return 'Keep the whole building inside its district.';
   }
   const others = placements.filter(item => item.id !== pose.id);
-  if (others.some(item => overlaps(box, footprint(item, 0.33)))
+  const spacingBox = footprint(pose,.26);
+  if (others.some(item => overlaps(spacingBox,footprint(item,.26)))
     || Object.values(workSites).some(site => containsPoint(box, site, site.radius + 0.65))) {
     return 'Leave room around the buildings and work sites.';
   }

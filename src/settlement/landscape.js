@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadDistance, roadPaths } from './layout.js';
-import { workSites } from './definitions.js';
+import { sectorAt, workSites } from './definitions.js';
 
 export function randomSource(seed) {
   return () => {
@@ -15,7 +15,8 @@ const waterDistance = (x, z) => Math.abs(x - river(z)) - riverWidth(z);
 export function elevation(x, z) {
   const bank = waterDistance(x, z);
   if (bank < 0.9) return THREE.MathUtils.lerp(-1.25, 0.08, THREE.MathUtils.smoothstep(bank, -1.35, 0.85));
-  const outer = THREE.MathUtils.smoothstep(Math.max(Math.abs(x) * 0.86, Math.abs(z)), 18, 38);
+  const rim = Math.max(-x - 23,x - 55,-z - 46,z - 25);
+  const outer = THREE.MathUtils.smoothstep(rim,0,19);
   const meadow = 0.075 * (Math.sin(x * 0.32 + z * 0.2) + Math.cos(z * 0.4 - x * 0.19));
   return meadow + outer * (1.3 + Math.cos(x / 6 + z / 8) * 0.82 + Math.sin(z / 9 - x / 6) * 0.88);
 }
@@ -28,12 +29,16 @@ const groundColors = {
 };
 
 function groundMesh() {
-  const planar = new THREE.PlaneGeometry(154, 154, 104, 104).rotateX(-Math.PI / 2);
+  const planar = new THREE.PlaneGeometry(218, 218, 140, 140).rotateX(-Math.PI / 2);
   const points = planar.getAttribute('position');
   const random = randomSource(405);
+  const clearing = {
+    education: new THREE.Color('#93a964'), commerce: new THREE.Color('#a4a051'),
+    environment: new THREE.Color('#648d52'),
+  };
   for (let i = 0; i < points.count; i++) {
-    const x = points.getX(i) + (random() - 0.5) * 0.63;
-    const z = points.getZ(i) + (random() - 0.5) * 0.63;
+    const x = points.getX(i) + 13 + (random() - 0.5) * 0.43;
+    const z = points.getZ(i) - 9 + (random() - 0.5) * 0.43;
     points.setXYZ(i, x, elevation(x,z), z);
   }
   const surface = planar.toNonIndexed();
@@ -43,8 +48,10 @@ function groundMesh() {
     const x = (vertices.getX(i) + vertices.getX(i + 1) + vertices.getX(i + 2)) / 3;
     const z = (vertices.getZ(i) + vertices.getZ(i + 1) + vertices.getZ(i + 2)) / 3;
     const bank = waterDistance(x, z);
-    const outer = THREE.MathUtils.smoothstep(Math.max(Math.abs(x) * 0.9, Math.abs(z)), 14, 33);
+    const outer = THREE.MathUtils.smoothstep(Math.max(-x-22,x-54,-z-45,z-23),0,18);
     const grass = groundColors.grass.clone().lerp(groundColors.woodland, outer * 0.72);
+    const tint = clearing[sectorAt(x,z)];
+    if (tint) grass.lerp(tint,.53);
     if (bank < 1.8) grass.lerp(bank < -0.4 ? groundColors.riverbed : groundColors.bank, (1 - THREE.MathUtils.smoothstep(bank,-0.1,1.8)) * 0.89);
     grass.multiplyScalar(0.92 + random() * 0.14 + Math.sin(x * 0.23 + z * 0.39) * 0.055);
     for (let corner = 0; corner < 3; corner++) grass.toArray(colors, (i + corner) * 3);
@@ -80,8 +87,8 @@ function pathMesh(points, width, color) {
 
 function addRiver(scene) {
   const vertices = [], uv = [], indices = [];
-  for (let i = 0; i <= 135; i++) {
-    const z = -69 + i * 1.05, middle = river(z);
+  for (let i = 0; i <= 203; i++) {
+    const z = -117 + i * 1.05, middle = river(z);
     for (let j = 0; j <= 4; j++) {
       vertices.push(middle + (j / 2 - 1) * riverWidth(z), -0.30, z);
       uv.push(j / 4, z);
@@ -118,6 +125,10 @@ export function addLandscape(scene) {
     [[-10, 0],[-11,-2],[-11,-5.3]], [[8,0],[7,-2.9],[7,-4.8]],
     [[13,-0.05],[12.5,-2.2],[12,-5]], [[-7,0.5],[-7,2.8],[-8,5.1],[-10.5,5.8]],
     [[11,0.05],[12,1.7],[12,3.2],[11.4,5.4]], [[-23,0.84],[-27,0.6],[-30,0.5],[-36,-2.6]],
+    [[17,-24.6],[15.3,-27.4],[13.8,-30.3]],
+    [[39.7,.1],[39.5,-2.8],[39.95,-5.77]],
+    [[38.2,.1],[39,3.7],[39.5,7.1]],
+    [[38,2.1],[34.9,5.9],[34.0,11.2],[35.2,13.1]],
   ]) scene.add(pathMesh(path, 0.63, '#b3a064'));
   const water = addRiver(scene);
 
@@ -137,25 +148,25 @@ export function landscapeDecor() {
   function add(name, x, z, size, rotation = random() * Math.PI * 2, tint) {
     decor.push({ name, x, z, size, rotation, tint });
   }
-  for (let i = 0; i < 620; i++) {
-    const x = (random() - 0.5) * 132, z = (random() - 0.5) * 114;
+  for (let i = 0; i < 755; i++) {
+    const x = 14 + (random() - 0.5) * 153, z = -10 + (random() - 0.5) * 145;
     if (waterDistance(x,z) < 0.7 || roadDistance(x,z) < 1.8) continue;
     const ring = Math.max(Math.abs(x * 0.85), Math.abs(z));
-    if (ring < 18.1 || (z > 10 && ring < 24 && random() < 0.72)) continue;
+    if (sectorAt(x,z,1.55) || ring < 18.1 || (z > 10 && ring < 24 && random() < 0.72)) continue;
     const name = random() < .47 ? 'pine' : random() < .63 ? 'treeLarge' : 'treeSmall';
     if (decor.some(obj => Math.hypot(obj.x - x, obj.z - z) < 2.3)) continue;
     add(name, x, z, 3.2 + random() * (z > 12 ? 3.25 : 6), undefined,
       ['#fff3c6','#c0e4b1','#e0edb0','#fff7da'][i % 4]);
   }
-  for (let i = 0; i < 520; i++) {
-    const x = (random() - 0.5) * 108, z = (random() - 0.5) * 92;
+  for (let i = 0; i < 610; i++) {
+    const x = 11 + (random() - 0.5) * 132, z = -10 + (random() - 0.5) * 115;
     if (waterDistance(x,z) < 0.43 || roadDistance(x,z) < 1.52) continue;
     // Leave placement areas walkable, concentrating foreground vegetation around the margins.
-    if (Math.abs(x) < 21 && Math.abs(z) < 16.7 && random() < 0.79) continue;
+    if (sectorAt(x,z) && random() < 0.90) continue;
     const name = random() < .23 ? 'flowers' : random() < .49 ? 'grass' : random() < .67 ? 'bush' : 'rock';
     add(name, x, z, name === 'rock' ? 0.45 + random() * 0.42 : 0.52 + random() * 0.55);
   }
-  for (const [x,z,size] of [[-41,-25,12],[-27,-40,17],[-13,-47,18],[1,-43,12],[22,-44,17],[42,-36,13],[47,-15,16]]) {
+  for (const [x,z,size] of [[-43,-29,12],[-37,-49,17],[-13,-57,18],[1,-62,12],[22,-59,17],[43,-41,14],[66,-22,16]]) {
     add('mountain', x, z, size, random(), '#d4d8ad');
   }
   for (let i = 0; i < 25; i++) {
@@ -163,11 +174,21 @@ export function landscapeDecor() {
     add('lily',x,z,0.5 + random() * 0.8);
   }
   const at = (name, points) => points.forEach(([x,z,size,angle]) => add(name,x,z,size,angle));
-  at('treeLarge', [[-20.8,-14.3,6.9],[20.5,-16.5,5.1],[20.9,12.7,5.4],[16.4,18.1,5.7],[-20.4,16.4,4.9]]);
-  at('treeSmall', [[20.6,-8.7,3.8],[-22.1,4.7,4.5],[21.8,7.2,4.25],[5,18.7,4.8]]);
-  at('rock', [[-20.9,-12,1.55],[-19.3,-4.9,1.12],[17.4,17.6,1.05],[-22,-5,1.2]]);
+  at('treeLarge', [[-22.6,-15.5,6.9],[22.4,-46.4,5.1],[55.5,13.2,5.4],[16.4,25,5.7],[-20.4,24.4,4.9],
+    [54.6,19.6,5.6],[32.4,24.3,6.7], [3.2,-46.6,4.8]]);
+  at('treeSmall', [[20.6,-23.6,3.8],[-22.3,4.7,4.5],[21.8,23.9,4.25],[5,24.5,4.8]]);
+  at('rock', [[-22.2,-12,1.55],[-22.1,-4.9,1.12],[17.4,24.6,1.05],[-22,-5,1.2]]);
+  at('flagBlue', [[12.7,-27.0,2.4,.44]]);
+  at('flagYellow', [[36.9,-2.1,2.55,-.4]]);
+  at('banner', [[39.1,2.02,2.55,-.2]]);
+  at('crate', [[workSites.tradeCrates.x,workSites.tradeCrates.z,.92,.22]]);
+  at('barrel', [[33.65,-4.25,.74,.1],[39.35,-1.52,.73,.4]]);
+  at('wheelbarrow', [[40.75,1.42,1.43,.1]]);
+  at('wood', [[17.7,-24.8,1.13,.2]]);
   at('bench', [[-2.56,2.1,1.62,.5],[2.7,-2.7,1.48,-.37]]);
-  at('fence', [[-11.8,15.9,3.5,Math.PI/2],[-15.3,15.9,3.5,Math.PI/2],[-18.7,15.9,3.5,Math.PI/2],[20.8,-12.6,3.3,0],[20.8,-9.4,3.3,0],[19.7,17.1,3.2,Math.PI/2],[16.6,17.1,3.2,Math.PI/2]]);
+  at('fence', [[-11.8,23.25,3.5,Math.PI/2],[-15.3,23.25,3.5,Math.PI/2],[-18.7,23.25,3.5,Math.PI/2],
+    [27.21,-16.6,3.3,0],[27.21,-13.4,3.3,0],[19.7,23.4,3.2,Math.PI/2],[16.6,23.4,3.2,Math.PI/2],
+    [51.65,23.25,3.3,Math.PI/2],[48.35,23.25,3.3,Math.PI/2]]);
   at('crate', [[-12.4,-2.4,.78,.22],[-5.7,2.75,.68,.21],[4,-1.75,.73,.21],[-4.0,-2,.82,-.26]]);
   at('wood', [[-14.7,-9.2,1.2,.86],[-4.8,-1.9,1.1,.13],[-2.8,2.18,.88,.1]]);
   at('sack', [[-5.5,3.25,.72,.14],[-6.2,3.4,.65,.9]]);

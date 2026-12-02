@@ -1,16 +1,16 @@
 # Lumvee: Epochs
 
-Alderbrook is a 3D educational civilisation simulator set in the Forest Epoch. Watch citizens cut timber, mine stone, farm, carry goods, go indoors, rest and play. Tap a district occasionally to give it energy. Industry, farms, homes and recreation all support one another.
+Alderbrook is a 3D educational civilisation simulator set in the Forest Epoch. Watch citizens cut timber, mine stone, farm, carry goods, go indoors, rest and play. Tap a district occasionally to give it energy. Alderbrook has seven districts. Timberworks is industry, Hearthside is residential, Sunmeadow is agriculture, Lantern Green is recreation, Owlcrest is education and research, Coppercross is commerce, and Fernbank is environmental stewardship. Research helps industry, trade supports recreation, and stewardship supports farms.
 
 ## Play
 
-Open [Lumvee: Epochs on GitHub Pages](https://tanjbmath.github.io/lumvee2/). Drag to pan, scroll or pinch to zoom, and shift-drag, right-drag or twist with two fingers to orbit. Select a district to see its resources and the requirements for its next development. Ready districts also show a gold challenge button.
+Open [Lumvee: Epochs on GitHub Pages](https://tanjbmath.github.io/lumvee2/). Drag the scenery to pan. Scroll or pinch to zoom, and shift-drag, right-drag or twist with two fingers to orbit. Open Districts to see the whole village roster and jump to a district. Tap a district marker to see its name, resources and next challenge. On touchscreens, a small gold dot marks a ready challenge.
 
 A MiniSTEP challenge starts construction after a completed round with at least one correct answer. Choose a subject and the game picks the activity. Choose language and difficulty inside MiniSTEP when offered. A completed challenge settles the cost and construction job together in the local save. Higher scores and difficulty affect costs, construction time and the mix of possible outcomes. Builders reveal the result in the village.
 
-In Design mode, choose a district and one of its buildings. Drag the 3D preview, rotate it, then confirm when the footprint is green. Production, citizen tasks and construction pause while you edit. Rowan’s guide offers English, Bahasa Melayu, 华文 and Mixed dialogue.
+In Design mode, choose a district and one of its buildings. Drag the 3D preview, rotate it, then confirm when the footprint is green. On touchscreens, drag the ground beside the preview to pan the camera. Production, citizen tasks and construction pause while you edit. Rowan’s guide offers English, Bahasa Melayu, 华文 and Mixed dialogue.
 
-Alderbrook saves to this browser in its own versioned slot. Days advance while you actively play. The first Forest settlement supports four districts and several stages of village growth. Later epochs, parent accounts, cloud saves and visits are future phases. MiniSTEP runs within its published embed and keeps its authoritative questions in the original service.
+Alderbrook saves to this browser in its own versioned slot. Days advance while you actively play. The expanded map adds space in each original district and opens new building areas to the north and east. The update carries existing layouts and progress into the new map. Later epochs, parent accounts, cloud saves and visits are future phases. MiniSTEP runs within its published embed and keeps its authoritative questions in the original service.
 
 ## Develop
 

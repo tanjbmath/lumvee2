@@ -1,4 +1,4 @@
-import { buildings, distance, workSites as sites } from './definitions.js';
+import { buildings, distance, sectors, workSites as sites } from './definitions.js';
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
 import { deliver, occupied } from './simulation.js';
 
@@ -11,6 +11,9 @@ export const roster = [
   { id: 'maple', name: 'Maple', role: 'home', sector: 'residential', model: 'keeper', tint: '#ffd2c5', x: 11.8, z: -3.5, speed: 1.87 },
   { id: 'pip', name: 'Pip', role: 'play', sector: 'entertainment', model: 'guardian', tint: '#ead4ff', x: 12.4, z: 5.15, speed: 2.15 },
   { id: 'juniper', name: 'Juniper', role: 'play', sector: 'entertainment', model: 'keeper', tint: '#d1eeff', x: 15.8, z: 4.1, speed: 1.91 },
+  { id: 'clover', name: 'Clover', role: 'study', sector: 'education', model: 'keeper', tint: '#ccdfff', x: 13.3, z: -29.7, speed: 1.95 },
+  { id: 'saffron', name: 'Saffron', role: 'trade', sector: 'commerce', model: 'hero', tint: '#ffe1ac', x: 34.0, z: -4.65, speed: 2.3 },
+  { id: 'fern', name: 'Fern', role: 'tend', sector: 'environment', model: 'hero', tint: '#d1edbd', x: 36.5, z: 12.6, speed: 2.02 },
   { id: 'ash', name: 'Ash', role: 'builder', sector: 'industry', model: 'guardian', tint: '#ffca99', x: -4, z: -2, speed: 2.95 },
   { id: 'birch', name: 'Birch', role: 'builder', sector: 'residential', model: 'hero', tint: '#e7ddb4', depot: 'home-west', x: 6.6, z: -6.5, speed: 2.68 },
   { id: 'plum', name: 'Plum', role: 'builder', sector: 'residential', model: 'keeper', tint: '#e9c6ae', depot: 'home-east', x: 12.2, z: -5.9, speed: 2.74 },
@@ -26,7 +29,7 @@ export const animations = {
 };
 
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
-  'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build','standby','dispatch','return','returnInside','farmApproach','leaveField']);
+  'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build','standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn']);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
@@ -112,7 +115,8 @@ export function createCitizens(state) {
   }
   const pausePoint = person => {
     const [x, z] = { chop: [-13.7, -3.4], mine: [-12.1, -3.25], farm: person.id === 'poppy' ? [-5.8, 4.8] : [-7.8, 5.7],
-      home: person.id === 'briar' ? [4.3, -3.8] : [10.3, -3.5], play: person.id === 'pip' ? [10, 3.7] : [16.3, 3.95], builder: [-5, -1.9] }[person.role];
+      home: person.id === 'briar' ? [4.3, -3.8] : [10.3, -3.5], play: person.id === 'pip' ? [10, 3.7] : [16.3, 3.95], builder: [-5, -1.9],
+      study: [11.6,-28.1], trade: [36.4,-2.9], tend: [34.1,12.0] }[person.role];
     return fromArray([x,z]);
   };
   const woodSpot = role => ({ x: sites[role].x + sites[role].reach, z: sites[role].z + 0.2 });
@@ -136,6 +140,9 @@ export function createCitizens(state) {
     const job = person.projectId && state.jobs.find(entry => entry.id === person.projectId);
     const work = role === 'chop' || role === 'mine';
     const isBuilder = role === 'builder';
+    const local = ['study','trade','tend'].includes(role)
+      ? state.buildings.filter(b => b.sector === person.sector && (role !== 'study' || buildings[b.kind].indoor))
+      : [];
     person.moving = false;
     person.elapsed += dt;
     const ready = person.elapsed >= person.duration;
@@ -171,6 +178,9 @@ export function createCitizens(state) {
           phase(person, 'prepare');
         } else if (dueForRest(person) || isBuilder) {
           phase(person, 'rest');
+        } else if (role === 'study' || role === 'trade' || role === 'tend') {
+          person.placeId = loops(local,person.round).id;
+          phase(person,role === 'study' ? 'door' : 'travel');
         } else if (role === 'home') {
           person.placeId = t.home.id;
           phase(person, 'door');
@@ -186,6 +196,15 @@ export function createCitizens(state) {
         }
         break;
       case 'travel': {
+        if (role === 'trade' || role === 'tend') {
+          const station = role === 'trade' ? sites.tradeCrates : sites.saplings;
+          const approach = { x: station.x + (role === 'trade' ? 1.28 : 1.7), z: station.z };
+          if (move(person,approach,dt)) {
+            face(person,station);
+            phase(person,role === 'trade' ? 'pick' : 'tend',role === 'trade' ? 1 : 2.3);
+          }
+          break;
+        }
         const destination = role === 'play'
           ? (venue.id === 'green' ? { x: sites.fire.x + (person.id === 'pip' ? -1.5 : 1.5), z: sites.fire.z - 0.45 } : entrance(venue))
           : site;
@@ -234,21 +253,36 @@ export function createCitizens(state) {
       case 'pick':
         if (ready) phase(person, 'carry');
         break;
-      case 'prepare':
-        if (move(person, { x: job.pose.x < 0 ? -2.6 : 2.6, z: job.pose.z < 0 ? -1.08 : 1.08 }, dt)) phase(person, 'pick', 0.95);
+      case 'tend':
+        if (ready) phase(person,'tendReturn');
         break;
-      case 'carry':
-        if (move(person, isBuilder ? entrance(job.pose) : delivery(person,t), dt)) {
-          face(person, isBuilder ? job.pose : role === 'farm' ? (t.mill ?? { x: -6.1, z: 3.7 }) : t.shop);
+      case 'tendReturn':
+        if (move(person,entrance(namedPlace),dt)) {
+          deliver(state,person.sector);
+          finish(person);
+        }
+        break;
+      case 'prepare': {
+        const supply = sectors[job.pose.sector].supply;
+        const stock = supply ? fromArray(supply) : { x: job.pose.x < 0 ? -2.6 : 2.6, z: job.pose.z < 0 ? -1.08 : 1.08 };
+        if (move(person,stock,dt)) phase(person, 'pick', 0.95);
+        break;
+      }
+      case 'carry': {
+        const target = isBuilder ? job.pose : role === 'trade' ? namedPlace : role === 'farm' ? (t.mill ?? { x: -6.1, z: 3.7 }) : t.shop;
+        const point = isBuilder || role === 'trade' ? entrance(target) : delivery(person,t);
+        if (move(person,point,dt)) {
+          face(person,target);
           phase(person, 'drop', 0.95);
         }
         break;
+      }
       case 'drop':
         if (!ready) break;
         if (isBuilder) phase(person, 'build', 12);
         else {
           deliver(state, person.sector);
-          const receiving = role === 'farm' ? t.mill : t.shop;
+          const receiving = role === 'trade' ? (buildings[namedPlace.kind].indoor ? namedPlace : null) : role === 'farm' ? t.mill : t.shop;
           if (receiving && (person.round % 2 === 0 || receiving.id !== 'shop')) {
             person.placeId = receiving.id;
             phase(person, 'door');
@@ -270,7 +304,7 @@ export function createCitizens(state) {
         break;
       case 'exit':
         if (move(person, entrance(namedPlace), dt, true)) {
-          if (role === 'home' || role === 'play') deliver(state, person.sector);
+          if (['home','play','study'].includes(role)) deliver(state, person.sector);
           if (role === 'home') phase(person, 'rest');
           else finish(person);
         }
@@ -323,13 +357,13 @@ export function createCitizens(state) {
     const { phase: mode, elapsed: time, role } = person;
     const carry = mode === 'carry' || mode === 'leaveField' || (mode === 'drop' && time < 0.55)
       || (['pick','harvest'].includes(mode) && time > 0.62);
-    const payload = { chop: 'wood', mine: 'flint', farm: 'sack', builder: 'crate' }[role];
+    const payload = { chop: 'wood', mine: 'flint', farm: 'sack', builder: 'crate', trade: 'crate' }[role];
     let motion = person.moving ? (role === 'builder' && !carry ? 'run' : 'walk') : 'idle';
     let tool = carry ? payload : null;
     if (mode === 'work') { motion = role; tool = role === 'chop' ? 'tool' : 'pickaxe'; }
     if (mode === 'build') { motion = 'hammer'; tool = 'mallet'; }
     if (mode === 'till') { motion = 'till'; tool = 'shovel'; }
-    if (mode === 'water') { motion = 'water'; tool = 'bucket'; }
+    if (mode === 'water' || mode === 'tend') { motion = 'water'; tool = 'bucket'; }
     if (mode === 'grow') motion = 'talk';
     if (['pick','plant','harvest','drop','sitDown','lieDown'].includes(mode)) motion = mode;
     if (mode === 'wake') motion = person.resume;
