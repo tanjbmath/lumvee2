@@ -11,7 +11,7 @@ import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
-import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, occupied, plotNeighbors, plotPrice,
+import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, occupied, plotPrice,
   placeStoreItem, settleLesson, startPlotBuilding, stepSettlement, storeBuildSites, upgradeCost } from './simulation.js';
 import { marketCapacity, marketFull, marketOpen } from './trade.js';
 import { createSettlementView } from './view.js';
@@ -59,7 +59,7 @@ const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
   button.setAttribute('aria-label',spec.name);
   button.setAttribute('aria-pressed','false');
   button.title = spec.name;
-  button.innerHTML = `<span class="pin-icon">${symbol(spec.icon)}</span><span class="pin-copy">${spec.name}</span><i class="pin-state" aria-hidden="true"></i>`;
+  button.innerHTML = `<span class="pin-icon">${symbol(spec.icon)}</span><i class="pin-state" aria-hidden="true"></i>`;
   button.addEventListener('click',() => chooseDistrict(id));
   holder.append(button);
   markerLayer.append(holder);
@@ -144,6 +144,7 @@ function wakeDistrict(id) {
 
 function chooseDistrict(id) {
   if (design && draft) return;
+  if (design && Object.hasOwn(landPlots,id) && !state.ownedPlots.includes(id)) setDesign(false);
   clearCitizen(false);
   selected = id;
   view.setSelection(selected,design);
@@ -228,27 +229,22 @@ function updateSelection() {
 function drawPlotDetails(id) {
   const plot = landPlots[id], building = buildings[plot.kind];
   const owned = state.ownedPlots.includes(id);
-  const reachable = canReachPlot(state,id);
   const shelterId = `plot-${id}`;
   const finished = state.buildings.some(pose=>pose.id === shelterId);
   const working = state.jobs.some(job=>job.pose.id === shelterId);
   const price = owned ? building.price : plotPrice(state);
-  const prerequisite = new Intl.ListFormat(undefined,{ type:'disjunction' })
-    .format(plotNeighbors(id).map(key=>landPlots[key].name));
   const description = finished ? 'Villagers can visit to unwind. Rest places lower village stress.'
     : working ? 'The crew is building a place for villagers to rest.'
     : owned ? `Build a ${building.name} to give villagers a place to unwind and lower village stress.`
-    : reachable ? `Add this plot to your town. A ${building.name} costs another ${count(building.price)} Gold.`
-    : `Buy ${prerequisite} first to reach this plot.`;
+    : `Add this plot to your town. A ${building.name} costs another ${count(building.price)} Gold.`;
   districtInfo.style.setProperty('--district',plot.color);
   districtInfo.innerHTML = `
     <div class="panel-top">
-      <span class="pin-icon">${symbol(plot.icon)}</span><div><strong>${plot.name}</strong><span>${owned ? 'Owned land' : reachable ? 'Land for sale' : 'Locked land'}</span></div>
+      <span class="pin-icon">${symbol(plot.icon)}</span><div><strong>${plot.name}</strong><span>${owned ? 'Owned land' : 'Land for sale'}</span></div>
       <button id="close-district" class="panel-dismiss" type="button" aria-label="Close land details">${symbol('close')}</button>
     </div>
     <p class="selection-copy">${description}</p>
-    ${!owned && !reachable ? `<div class="district-details"><span>Price</span><strong>${count(price)} Gold</strong></div>` : ''}
-    ${reachable && !working && !finished ? `<button id="plot-action" class="primary-btn" type="button" data-price="${price}">
+    ${!working && !finished ? `<button id="plot-action" class="primary-btn" type="button" data-price="${price}">
       ${symbol('coin')} ${owned ? `Build ${building.name}` : 'Buy land'} · ${count(price)} Gold</button>` : ''}`;
   bind('close-district',clearDistrict);
   if (el('plot-action')) bind('plot-action',() => { void purchasePlotItem(id,owned); });
@@ -511,6 +507,7 @@ async function startStoreOrder(kind,purchased) {
 
 function openDistricts() {
   if (draft) return;
+  const plots = Object.entries(landPlots).filter(([id])=>state.ownedPlots.includes(id) || canReachPlot(state,id));
   setDialog(`
     <h2 id="dialog-title">Alderbrook districts</h2>
     <div class="district-directory">${Object.entries(sectors).map(([id,spec]) => `
@@ -520,11 +517,11 @@ function openDistricts() {
         ${symbol('arrow')}
       </button>`).join('')}</div>
     <h3 class="land-directory-title">Land plots</h3>
-    <div class="district-directory" id="land-plot-directory">${Object.entries(landPlots).map(([id,plot]) => `
+    <div class="district-directory" id="land-plot-directory">${plots.map(([id,plot]) => `
       <button class="district-entry" type="button" data-district="${id}" style="--district:${plot.color}">
-        <span class="pin-icon">${symbol(plot.icon)}</span>
+        <span class="pin-icon">${symbol(state.ownedPlots.includes(id) ? plot.icon : 'plus')}</span>
         <span><strong>${plot.name}</strong><small>${state.ownedPlots.includes(id) ? 'Owned'
-          : `${count(plotPrice(state))} Gold${canReachPlot(state,id) ? '' : ' · Locked'}`}</small></span>
+          : `${count(plotPrice(state))} Gold`}</small></span>
         ${symbol('arrow')}
       </button>`).join('')}</div>`);
   for (const item of dialog.querySelectorAll('[data-district]')) item.addEventListener('click', () => {
@@ -655,15 +652,21 @@ function updateStats() {
   el('milestone').textContent = progress.stage.title;
   for (const { id,button,challenge,storageFull } of areaMarkers) {
     if (!challenge) {
-      button.classList.toggle('sleeping',!canReachPlot(state,id));
-      button.classList.toggle('eligible',!state.ownedPlots.includes(id) && canReachPlot(state,id) && state.gold >= plotPrice(state));
+      const plot = landPlots[id], owned = state.ownedPlots.includes(id);
+      const icon = owned ? plot.icon : 'plus';
+      button.hidden = !owned && !canReachPlot(state,id);
+      if (button.dataset.symbol !== icon) {
+        button.dataset.symbol = icon;
+        button.firstElementChild.innerHTML = symbol(icon);
+        button.title = owned ? plot.name : `${plot.name} · Land for sale`;
+        button.setAttribute('aria-label',button.title);
+      }
       continue;
     }
     const eligible = canUpgrade(state,id);
     button.classList.toggle('eligible',eligible);
     challenge.hidden = !eligible || design;
     button.classList.toggle('working',state.jobs.some(job => job.pose.sector === id));
-    button.classList.toggle('sleeping',state.districts[id].activity < 24);
     if (storageFull) storageFull.hidden = design || !marketFull(state);
   }
   const patients = village.people.filter(person => person.careSlot != null).length;
@@ -704,10 +707,14 @@ function updateStats() {
 }
 
 function viewLabels() {
-  for (const { id,holder } of areaMarkers) {
+  for (const { id,holder,button } of areaMarkers) {
+    if (button.hidden || (design && draft)) {
+      holder.hidden = true;
+      continue;
+    }
     const [x,z] = buildAreas[id].badge;
     const p = view.project(x,z,3.25);
-    holder.hidden = !p.visible || Boolean(design && draft);
+    holder.hidden = !p.visible;
     if (!holder.hidden) holder.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
   }
   village.people.forEach((person,i) => {
@@ -738,8 +745,8 @@ function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
 async function start() {
   view = await createSettlementView(world,state,village);
   view.render(0);
-  viewLabels();
   updateStats();
+  viewLabels();
   el('loading').hidden = true;
   let dragOffset;
   const input = bindWorldInput(world,view,{
