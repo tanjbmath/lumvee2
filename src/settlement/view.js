@@ -6,6 +6,7 @@ import { carrotModels, cowWorld, cropStage, pastureOf } from './husbandry.js';
 import { smithYard } from './smithing.js';
 import { barrowAttached, barrowMoving, barrowLoaded, barrowPose, barrowScale } from './logistics.js';
 import { splitBarrowGeometry, gripArm } from './wheelbarrow-rig.js';
+import { sawReward, sawAssets, sawStation, sawStroke, sawCutProgress } from './carpentry.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
 import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
@@ -222,6 +223,46 @@ export async function createSettlementView(container, state, village) {
   function extraObject(name,size,group,x=0,z=0,y=0) {
     const model=assetObject(extras.get(name),size);
     model.position.set(x,y,z);group.add(model);return model;
+  }
+  function updateCarpentry(){
+    if(!state.discoveries.includes(sawReward))return null;
+    for(const name of sawAssets)wantExtra(name);
+    if(!sawAssets.every(name=>extras.has(name)))return null;
+    const joinery=state.buildings.find(p=>p.kind==='joinery');
+    const entry=joinery&&houses.get(joinery.id);
+    if(!entry)return null;
+    if(!entry.carpentry){
+      const group=new THREE.Group();
+      group.position.set(sawStation.x,sawStation.top,sawStation.z);
+      entry.mesh.add(group);
+      const rough=extraObject('woodPlank',sawStation.plankSize,group);
+      rough.rotation.y=Math.PI/2;
+      const cut=extraObject('woodPlankStack',.76,group);
+      const stack=extraObject('woodPlankStack',.92,entry.mesh,-1.32,1.48);
+      const saw=extraObject('handSaw',sawStation.sawSize,group);
+      const asset=extras.get('handSaw');
+      const handle=new THREE.Object3D();
+      // The original saw handle is at the positive-X end. The blade points
+      // toward the bench, across the plank rather than toward the worker.
+      handle.position.set(asset.bounds.max.x-asset.center.x-.09,
+        asset.size.y*.57,0);
+      saw.add(handle);
+      const support=new THREE.Object3D();
+      support.position.set(.32,.12,.06);group.add(support);
+      saw.rotation.y=-Math.PI/2;
+      entry.carpentry={group,rough,cut,saw,handle,support,stack};
+    }
+    const station=entry.carpentry, worker=village.people.find(p=>p.id==='wren');
+    const cutting=worker?.phase==='saw', picking=worker?.phase==='sawPick';
+    station.rough.visible=cutting;
+    station.cut.visible=picking&&worker.elapsed<.62;
+    station.saw.visible=cutting;
+    if(cutting){
+      const depth=sawCutProgress(worker.elapsed,worker.duration);
+      station.saw.position.set(0,.06-depth*.035,.16+sawStroke(worker.elapsed));
+    }
+    station.group.updateWorldMatrix(true,true);
+    return station;
   }
   let barrow=null;
   const gripTarget=new THREE.Vector3();
@@ -684,6 +725,7 @@ export async function createSettlementView(container, state, village) {
     const smithEntry=smith&&houses.get(smith.id);
     const artisan=village.people.find(person=>person.id==='recruit-industry');
     if(smithEntry?.ore){smithEntry.ore.visible=artisan?.phase==='smithStrike'||(artisan?.phase==='smithPick'&&artisan.elapsed<.62);}
+    const carpentry=updateCarpentry();
     const effects = new Set();
     const indoors = new Map();
     for (const actor of people) {
@@ -726,6 +768,18 @@ export async function createSettlementView(container, state, village) {
       }
       actor.mixer.update(dt);
       if (carry) actor.lockCarry();
+      if(person.phase==='saw' && carpentry?.saw.visible){
+        for(const [i,anchor] of [carpentry.handle,carpentry.support].entries()){
+          anchor.getWorldPosition(gripTarget);
+          gripArm(actor.grips[i].slot,actor.grips[i].joints,gripTarget);
+        }
+        const beat=Math.floor(person.elapsed/.36),key=`${person.id}-saw-${person.round}-${beat}`;
+        effects.add(key);
+        if(dt&&beat>0&&!lastEffect.has(key)){
+          const tip=carpentry.group.getWorldPosition(new THREE.Vector3());tip.y+=.11;
+          particles.emit(tip,'#e2b97e',4);
+        }
+      }
       if(barrow?.group.visible && person.id==='wren' && barrowMoving.includes(person.phase)){
         for(let i=0;i<2;i++){
           barrow.handles[i].getWorldPosition(gripTarget);
@@ -1054,6 +1108,9 @@ function makeActor(scene, person, assets) {
       lower.rotateX(-.44);
     }
   };
+  // The authored idle provides torso motion while the saw's procedural
+  // reciprocal stroke drives both arms through their actual hand slots.
+  clips.saw=mixer.clipAction(clips.idle.getClip().clone());
   const grips=['r','l'].map(side=>({
     slot:group.getObjectByName('handslot'+side)??group.getObjectByName('handslot.'+side),
     joints:['lowerarm','upperarm'].map(name=>group.getObjectByName(name+side)??group.getObjectByName(name+'.'+side)),

@@ -548,6 +548,60 @@
       "bytes": 51956,
       "use": "public space",
       "modifications": "Unchanged from pinned GLB archive."
+    },
+    {
+      "name": "woodPlank",
+      "file": "woodPlank.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/resource-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/resource-bits-1.0/Assets/gltf/Wood_Plank_A.gltf",
+        "blob": "b6308fb681f8082683d848fd853c0f16a13505d2",
+        "dependencies": [
+          {
+            "file": "Wood_Plank_A.bin",
+            "blob": "896485350d44bc086e69f18a709e0c5a1c40822f"
+          },
+          {
+            "file": "resource_bits_texture.png",
+            "blob": "b0e6fab6acb6af12a5eb81c50e9a125b39ca8c80"
+          }
+        ]
+      },
+      "sha": "41cda2c0ba2b0bcc5db0d78f7f9c5a1268e62761",
+      "bytes": 38238,
+      "use": "carpentry timber workpiece",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
+    },
+    {
+      "name": "woodPlankStack",
+      "file": "woodPlankStack.gltf",
+      "creator": "Kay Lousberg",
+      "license": "CC0-1.0",
+      "licenseSource": "https://kaylousberg.itch.io/resource-bits",
+      "source": {
+        "repository": "GeorgeQLe/assets-kaykit-3d-props",
+        "revision": "4376b8becf4218424edaba18c0e43a5989c189f6",
+        "path": "assets/kaykit/resource-bits-1.0/Assets/gltf/Wood_Planks_Stack_Small.gltf",
+        "blob": "98b3bf8593c9d26a31b2e9205559299faa2a16a0",
+        "dependencies": [
+          {
+            "file": "Wood_Planks_Stack_Small.bin",
+            "blob": "a4a22af0f593543f676b45ddf5567b8c6f4a215d"
+          },
+          {
+            "file": "resource_bits_texture.png",
+            "blob": "b0e6fab6acb6af12a5eb81c50e9a125b39ca8c80"
+          }
+        ]
+      },
+      "sha": "fa3c90ff642c60a126e76183e3538d53feff0817",
+      "bytes": 56206,
+      "use": "carpentry output and stacked stock",
+      "modifications": "Embedded original buffers and textures as data URIs; original geometry and materials unchanged."
     }
   ]
 }

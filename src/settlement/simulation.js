@@ -7,6 +7,7 @@ import { recruitSite, validRecruits } from './recruits.js';
 import { developmentWeights, recruitmentChance } from './rarity.js';
 import { newCow, pastureOf, stepCow, validFarmExtras } from './husbandry.js';
 import { barrowReward, planBarrow } from './logistics.js';
+import { sawReward } from './carpentry.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
@@ -403,6 +404,17 @@ export function settleLesson(state, request, result, random = Math.random) {
     state.nextId++;
     state.districts[sector].level++;
     state.discoveries.push(barrowReward);
+    return {type:'equipment',sector};
+  }
+  if(sector==='industry' && state.buildings.some(p=>p.kind==='joinery'&&p.sector===sector)
+    && !state.discoveries.includes(sawReward) && options[0]?.kind!=='smithYard'
+    && random()<recruitmentChance(result)){
+    state.gold-=Math.floor(cost.gold*discount);
+    state.districts[sector].resource-=Math.floor(cost.resource*discount);
+    state.lessons.push({id,activity});
+    state.nextId++;
+    state.districts[sector].level++;
+    state.discoveries.push(sawReward);
     return {type:'equipment',sector};
   }
   // Explicit rarity tiers, rather than model size, determine the weighted draw.
