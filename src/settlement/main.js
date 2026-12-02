@@ -10,7 +10,7 @@ import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
 import { buyPlot, canReachPlot, canUpgrade, energize, languages, occupied, plotNeighbors, plotPrice,
   settleLesson, startPlotBuilding, stepSettlement, upgradeCost } from './simulation.js';
-import { marketOpen } from './trade.js';
+import { marketCapacity, marketFull, marketOpen } from './trade.js';
 import { createSettlementView } from './view.js';
 
 const el = id => document.getElementById(id);
@@ -71,7 +71,17 @@ const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
   challenge.addEventListener('click',() => openLesson(id));
 
   holder.append(challenge);
-  return { id,holder,button,challenge };
+  let storageFull;
+  if (id === 'commerce') {
+    storageFull = document.createElement('span');
+    storageFull.className = 'district-storage-full';
+    storageFull.setAttribute('role','img');
+    storageFull.setAttribute('aria-label','Coppercross storage full');
+    storageFull.innerHTML = symbol('storage');
+    storageFull.hidden = true;
+    holder.append(storageFull);
+  }
+  return { id,holder,button,challenge,storageFull };
 });
 const sectorButtons = Object.fromEntries(areaMarkers.map(({id,button}) => [id,button]));
 
@@ -413,7 +423,7 @@ function openGuide() {
       <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
       <div>${symbol('eye')} <span>Tap a citizen to see what they’re doing and follow them up close.</span></div>
       <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
-      <div>${symbol('shop')} <span>Workers bring goods to Coppercross. Gold arrives when the trade cart leaves with its shipment. Tap Coppercross to wake the market if trade pauses.</span></div>
+      <div>${symbol('shop')} <span>When Coppercross fills its storage, a crate badge appears and a cart comes automatically. Grow Coppercross to store more goods. Gold arrives when the loaded cart leaves.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode to pause the village and rearrange buildings.</span></div>
       <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
@@ -523,7 +533,7 @@ function updateStats() {
   const dayIcon = el('day-icon'), daySymbol = night ? 'moon' : 'sun';
   if (dayIcon.dataset.symbol !== daySymbol) { dayIcon.dataset.symbol = daySymbol; dayIcon.innerHTML = symbol(daySymbol); }
   el('milestone').textContent = progress.stage.title;
-  for (const { id,button,challenge } of areaMarkers) {
+  for (const { id,button,challenge,storageFull } of areaMarkers) {
     if (!challenge) {
       button.classList.toggle('sleeping',!canReachPlot(state,id));
       button.classList.toggle('eligible',!state.ownedPlots.includes(id) && canReachPlot(state,id) && state.gold >= plotPrice(state));
@@ -534,6 +544,7 @@ function updateStats() {
     challenge.hidden = !eligible || design;
     button.classList.toggle('working',state.jobs.some(job => job.pose.sector === id));
     button.classList.toggle('sleeping',state.districts[id].activity < 24);
+    if (storageFull) storageFull.hidden = design || !marketFull(state);
   }
   const patients = village.people.filter(person => person.careSlot != null).length;
   if (!design || activeTopic === undefined) activeTopic = adviceTopic(state,patients);
@@ -561,8 +572,8 @@ function updateStats() {
       : cart?.phase === 'inbound' ? 'A cart is on its way.'
       : cart?.phase === 'loading' ? 'Loading the cart.'
       : cart?.phase === 'outbound' ? 'The shipment is on its way out.'
-      : 'Waiting for the next shipment.';
-    el('district-trade').textContent = `${stock.length} ${stock.length === 1 ? 'load' : 'loads'} waiting. ${status}`;
+      : 'Collecting goods for the next shipment.';
+    el('district-trade').textContent = `${stock.length} of ${marketCapacity(state)} loads stored. ${status}`;
   }
   const activity = Math.floor(district.activity);
   el('activity-bar').setAttribute('aria-valuenow',activity);

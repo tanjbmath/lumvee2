@@ -79,6 +79,13 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 }
 .district-challenge:hover { background: #fff0bd }
 .district-challenge svg { width: 22px; height: 22px }
+.district-storage-full {
+  position: absolute; left: -11px; top: -15px; display: grid; place-items: center;
+  width: 30px; height: 30px; border: 1px solid #fff1bc; border-radius: 9px;
+  color: #534024; background: linear-gradient(#fff1b8,#eccb85);
+  box-shadow: 0 2px 5px #27352679;
+}
+.district-storage-full svg { width: 18px; height: 18px }
 .district-pin:hover, .district-pin[aria-pressed=true] { border-color: var(--district); background: #344e37; }
 .pin-icon {
   width: 31px; height: 31px; border-radius: 9px; display: grid; place-items: center; color: #242c22; background: var(--district);
@@ -254,6 +261,8 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
   .district-pin[aria-pressed=true] .pin-icon { outline: 2px solid #fff0af; outline-offset: 2px }
   .district-pin .pin-icon svg { width: 16px; height: 16px }
   .district-pin .pin-copy, .district-marker .district-challenge { display: none }
+  .district-storage-full { left: -7px; top: -11px; width: 25px; height: 25px; border-radius: 7px }
+  .district-storage-full svg { width: 15px; height: 15px }
   .district-pin .pin-state {
     display: none; position: absolute; top: 6px; right: 6px;
     width: 8px; height: 8px; border: 1px solid #344832;

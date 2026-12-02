@@ -171,7 +171,7 @@ export const tuning = {
   baseLandGold: 5000,
   goldLimit: 1_000_000_000,
   trade: {
-    minActivity: 18, minStock: 3, stockLimit: 24, baseCapacity: 5, maxCapacity: 12,
+    minActivity: 18, stockLimit: 24, baseCapacity: 3,
     travelTime: 12, loadTime: 1.2, maxRateLevel: 14, sourceGrowth: .12,
   },
   healthcare: {

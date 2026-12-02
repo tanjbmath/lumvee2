@@ -10,7 +10,9 @@ const goods = {
 
 export const newTrade = () => ({ stock: [], cart: null, staffed: true });
 export const marketOpen = state => state.trade.staffed && state.districts.commerce.activity >= rules.minActivity;
-export const marketHasRoom = state => state.trade.stock.length < rules.stockLimit;
+export const marketCapacity = state => Math.min(rules.stockLimit,rules.baseCapacity + state.districts.commerce.level - 1);
+export const marketFull = state => state.trade.stock.length >= marketCapacity(state);
+export const marketHasRoom = state => !marketFull(state);
 
 const isCargo = (cargo, limit) => Array.isArray(cargo) && cargo.length <= limit
   && cargo.every(item=>typeof item === 'string' && Object.hasOwn(goods,item));
@@ -19,7 +21,7 @@ export function validTrade(trade) {
   const { cart } = trade;
   return cart === null || (cart && ['inbound','loading','outbound'].includes(cart.phase)
     && Number.isFinite(cart.elapsed) && cart.elapsed >= 0
-    && Number.isSafeInteger(cart.capacity) && cart.capacity >= rules.baseCapacity && cart.capacity <= rules.maxCapacity
+    && Number.isSafeInteger(cart.capacity) && cart.capacity >= rules.baseCapacity && cart.capacity <= rules.stockLimit
     && Number.isSafeInteger(cart.order) && cart.order >= 0 && cart.order <= cart.capacity
     && isCargo(cart.cargo,cart.order));
 }
@@ -44,8 +46,8 @@ export function advanceTrade(state,dt) {
   const trade = state.trade;
   const { cart, stock } = trade;
   if (!cart) {
-    if (stock.length >= rules.minStock) {
-      const capacity = Math.min(rules.maxCapacity,rules.baseCapacity + state.districts.commerce.level - 1);
+    if (marketFull(state)) {
+      const capacity = marketCapacity(state);
       trade.cart = { phase:'inbound',elapsed:0,capacity,order:0,cargo:[] };
     }
     return;

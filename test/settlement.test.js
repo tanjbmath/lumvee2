@@ -9,7 +9,7 @@ import {
   buyPlot, canReachPlot, canUpgrade, conditions, decodeSettlement, energize, healthcareConditions, newSettlement, occupied,
   plotNeighbors, plotPrice, saveKey, settleLesson, settlementMilestone, startPlotBuilding, stepSettlement, upgradeCost,
 } from '../src/settlement/simulation.js';
-import { advanceTrade, cartPosition, shipmentValue, stockMarket } from '../src/settlement/trade.js';
+import { advanceTrade, cartPosition, marketCapacity, marketFull, shipmentValue, stockMarket } from '../src/settlement/trade.js';
 
 const ample = () => {
   const state = newSettlement();
@@ -432,4 +432,34 @@ test('commerce levels double shipment value, with historical plots and balances 
   assert.equal(shipmentValue(restored,['timber','produce']),8 * low);
   restored.districts.agriculture.level = 4;
   assert.ok(shipmentValue(restored,['timber','produce']) > 8 * low);
+});
+
+test('a Coppercross upgrade adds storage and the cart waits until the expanded store fills', () => {
+  const state = ample();
+  assert.equal(marketCapacity(state),3);
+  stockMarket(state,'produce');
+  stockMarket(state,'timber');
+  const project = settleLesson(state,request('commerce'),result,() => 0);
+  assert.ok(project);
+  project.elapsed = project.duration;
+  stepSettlement(state,0);
+  assert.equal(marketCapacity(state),4);
+  assert.equal(stockMarket(state,'stone'),true);
+  assert.equal(marketFull(state),false);
+  advanceTrade(state,1);
+  assert.equal(state.trade.cart,null);
+
+  const gold = state.gold;
+  assert.equal(stockMarket(state,'produce'),true);
+  assert.equal(marketFull(state),true);
+  assert.equal(stockMarket(state,'produce'),false);
+  advanceTrade(state,1);
+  assert.equal(state.trade.cart.phase,'inbound');
+  assert.equal(state.trade.cart.capacity,4);
+  assert.equal(state.gold,gold);
+  advanceTrade(state,tuning.trade.travelTime);
+  advanceTrade(state,tuning.trade.loadTime);
+  assert.equal(marketFull(state),false);
+  assert.equal(state.trade.stock.length,3);
+  assert.equal(state.gold,gold);
 });

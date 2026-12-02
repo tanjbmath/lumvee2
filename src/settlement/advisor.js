@@ -1,6 +1,5 @@
 import { conditions } from './simulation.js';
-import { marketOpen } from './trade.js';
-import { tuning } from './definitions.js';
+import { marketFull, marketOpen } from './trade.js';
 
 const lines = {
   agriculture: {
@@ -37,7 +36,7 @@ const lines = {
 
 export function adviceTopic(state, patients = 0) {
   const { food, workers } = conditions(state);
-  if (state.trade.staffed && !marketOpen(state) && (state.trade.cart || state.trade.stock.length >= tuning.trade.minStock)) return 'commerce';
+  if (state.trade.staffed && !marketOpen(state) && (state.trade.cart || marketFull(state))) return 'commerce';
   if (patients) return 'healthcare';
   if (food < .75) return 'agriculture';
   if (workers < .68) return 'residential';

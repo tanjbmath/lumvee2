@@ -149,7 +149,7 @@ export async function createSettlementView(container, state, village) {
     const pose = cartPosition(cart);
     setPosition(cartGroup,pose);
     for (const wheel of wheels) wheel.rotation.x = pose.distance / (.55 * wagon.scale.x);
-    syncCargo(cartGoods,cart.cargo,true);
+    syncCargo(cartGoods,cart.cargo.slice(-12),true);
 
     const loading = cart.phase === 'loading';
     const operating = marketOpen(state);
