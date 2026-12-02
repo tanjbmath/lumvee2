@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Lumvee: Epochs · Visiting</title></head>
+<body><main id="settlement" class="visit-scene"><div id="settlement-world" tabindex="0" aria-label="Friend's village. Tap a citizen to follow and wake them."></div>
+<div id="district-labels" class="district-labels"></div>
+<div class="camera-controls hud"><button id="zoom-in" class="hud-button" title="Zoom in" aria-label="Zoom in" data-symbol="plus"></button><button id="zoom-out" class="hud-button" title="Zoom out" aria-label="Zoom out" data-symbol="minus"></button><button id="center-camera" class="hud-button" title="Reset camera" aria-label="Reset camera" data-symbol="compass"></button></div>
+<button id="return-gateway" class="hud-button visit-gateway" title="Return home" aria-label="Return home" data-symbol="back" hidden></button>
+<section id="citizen-info" class="citizen-info hud" hidden><div class="panel-top"><div><strong id="citizen-name"></strong><span id="citizen-role"></span></div><button id="close-citizen" class="panel-dismiss" title="Stop following" aria-label="Stop following" data-symbol="close"></button></div><p id="citizen-activity" class="citizen-activity"></p></section>
+<div id="loading" class="loading"><span class="epoch-mark" data-symbol="leaf"></span><p id="loading-text" role="status">Travelling to your friend’s village…</p></div>
+</main><script type="module" src="/src/settlement/visitor.js"></script></body></html>

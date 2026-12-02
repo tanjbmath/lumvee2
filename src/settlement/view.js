@@ -757,9 +757,10 @@ export async function createSettlementView(container, state, village) {
     }
   }
 
-  function render(dt, interacting = false) {
+  function render(dt, interacting = false, animationDt = dt) {
     if (followed && dt) updateFollow(dt);
     if (!dt && !dirty) return;
+    dt=animationDt;
     updateCamera();
     dirty = false;
     baseTime = state.time;
@@ -1112,7 +1113,7 @@ export async function createSettlementView(container, state, village) {
   function reveal(pose) {
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
-  return { loadUpgradeAsset, render, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal };
 }
 

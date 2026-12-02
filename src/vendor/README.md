@@ -1,0 +1,1 @@
+PeerJS 1.5.5, unmodified browser bundle from https://github.com/cdnjs/cdnjs/blob/master/ajax/libs/peerjs/1.5.5/peerjs.min.js (Git blob 77d84ffc5c5d66a5329c57e0feafe03518e9929b). MIT licence from peers/peerjs v1.5.5. Loaded only when initiating a visit; standard secure public PeerServer and WebRTC, no TURN service configured.

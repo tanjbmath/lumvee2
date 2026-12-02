@@ -156,6 +156,7 @@ This document supersedes the original adventure-RPG direction. The approved dest
 ## 12. Cooperative Gameplay
 
 - Players must be able to invite friends to their personal civilisation.
+- First co-op phase: private one-host/one-visitor PeerJS sessions via the eastern wagon road; explicit host approval, bounded public scene snapshots and validated rate-limited wake intents only. Host remains authoritative. Visitor rendering must be isolated from personal saves, with no visitor cloud writes, rewards, resource access, layout edits or public chat. End or disconnect returns the visitor home without altering their save. Keep ordinary solo play independent of signalling availability.
 - Friends may visit and observe each other's unique civilisations; later cooperation may include authorised trade, shared projects and educational challenges.
 - Both owners and eligible visiting players must receive appropriate rewards for approved shared activities.
 - Rewards must reflect meaningful participation.

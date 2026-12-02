@@ -17,6 +17,7 @@ import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, n
   placeStoreItem, settleLesson, startPlotBuilding, stepSettlement, storeBuildSites, upgradeCost } from './simulation.js';
 import { marketCapacity, marketOpen, collectionReady, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
+import { bindVisits } from './visit-ui.js';
 
 const el = id => document.getElementById(id);
 const bind = (id, callback) => el(id).addEventListener('click', callback);
@@ -85,7 +86,7 @@ const storage = await loadStorage().catch(error => {
 const { state } = storage;
 const village = createCitizens(state);
 let progress = forestProgress(state);
-let view;
+let view,visits;
 
 const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
   const holder = document.createElement('div');
@@ -638,6 +639,7 @@ function openGuide() {
       <div>${symbol('shop')} <span>When Coppercross fills its storage, a cart comes automatically if the market is active. Tap the crate badge to call it immediately. The badge disappears once the cart is called. Gold arrives when the loaded cart leaves.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode, tap a building, drag or rotate it, then tap the check mark. Tap Play to resume.</span></div>
+      <div>${symbol('arrow')} <span>Visit a friend through the eastern wagon road. Share a private invitation code and explore together.</span></div>
       <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
     </div>
     <div class="guide-footer"><label>Rowan’s language
@@ -825,6 +827,7 @@ function updateStats() {
 }
 
 function viewLabels() {
+  visits?.labels();
   positionEditControls();
   for (const { id,holder,button } of areaMarkers) {
     if (button.hidden || (design && (draft || !Object.hasOwn(landPlots,id) || state.ownedPlots.includes(id)))) {
@@ -864,6 +867,12 @@ function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
 async function start() {
   view = await createSettlementView(world,state,village);
   view.render(0);
+  visits=bindVisits({root,view,state,village,dialog,setDialog,notice,
+    canAct:()=>!design&&!dialog.open&&!leavingForFamily&&!visits?.visiting&&!document.hidden,
+    wakeSector:sector=>{if(energize(state,sector))village.wakeDistrict(sector);},
+    wakeCitizen:person=>village.tapCitizen(person),
+    onVisit:active=>{if(active){clearCitizen(false);clearDistrict();void syncProfile();}else{view.invalidate();updateStats();}}
+  });
   updateStats();
   viewLabels();
   el('loading').hidden = true;
@@ -980,6 +989,7 @@ async function start() {
   window.addEventListener('pageshow',() => { leavingForFamily = allowUnsyncedExit = false; });
   window.addEventListener('keydown',event => {
     if (dialog.open || event.key !== 'Escape') return;
+    if(visits?.visiting){visits.stop();return;}
     if (draft) cancelDraft();
     else if (design) setDesign(false);
     else if (citizen) clearCitizen();
@@ -991,7 +1001,7 @@ async function start() {
     const dt = Math.min(.24,Math.max(0,(now - previous) / 1000));
     previous = now;
     if (!document.hidden) {
-      const moving = !design && !dialog.open && !leavingForFamily;
+      const moving = !design && !dialog.open && !leavingForFamily && !visits?.visiting;
       if (moving) {
         village.step(dt);
         const goldBefore = state.gold;
@@ -1020,9 +1030,11 @@ async function start() {
           void save();
         }
       }
-      input.flush();
-      view.render(moving ? dt : 0,input.active());
-      viewLabels();
+      if(!visits?.visiting){
+        input.flush();
+        view.render(moving ? dt : 0,input.active());
+        viewLabels();
+      }
       if (now - latestStats > 200) {
         latestStats = now;
         updateStats();
