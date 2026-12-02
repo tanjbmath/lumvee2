@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { createUpgradeAssetLoader } from './upgrade-assets.js';
+import { carrotModels, cowWorld, cropStage, pastureOf } from './husbandry.js';
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
 import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
@@ -201,6 +202,42 @@ export async function createSettlementView(container, state, village) {
 
   const particles = makeParticles(scene);
   const houses = new Map(), projects = new Map();
+  const extras = new Map(), loadingExtras = new Set(), retryExtras = new Map();
+  function wantExtra(name) {
+    if (extras.has(name) || loadingExtras.has(name) || (retryExtras.get(name)??0)>performance.now()) return;
+    loadingExtras.add(name);
+    loadUpgradeAsset(name).then(asset=>{extras.set(name,asset);dirty=true;shadowDirty=true;})
+      .catch(error=>{retryExtras.set(name,performance.now()+15000);console.warn('District model unavailable:',name,error);})
+      .finally(()=>loadingExtras.delete(name));
+  }
+  const carrotsReady=()=>carrotModels.every(name=>extras.has(name));
+  function extraObject(name,size,group,x=0,z=0,y=0) {
+    const model=assetObject(extras.get(name),size);
+    model.position.set(x,y,z);group.add(model);return model;
+  }
+  let cowActor=null;
+  function renderCow(dt) {
+    const pasture=pastureOf(state), cow=state.cow;
+    if(!pasture||!cow)return;
+    wantExtra('cow');wantExtra('hayBale');
+    if(!extras.has('cow'))return;
+    if(!cowActor){
+      const asset=extras.get('cow');
+      const group=extraObject('cow',2.25,scene);
+      const mixer=new THREE.AnimationMixer(group);
+      const actions=Object.fromEntries(Object.entries({idle:'Idle',walk:'Walk',eat:'Eating'}).map(([key,clip])=>
+        [key,mixer.clipAction(asset.animations.find(animation=>animation.name===`AnimalArmature|${clip}`))]));
+      cowActor={group,mixer,actions,active:null};
+    }
+    const {group,mixer,actions}=cowActor;
+    const pose=cowWorld(pasture,cow);
+    setPosition(group,pose);
+    const action=actions[cow.phase];
+    if(action!==cowActor.active){cowActor.active?.fadeOut(.18);action.reset().fadeIn(.18).play();cowActor.active=action;}
+    mixer.update(dt);
+    const entry=houses.get(pasture.id);
+    if(entry && !entry.hay && extras.has('hayBale')) entry.hay=extraObject('hayBale',.75,entry.mesh,1.65,1.75,.03);
+  }
   function removeOwned(group) {
     scene.remove(group);
     group.traverse(node => {
@@ -232,7 +269,7 @@ export async function createSettlementView(container, state, village) {
       object('farmSoil', size, group, x, z, .024);
       const mesh = withCrops ? object('farmCrop', size, group, x, z, .04) : null;
       if (mesh) mesh.scale.y *= 1.28;
-      return { mesh, scale: mesh?.scale.y ?? 1 };
+      return { mesh, scale: mesh?.scale.y ?? 1, x, z, size };
     });
   }
   function plantOrchard(group,growth) {
@@ -258,7 +295,16 @@ export async function createSettlementView(container, state, village) {
     group.add(mesh);
     const crops = style === 'field' ? addField(mesh, pose) : null;
     const orchard = style === 'orchard';
-    const structure = crops || orchard ? null : object(model, size, mesh);
+    const pasture=pose.kind==='pasture';
+    const structure = crops || orchard || pasture ? null : object(model, size, mesh);
+    if(pasture){
+      object('fence',width,mesh,0,-depth/2,0);
+      object('fence',depth,mesh,-width/2,0,0,Math.PI/2);
+      object('fence',depth,mesh,width/2,0,0,Math.PI/2);
+      // A broad gap at the front leaves a visible approach for the caretaker.
+      object('fence',width*.33,mesh,-width*.33,depth/2,0);
+      object('fence',width*.33,mesh,width*.33,depth/2,0);
+    }
     if (orchard) plantOrchard(mesh,1);
     if (pose.id === 'green') {
       object('crate', .7, mesh, 1.7,1.1);
@@ -321,12 +367,12 @@ export async function createSettlementView(container, state, village) {
       object('sack',.81,mesh,width*.32,depth*.31);
     }
     const finish = buildingFinishes[pose.finish];
-    if (finish) {
+    if (finish && !pasture) {
       const side = pose.finish % 2 ? -1 : 1;
       object(finish.flag,1.88 + Math.min(.46,size * .065),mesh,width*.38*side,depth*.34,.025,-.22);
       object(finish.accent,finish.accent === 'bench' ? 1.16 : .92,mesh,-width*.35*side,depth*.37,0,.18);
       if (model === 'tent') tintTent(structure,finish.tint);
-    } else if (pose.level > 1) object('flowers', .66, mesh, -1.52,1.75);
+    } else if (pose.level > 1 && !pasture) object('flowers', .66, mesh, -1.52,1.75);
     setPosition(mesh, pose);
     const wheel = structure?.getObjectByName('building_watermill_wheel_blue');
     const fan = style === 'mill' ? structure?.getObjectByProperty('name',`building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
@@ -461,6 +507,26 @@ export async function createSettlementView(container, state, village) {
   let lastEffect = new Set();
   let baseTime = 0, shadowsAt = -1;
 
+  function setCrop(entry,id,row,growth) {
+    const crop=entry.crops[row];
+    if(id===state.cropField && carrotsReady()){
+      if(!crop.carrots){
+        crop.carrots=carrotModels.map(name=>{
+          const stage=new THREE.Group();entry.mesh.add(stage);
+          stage.position.set(crop.x,.04,crop.z);
+          for(const x of [-.38,.38])extraObject(name,crop.size*.63,stage,x,0);
+          return stage;
+        });
+      }
+      crop.mesh.visible=false;
+      const stage=cropStage(growth);
+      crop.carrots.forEach((model,i)=>model.visible=i===stage);
+    }else{
+      crop.mesh.scale.y=crop.scale*growth;
+      crop.mesh.visible=growth>.06;
+    }
+  }
+
   function render(dt, interacting = false) {
     if (followed && dt) updateFollow(dt);
     if (!dt && !dirty) return;
@@ -481,6 +547,8 @@ export async function createSettlementView(container, state, village) {
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;
     renderTrade(dt);
+    renderCow(dt);
+    if(state.cropField) for(const name of [...carrotModels,'carrotHarvest']) wantExtra(name);
     const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;
     fire.scale.y = fire.scale.x * (1 + flutter);
     fireGlow.intensity = (7 + flutter * 10) * (1.26 - daylight * .65);
@@ -491,11 +559,10 @@ export async function createSettlementView(container, state, village) {
     }
 
     for (const [id, entry] of houses) {
-      entry.crops?.forEach(({mesh,scale}, row) => {
+      entry.crops?.forEach((_, row) => {
         const harvested = state.crops[id]?.[row];
         const recovery = harvested == null ? 1 : clamp(((baseTime - harvested) * village.bonuses.crops - 9) / 11,0,1);
-        mesh.scale.y = scale * recovery;
-        mesh.visible = recovery > .06;
+        setCrop(entry,id,row,recovery);
       });
       if (entry.fan) entry.fan.rotation.z = baseTime * .87;
       if (entry.wheel) entry.wheel.rotation.x = baseTime * .72;
@@ -520,7 +587,14 @@ export async function createSettlementView(container, state, village) {
       const stepHeight = (entering || exiting) ? clamp(entering ? person.elapsed : 1.4 - person.elapsed,0,1.15) * .30 : 0;
       actor.group.position.set(person.x,floor + stepHeight,person.z);
       actor.group.rotation.y += Math.atan2(Math.sin(person.facing - actor.group.rotation.y), Math.cos(person.facing - actor.group.rotation.y)) * (dt ? Math.min(1, dt * 16) : 0);
-      for (const [kind, item] of actor.tools) item.visible = tool === kind;
+      if(person.role==='farm' && extras.has('carrotHarvest') && !actor.tools.has('carrotHarvest')){
+        const mesh=assetObject(extras.get('carrotHarvest'),.55/actor.group.scale.x);
+        mesh.position.y-=.18/actor.group.scale.x;mesh.rotation.x=Math.PI/2;
+        actor.hand.add(mesh);actor.tools.set('carrotHarvest',mesh);
+      }
+      const shownTool=tool==='sack' && person.role==='farm' && person.placeId===state.cropField
+        && actor.tools.has('carrotHarvest')?'carrotHarvest':tool;
+      for (const [kind, item] of actor.tools) item.visible = shownTool === kind;
       const entry = actor.clips[motion] ?? actor.clips.idle;
       if (entry !== actor.running) {
         actor.running?.fadeOut(.15);
@@ -557,8 +631,7 @@ export async function createSettlementView(container, state, village) {
         const crop = houses.get(person.placeId)?.crops?.[person.row];
         if (crop && ['till','plant','water','grow','harvest'].includes(person.phase)) {
           const growth = person.phase === 'grow' ? clamp(person.elapsed / person.duration, .06, 1) : Number(person.phase === 'harvest');
-          crop.mesh.visible = growth > 0 && !(person.phase === 'harvest' && person.elapsed > .62);
-          crop.mesh.scale.y = crop.scale * growth;
+          setCrop(houses.get(person.placeId),person.placeId,person.row,person.phase==='harvest'&&person.elapsed>.62?0:growth);
         }
       }
     }

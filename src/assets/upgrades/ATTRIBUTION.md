@@ -16,3 +16,5 @@ Reuse the existing settlement wheelbarrow and tradeWagon; existing irrigationWhe
 Use the settlement view's `loadUpgradeAsset(name)` only when an actual eligible development or its reveal needs a model. The loader shares a prepared asset per view, retries after failure, and does not load assets at startup. Use the existing `assetObject` helper for independent instances and an appropriate animation mixer for animals. Do not modify the cached original.
 
 Structural validation checks the embedded files, recorded byte counts and Git hashes, and required animal clips. Visual fit, rig behavior, scale, placement, attachment points and mobile rendering are not yet verified.
+
+Initial live integration uses the four carrot stages, harvested carrot, cow and hay bale. These are triggered by eligible agriculture quiz rewards; other assets remain catalogued for future behavior work. The pasture uses existing fence models and the animal's native idle, walk and eating clips.

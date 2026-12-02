@@ -84,6 +84,7 @@ export const buildings = {
   well: { name: 'Wishing Well', model: 'well', size: 2.8, width: 2.55, depth: 2.4, style: 'frame' },
   farmWell: { name: 'Watering Well', model: 'well', size: 2.9, width: 2.6, depth: 2.5, style: 'frame' },
   field: { name: 'Sunmeadow Field', model: 'farmCrop', size: 2.1, width: 7.4, depth: 5.4, style: 'field' },
+  pasture: { name: 'Sunmeadow Pasture', model: 'fence', size: 5.8, width: 6.2, depth: 5.6, style: 'fair' },
   secondField: { name: 'Golden Barley Field', model: 'farmCrop', size: 1.65, width: 5.9, depth: 4.45, style: 'field' },
   mill: { name: 'Windwhistle Mill', model: 'mill', size: 7.3, width: 4.3, depth: 4.7, style: 'mill', indoor: true },
   camp: { name: 'Lantern Circle', model: 'tent', size: 4.5, width: 4.1, depth: 4.15, style: 'fair' },

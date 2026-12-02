@@ -5,6 +5,7 @@ import { existingMilestone, forestProgress, townshipMilestone } from './progress
 import { advanceTrade, newTrade, validTrade } from './trade.js';
 import { recruitSite, validRecruits } from './recruits.js';
 import { developmentWeights, recruitmentChance } from './rarity.js';
+import { newCow, pastureOf, stepCow, validFarmExtras } from './husbandry.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
@@ -23,7 +24,7 @@ export function newSettlement() {
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
-    nextId: 1, citizens: null, crops: {}, felledAt: null, forestMilestoneFloor: 0,
+    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0,
   };
 }
 
@@ -61,6 +62,7 @@ export function decodeSettlement(raw) {
     || !requiredStarters.every(start => state.buildings.some(building => building.id === start.id && building.kind === start.kind && building.sector === start.sector))
     || new Set(state.buildings.map(building => building.id)).size !== state.buildings.length
     || (version >= 7 && !validRecruits(state,state.recruits))
+    || !validFarmExtras(state)
     || !Array.isArray(state.jobs) || !state.jobs.every(job => validPose(job.pose) && !Object.hasOwn(goldStore,job.pose.kind)
       && typeof job.id === 'string' && nonnegative(job.elapsed) && nonnegative(job.duration) && job.duration > 0
       && typeof job.upgrade === 'boolean' && (!job.upgrade || state.buildings.some(building => building.id === job.pose.id)))
@@ -85,6 +87,8 @@ export function decodeSettlement(raw) {
   state.recruits = version >= 7 ? state.recruits : {};
   state.version = 7;
   state.crops ??= {};
+  state.cropField ??= null;
+  state.cow ??= null;
   state.felledAt ??= null;
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
     state.forestMilestoneFloor = existingMilestone(state);
@@ -144,6 +148,7 @@ export function stepSettlement(state, seconds) {
     d.resource = Math.min(99999, d.resource + dt * 0.35 * output);
   }
   advanceTrade(state,dt);
+  stepCow(state,dt);
 
   const completed = [];
   for (const job of state.jobs) {
@@ -151,6 +156,7 @@ export function stepSettlement(state, seconds) {
     if (job.elapsed < job.duration) continue;
     if (job.upgrade) Object.assign(state.buildings.find(item => item.id === job.pose.id), job.pose);
     else state.buildings.push(job.pose);
+    if (job.pose.kind === 'pasture' && !state.cow) state.cow = newCow();
     if (Object.hasOwn(sectors,job.pose.sector)) {
       state.districts[job.pose.sector].level += 1;
       if (!state.discoveries.includes(job.pose.kind)) state.discoveries.push(job.pose.kind);
@@ -333,6 +339,29 @@ export function settleLesson(state, request, result, random = Math.random) {
     state.districts[sector].level += 1;
     state.discoveries.push(`workforce-${sector}`);
     return { type:'recruitment', sector };
+  }
+  // New farm discoveries are one-time, gated by real facilities. They use
+  // the same difficulty/accuracy-dependent rare chance as recruitment.
+  if (sector === 'agriculture' && state.recruits.agriculture) {
+    const field = state.buildings.find(pose=>pose.id===state.recruits.agriculture && pose.kind==='secondField');
+    if (field && !state.cropField && random() < recruitmentChance(result)) {
+      state.gold -= Math.floor(cost.gold * discount);
+      state.districts[sector].resource -= Math.floor(cost.resource * discount);
+      state.lessons.push({id,activity});
+      state.nextId++;
+      state.cropField=field.id;
+      state.districts[sector].level++;
+      state.discoveries.push('carrot-cultivation');
+      return {type:'crop',sector,field:field.id};
+    }
+    if (state.cropField && !pastureOf(state) && !state.jobs.some(job=>job.pose.kind==='pasture')
+      && state.buildings.some(pose=>pose.kind==='farmWell' && pose.sector===sector)) {
+      const pose=findPlacement({id:`building-${state.nextId}`,kind:'pasture',sector},
+        sectors.agriculture.extraPlots,occupied(state),state.ownedPlots);
+      if(pose && random()<recruitmentChance(result)) options.unshift(pose);
+      // A successfully rolled pasture is the selected reward, not another lottery.
+      if(options[0]?.kind==='pasture') options.splice(1);
+    }
   }
   // Explicit rarity tiers, rather than model size, determine the weighted draw.
   // The existing placement and township gates are applied before the draw.
