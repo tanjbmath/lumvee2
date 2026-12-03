@@ -4,6 +4,7 @@ import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
 import { storeLandmark, storeLandmarks } from './store-landmarks.js';
 import { occupied } from './simulation.js';
 import { createMedievalWardrobe } from './medieval-citizens.js';
+import { createTownIncidentScene } from './town-incident-scene.js';
 import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
 import { eraModel } from './building-eras.js';
 import { assetObject, prepareAsset } from '../view/models.js';
@@ -239,6 +240,8 @@ export async function createSettlementView(container, state, village) {
   scene.add(fireGlow);
 
   const particles = makeParticles(scene);
+  let incidentLayout = 0;
+  const incidentPlacements = () => occupied(state);
   const houses = new Map(), projects = new Map();
   const extras = new Map(), loadingExtras = new Set(), retryExtras = new Map();
   function wantExtra(name) {
@@ -249,6 +252,10 @@ export async function createSettlementView(container, state, village) {
       .finally(()=>loadingExtras.delete(name));
   }
   const dressMedieval = createMedievalWardrobe(assets,extras,wantExtra);
+  const renderIncident = createTownIncidentScene(scene,object,index=>makeActor(scene,{
+    id:`incident-worker-${index}`, role:index ? 'home' : 'builder', model:index ? 'hero' : 'keeper',
+    tint:index ? '#f0c47d' : '#c4dfc4', facing:0,
+  },assets),dressMedieval,reduceMotion);
   const carrotsReady=()=>carrotModels.every(name=>extras.has(name));
   function extraObject(name,size,group,x=0,z=0,y=0) {
     const model=assetObject(extras.get(name),size);
@@ -839,6 +846,7 @@ export async function createSettlementView(container, state, village) {
   function syncBuildings() {
     for (const pose of state.buildings) {
       let entry = houses.get(pose.id);
+      if (!entry) incidentLayout++;
       entry?.waiting.forEach(wantExtra);
       if (!entry || entry.level !== pose.level || entry.era !== pose.era || entry.waiting.some(asset=>extras.has(asset))) {
         if (entry) removeOwned(entry.mesh);
@@ -850,6 +858,7 @@ export async function createSettlementView(container, state, village) {
       if (entry.mesh.position.x !== pose.x || entry.mesh.position.z !== pose.z || entry.mesh.rotation.y !== pose.angle) {
         setPosition(entry.mesh,pose);
         shadowDirty = true;
+        incidentLayout++;
       }
     }
     preview?.waiting.forEach(wantExtra);
@@ -862,9 +871,13 @@ export async function createSettlementView(container, state, village) {
       if (state.jobs.some(job => job.id === id)) continue;
       removeOwned(entry.mesh);
       projects.delete(id);
+      incidentLayout++;
     }
     for (const job of state.jobs) {
-      if (!projects.has(job.id)) projects.set(job.id, projectMesh(job));
+      if (!projects.has(job.id)) {
+        projects.set(job.id,projectMesh(job));
+        incidentLayout++;
+      }
     }
   }
   function projectMesh(job) {
@@ -1045,6 +1058,7 @@ export async function createSettlementView(container, state, village) {
     renderTrade(dt);
     renderCow(dt);
     renderRoamingAnimals(dt);
+    renderIncident(state,incidentPlacements,incidentLayout,medievalDistricts,dt);
     renderBarrow(dt);
     if(state.cropField) for(const name of [...carrotModels,'carrotHarvest']) wantExtra(name);
     const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;
