@@ -24,19 +24,19 @@ export const townIncidents = {
   fire: {
     site: 'shop', sector: 'industry', duration: 38, icon: 'spark', chance: .06,
     support: ['well'], cost: {gold:36,resource:16},
-    title: 'Workshop fire', message: 'A small fire has started by the workshop. Water buckets are ready.',
+    title: 'Workshop fire', message: 'Workers are rushing for buckets to put out a fire by the workshop.',
     recovery: 'The flames are out. A town well helps crews contain future fires.',
   },
   storm: {
     site: 'fernbank-nursery', sector: 'environment', duration: 44, icon: 'waves', chance: .05,
     support: ['rangersLodge'], cost: {gold:28,resource:20},
-    title: 'Fernbank storm', message: 'A heavy shower is passing over the nursery.',
+    title: 'Fernbank storm', message: 'A heavy shower is passing over the nursery. Workers are securing supplies.',
     recovery: 'The rain is easing. Rangers help Fernbank prepare for severe weather.',
   },
   accident: {
     site: 'coppercross-market', sector: 'commerce', duration: 40, icon: 'storage', chance: .06,
     support: ['tradersHall','weighHouse','exchange'], cost: {gold:18,resource:0},
-    title: 'Market mishap', message: 'A stack of crates toppled at Coppercross. Everyone is safe.',
+    title: 'Market mishap', message: 'Crates toppled at Coppercross. Workers jumped clear and are tidying up.',
     recovery: 'The crates are gathered. Better market facilities make handling goods safer.',
   },
 };
