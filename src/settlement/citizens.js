@@ -1,3 +1,4 @@
+import { constructionMaterial, constructionReleaseTime, releaseConstructionMaterial } from './construction-material.js';
 import { buildings, buildAreas, distance, freightRail, healthClinic, isPlotShelter, orchardTrees, tuning, workSites as sites } from './definitions.js';
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
 import { deliver, energize, healthcareConditions, occupied, townBonuses } from './simulation.js';
@@ -615,6 +616,7 @@ export function createCitizens(state, random = Math.random) {
         break;
       }
       case 'drop':
+        if (isBuilder) releaseConstructionMaterial(job,person.elapsed);
         if (!ready) break;
         if (isBuilder) phase(person, 'build', 12);
         else {
@@ -858,9 +860,10 @@ export function createCitizens(state, random = Math.random) {
     const millWorker = role==='joiner' && workplace(person)?.era===industrialEra;
     const feedLog = millWorker && (mode==='travel' || mode==='millFeed' && time<millTimes.feed*.52);
     const carry = serviceCrate || feedLog || (mode==='millPick'&&time>millTimes.pick*.62) || fishingWithCargo(mode,time) || (mode==='sawPick'&&time>.62) || mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
-      || mode === 'leaveField' || (mode === 'drop' && time < 0.55)
+      || mode === 'leaveField' || (mode === 'drop' && time < constructionReleaseTime)
       || (['pick','harvest'].includes(mode) && time > 0.62);
-    const payload = { chop: 'wood', joiner: 'wood', mine: 'flint', farm: 'sack', builder: 'crate', trade: 'crate' }[role];
+    const project = role==='builder' && carry ? state.jobs.find(job=>job.id===person.projectId) : null;
+    const payload = { chop: 'wood', joiner: 'wood', mine: 'flint', farm: 'sack', builder: project ? constructionMaterial(project).asset : 'crate', trade: 'crate' }[role];
     let motion = person.moving ? (role === 'builder' && !carry ? 'run' : 'walk') : 'idle';
     let tool = carry ? (millWorker && !feedLog ? 'woodPlankStack' : payload) : null;
     if (mode === 'work') { motion = role; tool = role === 'chop' ? 'tool' : 'pickaxe'; }

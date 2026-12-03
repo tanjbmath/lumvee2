@@ -29,7 +29,7 @@ const isLanguage = language => Object.hasOwn(languages, language);
 
 export function newSettlement() {
   return {
-    version: 7, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false, firstPlayGuide: 'worker',
+    version: 7, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false, firstPlayGuide: 'worker', firstShipmentGuide: true,
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
@@ -80,7 +80,8 @@ export function decodeSettlement(raw) {
     || !Array.isArray(state.jobs) || !state.jobs.every(job => {
       if (!job || !validPose(job.pose) || Object.hasOwn(goldStore,job.pose.kind) || typeof job.id !== 'string'
         || !nonnegative(job.elapsed) || !nonnegative(job.duration) || job.duration <= 0
-        || typeof job.upgrade !== 'boolean') return false;
+        || typeof job.upgrade !== 'boolean'
+        || (job.supplied !== undefined && typeof job.supplied !== 'boolean')) return false;
       const target = state.buildings.find(building => building.id === job.pose.id);
       return job.upgrade ? target?.kind === job.pose.kind && target.sector === job.pose.sector : !target;
     })
