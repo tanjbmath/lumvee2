@@ -308,7 +308,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .guide-footer { border-top: 1px solid var(--trim); margin-top: 14px; padding-top: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px }
 .guide-footer label { font-size: .86rem }
 .guide-footer select { display: block; padding: 5px 9px; border: 1px solid #b2c88369; border-radius: 7px; background: #293f2f; color: var(--ink); margin-top: 4px }
-.guide-footer a, #load-fallback { color: #f0d491; font-size: .84rem; text-underline-offset: 3px }
+#load-retry { min-height: 44px; margin-top: 8px }
 .loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; background: radial-gradient(ellipse at 50% 43%,#4b6b45,#21382a 70%); z-index: 3; }
 .loading .epoch-mark { width: 65px; height: 65px; border-radius: 17px }
 .loading h2 {

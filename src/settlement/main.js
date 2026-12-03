@@ -25,6 +25,7 @@ import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,renameAvatar
 
 const el = id => document.getElementById(id);
 const bind = (id, callback) => el(id).addEventListener('click', callback);
+bind('load-retry', () => location.reload());
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const count = value => number.format(Math.floor(value));
 const compactGold = new Intl.NumberFormat(undefined,{ notation:'compact',maximumFractionDigits:1 });
@@ -812,7 +813,7 @@ function openGuide() {
     </div>
     <div class="guide-footer"><label>Rowan’s language
       <select id="advisor-language">${Object.entries(languages).map(([id,name]) => `<option value="${id}" ${id === state.language ? 'selected' : ''}>${name}</option>`).join('')}</select>
-    </label><a href="./expedition.html">Open Forest Expedition</a></div>`);
+    </label></div>`);
   el('advisor-language').addEventListener('change', event => {
     state.language = event.target.value;
     void save();
@@ -1366,5 +1367,5 @@ async function start() {
 if (!storage.unavailable) start().catch(error => {
   console.error(error);
   el('loading-text').textContent = 'Alderbrook could not load. Check that WebGL is available and reload to try again.';
-  el('load-fallback').hidden = false;
+  el('load-retry').hidden = false;
 });
