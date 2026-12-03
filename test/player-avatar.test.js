@@ -47,11 +47,28 @@ test('Gold buys a cosmetic once; equipping a different owned item and reload are
  matchCosmeticsOnly(restored.avatar);
 });
 function matchCosmeticsOnly(avatar){
- assert.deepEqual(Object.keys(avatarLook(avatar)),['outfit','accessory','emblem']);
+ assert.deepEqual(Object.keys(avatarLook(avatar)),Object.keys(avatarDefaults));
  assert.deepEqual(readAvatarLook(avatarLook(avatar)),avatarLook(avatar));
  assert.equal(readAvatarLook({...avatarLook(avatar),name:'Should not travel'}),null);
  assert.equal(readAvatarLook({...avatarLook(avatar),outfit:'unknown'}),null);
 }
+test('wardrobe parts equip independently and an older look keeps unlocked items',()=>{
+ const legacy={outfit:'orchard-green',accessory:'wayfinder-cape',emblem:'oak-leaf'};
+ const state=newSettlement();state.gold=40_000;
+ state.avatar=restoreAvatar({name:'Fern',owned:Object.values(legacy),equipped:legacy});
+ const start={...avatarDefaults,...legacy};
+ assert.deepEqual(avatarLook(state.avatar),start);
+ assert.deepEqual(readAvatarLook(legacy),start);
+ const newParts={headwear:'orchard-hat',bottom:'river-trousers',handheld:'story-journal'};
+ for(const id of Object.values(newParts))assert.equal(chooseAvatarGood(state,id).price,avatarGoods[id].price);
+ const complete={...start,...newParts};
+ assert.deepEqual(avatarLook(decodeSettlement(JSON.stringify(state)).avatar),complete);
+ assert.equal(readAvatarLook({...complete,handheld:'orchard-hat'}),null);
+ assert.equal(chooseAvatarGood(state,'no-cape').price,0);
+ assert.deepEqual(avatarLook(state.avatar),{...complete,accessory:'no-cape'});
+ assert.equal(state.avatar.name,'Fern');
+});
+
 test('renaming is free, saved, survives purchases, and is not shared with visitors',()=>{
  const state=newSettlement();
  state.gold=3000;

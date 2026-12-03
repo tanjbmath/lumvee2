@@ -37,7 +37,7 @@ test('visitor action allowlist and limiter cannot change gold, layout, quiz or h
   const allowed=intentLimiter();assert.equal(allowed(0),true);assert.equal(allowed(100),false);assert.equal(allowed(650),true);
 });
 
-const visitorLook={outfit:'orchard-green',accessory:'wayfinder-cape',emblem:'oak-leaf'};
+const visitorLook={headwear:'moonpoint-hat',bottom:'river-trousers',handheld:'story-journal',outfit:'orchard-green',accessory:'wayfinder-cape',emblem:'oak-leaf'};
 test('visitor cosmetics are bounded, detached, not written into settlement state, and optional for v1 peers',()=>{
   const state=newSettlement(),village=createCitizens(state,()=>1),arrival={seed:44,startedAt:0,cosmetics:visitorLook};
   const legacy=publicScene(state,village,true);

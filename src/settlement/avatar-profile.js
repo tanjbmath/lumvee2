@@ -1,17 +1,28 @@
 // Player fashion is personal and cosmetic. Only these IDs cross a visit link.
 export const avatarDefaults = Object.freeze({
-  outfit:'trail-blue', accessory:'envoy-satchel', emblem:'trail-star',
+  headwear:'canvas-cap', outfit:'trail-blue', bottom:'field-trousers',
+  accessory:'envoy-satchel', handheld:'empty-hands', emblem:'trail-star',
 });
 
 export const avatarGoods = Object.freeze({
-  'trail-blue': {slot:'outfit',name:'Alderbrook Blue',price:0, color:'#397a9b', accent:'#aecce2',model:'hero',effect:'A blue traveling coat and hood.'},
-  'orchard-green': {slot:'outfit',name:'Orchard Green',price:3200, color:'#657d42',accent:'#d6d28a',model:'keeper',effect:'An orchard-green coat and a soft traveler’s hat.'},
-  sunfire: {slot:'outfit',name:'Sunfire Keeper',price:6500,color:'#b2583d',accent:'#f6b66c',model:'guardian',effect:'A warm copper coat and sturdy shoulder plates.'},
-  twilight: {slot:'outfit',name:'Twilight Guide',price:11000,color:'#7053a0',accent:'#d8c0f3',model:'hero',effect:'A violet traveling coat and hood.'},
+  'canvas-cap': {slot:'headwear',name:'Canvas Cap',price:0,color:'#98734b',scale:[.77,.40,.77],effect:'A low canvas cap with a small brim.'},
+  'orchard-hat': {slot:'headwear',name:'Orchard Hat',price:2800,color:'#718750',scale:[1,.67,1],effect:'A wide green brim for sunny walks.'},
+  'moonpoint-hat': {slot:'headwear',name:'Moonpoint Hat',price:7800,color:'#674598',scale:[.89,1.02,.89],effect:'A tall plum-colored hat for stargazing.'},
+  'trail-blue': {slot:'outfit',name:'Alderbrook Blue Tunic',price:0, color:'#397a9b', accent:'#aecce2',effect:'A blue traveling tunic.'},
+  'orchard-green': {slot:'outfit',name:'Orchard Green Tunic',price:3200, color:'#657d42',accent:'#d6d28a',effect:'An orchard-green tunic.'},
+  sunfire: {slot:'outfit',name:'Sunfire Tunic',price:6500,color:'#b2583d',accent:'#f6b66c',effect:'A warm copper-colored tunic.'},
+  twilight: {slot:'outfit',name:'Twilight Tunic',price:11000,color:'#7053a0',accent:'#d8c0f3',effect:'A violet traveling tunic.'},
+  'field-trousers': {slot:'bottom',name:'Field Trousers',price:0,color:'#675239',effect:'Simple brown trousers and walking boots.'},
+  'river-trousers': {slot:'bottom',name:'River Trousers',price:2400,color:'#365979',effect:'Slate blue trousers and matching boots.'},
+  'heather-trousers': {slot:'bottom',name:'Heather Trousers',price:5600,color:'#805075',effect:'Heather-purple trousers and matching boots.'},
+  'no-cape': {slot:'accessory',name:'No Cape or Pack',price:0,effect:'Keep your shoulders clear.'},
   'envoy-satchel': {slot:'accessory',name:'Messenger Satchel',price:0,color:'#a96d3d',effect:'A small messenger pouch at your back.'},
   'wayfinder-cape': {slot:'accessory',name:'Wayfinder Cape',price:2600,color:'#306f72',effect:'A short teal cape that moves as you walk.'},
   'lodge-pack': {slot:'accessory',name:'Lodge Pack',price:4800,color:'#81603f',effect:'A larger leather pack with brass trim.'},
   'festival-cape': {slot:'accessory',name:'Festival Cape',price:8500,color:'#ad5247',effect:'A festival-red cape that moves as you walk.'},
+  'empty-hands': {slot:'handheld',name:'Empty Hands',price:0,effect:'Carry nothing on your rounds.'},
+  'trail-mug': {slot:'handheld',name:'Trail Mug',price:2200,model:'mug',size:.51,effect:'A little tankard to carry through town.'},
+  'story-journal': {slot:'handheld',name:'Story Journal',price:6300,model:'openJournal',size:.70,effect:'An open book for your next discovery.'},
   'trail-star': {slot:'emblem',name:'Trail Star',price:0,color:'#f4d48a',symbol:'spark',effect:'A gold star on your travel badge.'},
   'oak-leaf': {slot:'emblem',name:'Oak Leaf',price:2000,color:'#bdce85',symbol:'leaf',effect:'A green leaf on your travel badge.'},
   moon: {slot:'emblem',name:'Silver Moon',price:3800,color:'#c9c6ef',symbol:'moon',effect:'A silver crescent on your travel badge.'},
@@ -19,14 +30,18 @@ export const avatarGoods = Object.freeze({
 });
 
 const slots=Object.keys(avatarDefaults);
+const legacySlots=['outfit','accessory','emblem'];
 const starter=Object.values(avatarDefaults);
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const good = id => typeof id === 'string' && Object.hasOwn(avatarGoods,id) ? avatarGoods[id] : null;
 
 export function readAvatarLook(raw) {
-  if(!record(raw) || Object.keys(raw).length!==slots.length ||
-    !slots.every(slot=>Object.hasOwn(raw,slot) && good(raw[slot])?.slot===slot))return null;
-  return Object.fromEntries(slots.map(slot=>[slot,raw[slot]]));
+  if(!record(raw))return null;
+  // Older visit payloads still equip the original three selections.
+  const keys=Object.keys(raw).length===legacySlots.length?legacySlots:slots;
+  if(Object.keys(raw).length!==keys.length ||
+    !keys.every(slot=>Object.hasOwn(raw,slot) && good(raw[slot])?.slot===slot))return null;
+  return {...avatarDefaults,...Object.fromEntries(keys.map(slot=>[slot,raw[slot]]))};
 }
 
 export function normalizeAvatarName(value) {

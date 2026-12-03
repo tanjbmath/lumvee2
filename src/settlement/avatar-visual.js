@@ -54,7 +54,7 @@ function ribbon(group,outfit){
 
 // The KayKit materials use a colored atlas. Multiplying by a tint would leave
 // the green rogue hoods green; remap the cloth's hue while retaining its shading.
-function wardrobeDye(original,color,greenOnly) {
+function wardrobeDye(original,color) {
   const material=original.clone();
   const dye=new THREE.Color(color);
   material.onBeforeCompile=shader=>{
@@ -64,18 +64,19 @@ function wardrobeDye(original,color,greenOnly) {
       #include <map_fragment>
       vec3 garment = diffuseColor.rgb;
       float shade = dot(garment,vec3(.2126,.7152,.0722));
-      float cloth = ${greenOnly?'smoothstep(.035,.12,garment.g-max(garment.r,garment.b))':'.74'};
+      float cloth = .74;
       diffuseColor.rgb = mix(garment,wardrobeDye*(.54+shade*1.18),cloth);
     `);
   };
-  material.customProgramCacheKey=()=>greenOnly?'wardrobe-green-mask':'wardrobe-cloth';
+  material.customProgramCacheKey=()=> 'wardrobe-cloth';
   return material;
 }
 
 export function makeAvatarVisual(scene,assets,person,cosmetics) {
-  const outfit=avatarGoods[cosmetics.outfit],extra=avatarGoods[cosmetics.accessory],emblem=avatarGoods[cosmetics.emblem];
+  const top=avatarGoods[cosmetics.outfit],back=avatarGoods[cosmetics.accessory],emblem=avatarGoods[cosmetics.emblem];
+  const hat=avatarGoods[cosmetics.headwear],bottom=avatarGoods[cosmetics.bottom],prop=avatarGoods[cosmetics.handheld];
   const cape=cosmetics.accessory.endsWith('-cape');
-  const asset=assets[outfit.model];
+  const asset=assets.keeper;
   const group=new THREE.Group();
   const body=assetObject(asset,height*Math.max(...asset.size)/asset.size.y);
   group.add(body);scene.add(group);
@@ -85,14 +86,16 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
     node.frustumCulled=false;
     if(/_Cape/i.test(node.name)){
       node.visible=cape;
-      node.material=matte(extra.color);
+      node.material=matte(back.color);
       node.userData.avatarMaterial=true;
-    } else if(/(?:_Body|_Arm|_Hat|_Head_Hooded)/i.test(node.name)){
-      node.material=wardrobeDye(node.material,outfit.color,outfit.model==='hero');
+    } else if(/_(Body|Arm|Hat|Leg)/i.test(node.name)){
+      const piece=/_Hat/i.test(node.name)?hat:/_Leg/i.test(node.name)?bottom:top;
+      if(piece===hat)node.scale.fromArray(hat.scale);
+      node.material=wardrobeDye(node.material,piece.color);
       node.userData.avatarMaterial=true;
     }
   });
-  if(!cape) {
+  if(!cape&&back.color) {
     const pack=assetObject(assets.sack,cosmetics.accessory==='lodge-pack' ? .47 : .36);
     pack.name='avatar-pack';
     pack.position.set(.13,height*.45,-.29);
@@ -100,15 +103,21 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
     pack.traverse(node=>{
       if(!node.isMesh)return;
       node.material=node.material.clone();
-      node.material.color.lerp(new THREE.Color(extra.color),.35);
+      node.material.color.lerp(new THREE.Color(back.color),.35);
       node.userData.avatarMaterial=true;
     });
     group.add(pack);
   }
-  const scarf=ribbon(group,outfit);
+  const scarf=ribbon(group,top);
   // The crest remains distinct on phone screens without a floating name tag.
-  plate(group,.15,height*.455,.325,emblem.color,cosmetics.emblem);
-  if(!cape)plate(group,-.04,height*.46,-.46,emblem.color,cosmetics.emblem,true);
+  plate(group,.14,height*.325,.29,emblem.color,cosmetics.emblem);
+  const socket=body.getObjectByName('handslotr')??body.getObjectByName('handslot.r');
+  const held=socket&&prop.model&&assets[prop.model]?assetObject(assets[prop.model],prop.size):null;
+  const socketSpin=new THREE.Quaternion(),rootSpin=new THREE.Quaternion();
+  if(held){
+    held.name='avatar-handheld';
+    socket.add(held);
+  }
   const mixer=new THREE.AnimationMixer(body);
   const action=name=>{
     const clip=[...asset.animations,...assets.workAnimations.animations].find(a=>a.name===name);
@@ -129,6 +138,13 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
     animationTime+=dt;
     scarf.rotation.x=(person.moving?-.20:-.04)+Math.sin(animationTime*8)*.085;
     mixer.update(dt);
+    if(held){
+      // Follow the animated grip, but keep a mug/book upright rather than tumbling.
+      socket.getWorldQuaternion(socketSpin);
+      group.getWorldQuaternion(rootSpin);
+      held.quaternion.copy(socketSpin).invert().multiply(rootSpin);
+      held.position.set(0,-.11,.035).applyQuaternion(held.quaternion);
+    }
   }
   function dispose(){
     mixer.stopAllAction();mixer.uncacheRoot(body);group.removeFromParent();

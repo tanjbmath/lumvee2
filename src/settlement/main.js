@@ -562,7 +562,8 @@ function setDialog(html, embedded = false) {
   }
 }
 
-const wardrobeSections = {outfit:'Outfits',accessory:'Travel gear',emblem:'Badges'};
+const wardrobeSections = {headwear:'Hats',outfit:'Tops',bottom:'Bottoms',accessory:'Capes & packs',handheld:'Handhelds',emblem:'Badges'};
+let wardrobeSlot='headwear';
 const avatarPictures = Object.fromEntries(Object.entries(import.meta.glob('../assets/settlement/citizen-wardrobe/*.webp',
   {eager:true,query:'?url',import:'default'})).map(([path,url])=>[path.split('/').at(-1).replace('.webp',''),url]));
 function goldTabs(tab) {
@@ -628,7 +629,17 @@ function openAvatarStore() {
     <div class="avatar-name-row"><strong id="avatar-display-name" dir="auto"></strong>
       <button class="text-btn" id="rename-avatar" type="button">Rename</button></div>
     <p class="store-perk-note">Dress your town envoy. They’ll wear your choices when visiting a friend, too.</p>
-    ${Object.entries(wardrobeSections).map(([slot,name])=>`<section class="avatar-wardrobe"><h3>${name}</h3><div>${rows(slot)}</div></section>`).join('')}`);
+    <nav class="wardrobe-parts" aria-label="Wardrobe categories">${Object.entries(wardrobeSections).map(([slot,name])=>
+      `<button type="button" data-wardrobe-part="${slot}" aria-pressed="${slot===wardrobeSlot}">${name}</button>`).join('')}</nav>
+    <section class="avatar-wardrobe" aria-label="${wardrobeSections[wardrobeSlot]}"><div>${rows(wardrobeSlot)}</div></section>`);
+  for(const button of dialog.querySelectorAll('[data-wardrobe-part]')){
+    button.addEventListener('click',()=>{
+      if(avatarPurchasePending||button.dataset.wardrobePart===wardrobeSlot)return;
+      wardrobeSlot=button.dataset.wardrobePart;
+      openAvatarStore();
+      dialog.querySelector(`[data-wardrobe-part="${wardrobeSlot}"]`)?.focus({preventScroll:true});
+    });
+  }
   bindGoldTabs();
   el('avatar-display-name').textContent=profile.name||'Your citizen';
   bind('rename-avatar',()=>{if(!avatarPurchasePending)openAvatarRename(profile.name);});

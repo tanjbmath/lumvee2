@@ -29,7 +29,7 @@ function fakeNetwork(){
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 test('private visit requires approval, permits one visitor and returns home on close',async()=>{
   const Peer=fakeNetwork();let actions=[],frames=[],ended=[],appearances=[],arrivals=[],approvals=0,now=100;
-  const look={outfit:"trail-blue",accessory:"envoy-satchel",emblem:"trail-star"};
+  const look={headwear:'moonpoint-hat',bottom:'river-trousers',handheld:'story-journal',outfit:"trail-blue",accessory:"envoy-satchel",emblem:"trail-star"};
   const env={loadPeer:async()=>Peer,now:()=>now,randomBytes:()=>new Uint8Array(10)};
   const host=createVisitSession({scene:()=>({public:true}),intent:d=>actions.push(d),approval:()=>approvals++,visitorAvatar:(look,seed)=>{const arrival={cosmetics:look,seed,startedAt:100};appearances.push(arrival);return arrival;}},env);
   const guest=createVisitSession({avatar:()=>look,joined:a=>arrivals.push(a),frame:d=>frames.push(d),ended:(role,reason)=>ended.push([role,reason])},env);

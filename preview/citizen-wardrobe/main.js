@@ -3,14 +3,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepareAsset } from '../../src/view/models.js';
 import { avatarDefaults, avatarGoods } from '../../src/settlement/avatar-profile.js';
 import { makeAvatarVisual } from '../../src/settlement/avatar-visual.js';
-import hero from '../../src/assets/forest/hero.glb?url';
-import guardian from '../../src/assets/forest/guardian.glb?url';
 import keeper from '../../src/assets/forest/keeper.glb?url';
 import sack from '../../src/assets/settlement/sack.glb?url';
+import mug from '../../src/assets/settlement/mug.glb?url';
+import openJournal from '../../src/assets/upgrades/openJournal.gltf?url';
 import workAnimations from '../../src/assets/settlement/workAnimations.glb?url';
 
 const loader = new GLTFLoader();
-const inputs = { hero, guardian, keeper, sack, workAnimations };
+const inputs = { keeper, sack, mug, openJournal, workAnimations };
 const assets = Object.fromEntries(await Promise.all(Object.entries(inputs).map(async ([key,url])=>
   [key,prepareAsset(await loader.loadAsync(url))])));
 const params = new URLSearchParams(location.search);
@@ -19,7 +19,8 @@ const product = Object.hasOwn(avatarGoods,id) ? avatarGoods[id] : null;
 const size = product ? 224 : 704;
 const back = product ? product.slot==='accessory' : params.get('view')==='back';
 const look = product ? {...avatarDefaults,[product.slot]:id} : {
-  outfit:'sunfire',accessory:'festival-cape',emblem:'sunburst',
+  ...avatarDefaults,headwear:'moonpoint-hat',outfit:'sunfire',bottom:'river-trousers',
+  accessory:'wayfinder-cape',handheld:'story-journal',emblem:'sunburst',
 };
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(product?.slot==='emblem'?'#ebe0b7':back?'#eadab7':'#f2e5c7');
@@ -33,8 +34,11 @@ const actor = makeAvatarVisual(scene,assets,{x:0,z:0,facing:0,moving:false},look
 actor.draw(.08,true);
 actor.group.position.set(0,0,0);
 let subject = actor.group;
-if(product?.slot==='emblem' || (product?.slot==='accessory' && !id.endsWith('-cape'))){
-  const part = actor.group.getObjectByName(product.slot==='emblem'?'avatar-crest-front':'avatar-pack');
+const partName = product?.slot==='emblem' ? 'avatar-crest-front' :
+  product?.slot==='handheld' && product.model ? 'avatar-handheld' :
+  product?.slot==='accessory' && product.color && !id.endsWith('-cape') ? 'avatar-pack' : null;
+if(partName){
+  const part=actor.group.getObjectByName(partName);
   scene.attach(part);
   actor.group.visible=false;
   subject=part;
@@ -46,15 +50,18 @@ subject.traverseVisible(mesh=>{
 });
 const center = bounds.getCenter(new THREE.Vector3());
 const extent = bounds.getSize(new THREE.Vector3());
-const half = Math.max(extent.y,extent.x,extent.z)*.64;
-if(subject===actor.group){
+const crop = product?.slot==='headwear' ? [.78,.40] : product?.slot==='outfit' ? [.50,.43] :
+  product?.slot==='bottom' ? [.26,.39] : null;
+if(crop)center.y=bounds.min.y+extent.y*crop[0];
+const half = Math.max(extent.y,extent.x,extent.z)*(crop?.[1]??.64);
+if(subject===actor.group&&!crop){
   const pad = new THREE.Mesh(new THREE.CylinderGeometry(.86,.92,.085,48),
     new THREE.MeshStandardMaterial({color:'#9c995f',roughness:.95}));
   pad.position.y=bounds.min.y-.046;
   scene.add(pad);
 }
 const camera = new THREE.OrthographicCamera(-half,half,half,-half,.01,50);
-camera.position.copy(center).add(new THREE.Vector3(back?-1.4:1.1,subject===actor.group?1.20:.58,back?-4:4));
+camera.position.copy(center).add(new THREE.Vector3(back?1.45:-1.45,crop?.[0]===.26 ? .25 : subject===actor.group ? 1.05 : .58,back?-4:4));
 camera.lookAt(center);
 const renderer = new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
 renderer.setPixelRatio(1);
