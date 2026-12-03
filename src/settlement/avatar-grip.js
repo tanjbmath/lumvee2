@@ -4,6 +4,7 @@ import {assetObject} from '../view/models.js';
 // Points in the source props, not normalized guesses at the item's center:
 // the mug's positive-X handle opening and the journal's lower outside edge.
 const styles = Object.freeze({
+  wardrobeLantern:{anchor:[0,.817,0],rotation:[0,.17,0]},
   mug:{anchor:[.281,.010,0],rotation:[0,0,0]},
   openJournal:{anchor:[.405,-.297,-.005],rotation:[-.24,-.19,-.08]},
 });

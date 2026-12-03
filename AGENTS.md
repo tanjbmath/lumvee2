@@ -49,6 +49,8 @@ This document supersedes the original adventure-RPG direction. The approved dest
 
 ## 4. Visual Quality and Performance
 
+- Wardrobe additions should offer clearly different, readable silhouettes and item types, not mainly palette swaps. Original playful models are welcome when they fit the citizen rig, move correctly, have accurate store renders, and stay lightweight. Keep existing unlocked wardrobe items and cosmetics purely cosmetic.
+
 - Maintain a consistent, polished KayKit-style low-poly visual identity.
 - Construct detailed and purposeful environments rather than randomly distributing assets.
 - Maps must contain recognisable landmarks, pathways, natural resource habitats, visually distinct sectors and purposeful activity spaces.
