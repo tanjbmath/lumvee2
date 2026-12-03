@@ -112,7 +112,7 @@
 #settlement .district-challenge {
   box-shadow: inset 0 2px #fff6d7, 0 2px 0 #a16a37, 0 4px 6px #17271955;
 }
-#settlement :is(.wordmark,.district-info,.citizen-info,.layout-panel,#game-dialog) {
+#settlement :is(.wordmark,.district-info,.citizen-info,.layout-panel,:where(#game-dialog)) {
   background: linear-gradient(150deg,#45613c,#293e30 80%);
   border-color: #a7af76;
   box-shadow: var(--toy-panel-shadow);

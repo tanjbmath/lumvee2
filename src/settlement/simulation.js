@@ -26,7 +26,7 @@ const isLanguage = language => Object.hasOwn(languages, language);
 
 export function newSettlement() {
   return {
-    version: 7, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false,
+    version: 7, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false, firstPlayGuide: 'worker',
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),

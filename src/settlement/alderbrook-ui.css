@@ -1,0 +1,197 @@
+/* Alderbrook's main map: painted wooden controls, clay markers and a cream noticeboard.
+   Layered faces are deliberately shallow. Keep the world, not the HUD, in focus. */
+#settlement {
+  --alder-ink: #3b3328;
+  --alder-paper: #f8edcc;
+  --alder-paper-low: #e8d3aa;
+  --alder-wood: #856047;
+  --alder-edge: #433d32;
+  --alder-pine: #526b4b;
+  --alder-pine-low: #3c533a;
+  --alder-sky: #61888a;
+  --alder-sky-low: #46686b;
+  --alder-terra: #b7644d;
+  --alder-terra-low: #934a3b;
+  --alder-pressed: #324335;
+  --alder-lip: inset 0 2px #fff9d84f, inset 0 -2px #312b252c;
+  --alder-raised: var(--alder-lip), 0 3px var(--alder-edge), 0 5px 8px #25312442;
+  --alder-board: inset 0 2px #fff9dfc9, 0 4px var(--alder-wood), 0 8px 13px #27372c45;
+}
+
+#settlement .wordmark {
+  position: relative;
+  color: var(--alder-ink);
+  border: 1px solid #a17a50;
+  border-radius: 12px 16px 14px 9px;
+  background:
+    radial-gradient(circle, #9e7444 0 1px, #fdf0c9 1.5px 2.5px, transparent 3px) right 5px top 5px / 7px 7px no-repeat,
+    linear-gradient(177deg, var(--alder-paper) 0 78%, var(--alder-paper-low) 79%);
+  box-shadow: var(--alder-board);
+}
+#settlement .wordmark .epoch-mark {
+  border-color: #634c38;
+  border-radius: 13px 11px 14px 12px;
+  background: #d6b276;
+  box-shadow: inset 0 2px #fbdda8, inset 0 -3px #ae8251, 0 3px #8a633f;
+  transform: rotate(-6deg);
+}
+#settlement .wordmark h1 { color: #354a34; font-weight: 700; text-shadow: 0 1px #fff8e8; }
+#settlement .wordmark p, #settlement .wordmark p i { color: #714b30; }
+#settlement .epoch-name { color: #5c503e; font-weight: 800; }
+
+#settlement :is(.hud-button,.village-time,.advisor) {
+  --alder-face: var(--alder-pine);
+  --alder-side: var(--alder-pine-low);
+  background: linear-gradient(var(--alder-face) 0 81%, var(--alder-side) 82%);
+  border: 1px solid var(--alder-edge);
+  border-radius: 10px 12px 11px 10px;
+  color: #fff4d7;
+  box-shadow: var(--alder-raised);
+  min-height: 44px;
+}
+#settlement :is(#districts,#guide) { --alder-face: var(--alder-sky); --alder-side: var(--alder-sky-low); }
+#settlement #design { --alder-face: var(--alder-terra); --alder-side: var(--alder-terra-low); }
+#settlement #design[aria-pressed="true"] { --alder-face: #527e54; --alder-side: #3c5c41; }
+#settlement :is(#zoom-in,#zoom-out,#center-camera) {
+  --alder-face: #ede0ba;
+  --alder-side: #c9ad7c;
+  color: #403b30;
+}
+#settlement :is(.hud-button,.treasury,.village-time,.advisor) .carved-glyph { width: 23px; height: 23px; }
+#settlement .header-actions { align-items: flex-start; }
+#settlement .header-actions .hud-button { min-width: 44px; }
+#settlement .treasury {
+  background: linear-gradient(#ffdf8d 0 79%, #e6b762 80%);
+  border-color: #805833;
+  border-radius: 18px 12px 12px 18px;
+  box-shadow: var(--alder-lip), 0 3px #795536, 0 5px 8px #27322535;
+  min-height: 44px;
+  color: #4c3523;
+  font-weight: 700;
+}
+#settlement .treasury svg { flex: none; }
+#settlement :is(.hud-button,.treasury,.village-time,.advisor,.primary-btn,.district-entry,.store-card):not(:disabled):active {
+  box-shadow: inset 0 3px 4px #382e2b4d, 0 1px var(--alder-edge);
+}
+#settlement .village-time { font-variant-numeric: tabular-nums; }
+#settlement .village-time strong { color: #fff8e1; font-weight: 700; }
+#settlement .village-time-copy > span { color: #f1e9c8; }
+#settlement .save-label { background: #3b4e3c; border-color: #5e7050; }
+
+#settlement .district-pin .pin-icon {
+  position: relative;
+  background: var(--district);
+  background: color-mix(in srgb, var(--district) 76%, #e5d1a4);
+  border: 1px solid #655644;
+  border-radius: 8px 10px 8px 10px;
+  color: #362e24;
+  box-shadow: inset 0 2px #fff1ca9e, inset 0 -2px #51423438, 0 2px #433e34, 0 3px 5px #202a2466;
+}
+#settlement .district-pin .pin-icon .carved-glyph { width: 20px; height: 20px; }
+#settlement .district-pin[data-symbol="plus"] .pin-icon { border-radius: 50%; background: #ecce85; }
+#settlement .district-pin[aria-pressed="true"] .pin-icon { outline-color: #fff2c9; }
+#settlement .district-pin.eligible .pin-state { background: #ffc45a; border-color: #684927; box-shadow: 0 1px #47372c; }
+#settlement .district-pin.working .pin-state { background: #a6d2a1; border-color: #465b42; }
+#settlement :is(.district-challenge,#first-play-beacon) {
+  color: #503822;
+  border-color: #805b36;
+  background: #ffeab1;
+  box-shadow: inset 0 2px #fff2cc, 0 2px #88633d, 0 3px 6px #29271c42;
+}
+#settlement .first-play {
+  background: #fff0c4;
+  border-color: #90643c;
+  color: #433525;
+  box-shadow: var(--alder-lip), 0 3px #90643c, 0 5px 8px #2f2a2242;
+}
+#settlement #first-play-action { color: #513b29; font-weight: 700; }
+#settlement #first-play-dismiss { color: #694e33; }
+#settlement .first-play button:hover { background: #f0d9a3; }
+
+#settlement :is(.district-info,.citizen-info,.layout-panel,#game-dialog) {
+  --ink: #3b3328;
+  --faint: #655344;
+  --gold: #694524;
+  --trim: #b49670;
+  color: var(--ink);
+  border: 1px solid #a5805d;
+  background: var(--alder-paper);
+  border-radius: 14px 17px 16px 13px;
+  box-shadow: var(--alder-board);
+}
+#settlement #game-dialog {
+  border-top: 5px solid var(--alder-pine);
+  color-scheme: light;
+}
+#settlement #game-dialog::backdrop { background: #172c228a; backdrop-filter: none; }
+#settlement :is(.district-info,.citizen-info,.layout-panel) .panel-top {
+  border-bottom: 1px solid #c6ad83;
+  padding-bottom: 6px;
+  color: #384630;
+}
+#settlement :is(.district-info,.citizen-info,.layout-panel) .panel-top span:not(.pin-icon),
+#settlement :is(.district-info,.citizen-info,.layout-panel) :is(.selection-copy,.citizen-activity,.district-details),
+#settlement #game-dialog :is(p,.store-status,.quiz-status,.district-entry small) { color: #594a3b; }
+#settlement :is(.district-info,.citizen-info,#game-dialog) .pin-icon {
+  box-shadow: inset 0 2px #fff3d79c, 0 2px #927858;
+  border: 1px solid #927858;
+}
+#settlement :is(.panel-dismiss,.dialog-close) {
+  background: #a65444;
+  color: #fff7df;
+  border-color: #734438;
+  box-shadow: inset 0 2px #ffddbd49, 0 2px #734438;
+}
+#settlement #game-dialog h2 {
+  color: #364a34;
+  font-weight: 700;
+  text-shadow: 0 1px #fff7dd;
+}
+#settlement :is(.primary-btn,#confirm-placement) {
+  background: linear-gradient(#f5cb73 0 82%, #dbab5b 83%);
+  color: #42301f;
+  border-color: #8e6339;
+  box-shadow: var(--alder-lip), 0 3px #8e6339, 0 5px 7px #3b2b2426;
+  font-weight: 800;
+}
+#settlement :is(.primary-btn,#confirm-placement):disabled { opacity: .66; box-shadow: none; }
+#settlement #game-dialog :is(.district-entry,.store-card) {
+  color: #493a2a;
+  background: #fff4d5;
+  border-color: #bda17c;
+  box-shadow: inset 0 2px #fffbed, 0 2px #c6a77c;
+  text-shadow: none;
+}
+#settlement #game-dialog :is(.district-entry,.store-card) strong { font-weight: 700; }
+#settlement #game-dialog :is(.store-card small,.store-balance) { color: #684326; }
+#settlement .store-card img, #settlement .store-detail-picture {
+  background: radial-gradient(ellipse at 49% 65%, #d4d9a1, #a8bd87);
+}
+#settlement #game-dialog .milestone-goals svg { color: #426147; }
+#settlement #game-dialog .guide-steps > div { color: #594a3b; }
+#settlement #game-dialog .guide-steps > div > svg { color: #6a502e; }
+#settlement #game-dialog .guide-footer select { background: #fff6dc; color: #3b3328; border-color: #a48260; }
+#settlement #game-dialog .guide-footer a { color: #3d5944; }
+#settlement :is(.layout-panel,.building-edit-controls) :is(.layout-choice,.rotate-nudge) { border-color: #90785b; }
+#settlement .building-edit-controls :is(.primary-btn,.text-btn) { min-height: 44px; }
+
+#settlement :is(button,a,select,input):focus-visible { outline: 3px solid #fff3d1; outline-offset: 2px; }
+#settlement :is(.district-info,.citizen-info,.layout-panel,#game-dialog) :is(button,a,select,input):focus-visible { outline-color: #294e54; }
+@media (max-width: 740px) {
+  #settlement .wordmark { padding: 7px 9px 8px 7px; }
+  #settlement .header-actions .hud-button { padding: 0; }
+  #settlement :is(.hud-button,.treasury) .carved-glyph { width: 20px; height: 20px; }
+}
+@media (max-width: 430px) {
+  #settlement .topbar { display: grid; grid-template-columns: minmax(0,1fr) repeat(3,max-content); gap: 6px; }
+  #settlement .wordmark { grid-row: 1 / span 2; justify-self: start; align-self: start; }
+  #settlement .wordmark p { letter-spacing: .10em; }
+  #settlement .header-actions { display: contents; }
+  #settlement .header-actions > button { pointer-events: auto; }
+  #settlement #sound { grid-area: 2 / 3; }
+  #settlement #hide-hud { grid-area: 2 / 4; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  #settlement .camera-controls { grid-template-columns: repeat(2,44px); }
+  #settlement :is(.district-info,.citizen-info,.layout-panel) { max-height: calc(100dvh - 136px); overflow: auto; }
+}
