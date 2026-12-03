@@ -21,6 +21,7 @@ import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, n
 import { cartPosition, marketCapacity, marketOpen, collectionReady, railServiceOpen, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
 import { bindVisits } from './visit-ui.js';
+import { acceptSantaGift, activeSantaVisit } from './santa-visit.js';
 import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,renameAvatar,restoreAvatar} from './avatar-profile.js';
 
 const el = id => document.getElementById(id);
@@ -46,7 +47,7 @@ const watchTask = watchFirstTask();
 let coachWorker, coachDistrict, coachCart, watchedDistrict;
 let selected = null, citizen = null, design = false, draft = null, draftIssue = '';
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
-let pendingSave = null;
+let pendingSave = null, santaPending=false;
 let layoutUndo = null;
 let draftFromStore = false, placementPending = false, draftSites = [];
 let leavingForFamily = false, allowUnsyncedExit = false, avatarPurchasePending=false;
@@ -1086,8 +1087,38 @@ function updateIncident() {
   el('incident-icon').innerHTML = symbol(spec.icon);
 }
 
+async function claimSanta(){
+  const visit=activeSantaVisit(state);
+  if(santaPending||!visit||visit.claimedAt!=null||design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
+  santaPending=true;
+  try{
+    const result=await storage.transact(village.snapshot,()=>acceptSantaGift(state,visit.startedAt));
+    if(result?.full){notice('Your treasury is already full.');return;}
+    if(!result?.gold)return;
+    view.santaGiftVisual();
+    updateStats();
+    notice(`Santa left a pouch. +${count(result.gold)} Gold!`);
+    chime([523,659,784]);
+  }catch{
+    notice('That gift could not be saved.');
+  }finally{santaPending=false;}
+}
+
+function positionSantaGift(){
+  const button=el('santa-gift'),visit=activeSantaVisit(state),person=view.santaVisitor();
+  let point;
+  if(person&&visit?.claimedAt===null&&!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily){
+    point=view.project(person.x,person.z,2.13);
+  }
+  const visible=Boolean(point?.visible && point.y>88 && point.y<world.clientHeight-92
+    && point.x>32 && point.x<world.clientWidth-54);
+  button.hidden=!visible;
+  if(visible)button.style.transform=`translate3d(${Math.round(point.x+5)}px,${Math.round(point.y-35)}px,0)`;
+}
+
 function viewLabels() {
   visits?.labels();
+  positionSantaGift();
   positionEditControls();
   let hint;
   if (!coach.hidden && !design && !dialog.open) {
@@ -1138,6 +1169,7 @@ function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
 async function start() {
   view = await createSettlementView(world,state,village);
   view.render(0);
+  bind('santa-gift',()=>{void claimSanta();});
   visits=bindVisits({root,view,state,village,dialog,setDialog,notice,getAvatar:()=>avatarLook(state.avatar),
     canAct:()=>!design&&!dialog.open&&!leavingForFamily&&!visits?.visiting&&!document.hidden,
     wakeSector:sector=>{if(energize(state,sector))village.wakeDistrict(sector);},
@@ -1179,6 +1211,7 @@ async function start() {
       }
       const person = !design && view.citizenAt(x,y,type !== 'mouse');
       if (person) {
+        if(person.avatarKind==='santa'){void claimSanta();return;}
         chooseCitizen(person);
         return;
       }

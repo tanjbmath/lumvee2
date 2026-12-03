@@ -1,4 +1,6 @@
 import { constructionMaterial } from './construction-material.js';
+import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
+import { createSantaVisual } from './santa-visual.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
@@ -1103,6 +1105,39 @@ export async function createSettlementView(container, state, village, {showPlaye
     playerStyle=key;playerActor?.dispose();
     playerActor=makeAvatarVisual(scene,assets,playerWalk.person,look);
   }
+  let santaWalk=null,santaActor=null,santaStarted=null;
+  const santaPlan=[
+    ['entertainment','Visiting Lantern Green'],['agriculture','Exploring the fields'],
+    ['industry','Passing the workshops'],['residential','Visiting Hearthside'],
+    ['commerce','Walking through the market'],['environment','Visiting Fernbank'],
+    ['healthcare','Visiting Willowrest'],['education','Passing the school'],
+  ];
+  function syncSanta(dt){
+    if(!showPlayerAvatar)return;
+    const visit=activeSantaVisit(state);
+    if(!visit || santaStarted!==visit.startedAt){
+      santaActor?.dispose();santaActor=null;santaWalk=null;santaStarted=visit?.startedAt??null;
+      if(visit){
+        santaWalk=createPlayerWalker(state,{beforeWalk:1.3,routePlan:santaPlan,
+          profile:{id:'santa-visitor',name:'Santa',avatarKind:'santa',x:1.6,z:1.1,facing:.26}});
+        santaActor=createSantaVisual(scene,assets,santaWalk.person);
+      }
+      shadowDirty=true;
+    }
+    if(!santaActor)return;
+    const person=santaWalk.person;
+    if(visit.claimedAt==null || state.time-visit.claimedAt>=santaGiftSeconds)santaWalk.step(dt);
+    else person.moving=false;
+    projection.set(person.x,walkingHeight(person.x,person.z)+.95,person.z).project(camera);
+    santaActor.draw(dt,Math.abs(projection.x)<1.24&&Math.abs(projection.y)<1.25,state.time,reduceMotion.matches);
+  }
+  function santaGiftVisual(){
+    if(!santaActor)return;
+    const drop=santaActor.giftAt(state.time);
+    if(!reduceMotion.matches)particles.emit(new THREE.Vector3(drop.x,walkingHeight(drop.x,drop.z)+.35,drop.z),'#ffd678',10,true);
+    dirty=true;shadowDirty=true;
+  }
+
   function drawAvatar(actor,dt){
     if(!actor)return;
     const p=actor.person;
@@ -1155,6 +1190,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     baseTime = state.time;
     syncBuildings();
     syncPlayerAvatar();
+    syncSanta(dt);
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
     while (people.length < village.people.length) {
@@ -1379,7 +1415,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     const x = clientX - left, y = clientY - top;
     const scale = height / (camera.top - camera.bottom);
     const candidates = [];
-    for (const actor of [...people,playerActor,guestActor]) {
+    for (const actor of [...people,playerActor,guestActor,santaActor]) {
       if (!actor?.group.visible) continue;
       const center = actor.group.position.clone();
       center.y += actor.height * (actor.person.resume === 'rise' && actor.person.phase === 'sleep' ? .28 : .55);
@@ -1526,7 +1562,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   return { loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
-    playerAvatar:()=>playerWalk?.person, setVisitorAvatar };
+    playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual };
 }
 
 function addBunting(group) {
