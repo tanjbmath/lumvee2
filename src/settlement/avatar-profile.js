@@ -5,17 +5,17 @@ export const avatarDefaults = Object.freeze({
 
 export const avatarGoods = Object.freeze({
   'trail-blue': {slot:'outfit',name:'Alderbrook Blue',price:0, color:'#397a9b', accent:'#aecce2',model:'hero',effect:'A blue traveling coat and hood.'},
-  'orchard-green': {slot:'outfit',name:'Orchard Green',price:320, color:'#657d42',accent:'#d6d28a',model:'keeper',effect:'An orchard-green coat and a soft traveler’s hat.'},
-  sunfire: {slot:'outfit',name:'Sunfire Keeper',price:650,color:'#b2583d',accent:'#f6b66c',model:'guardian',effect:'A warm copper coat and sturdy shoulder plates.'},
-  twilight: {slot:'outfit',name:'Twilight Guide',price:1120,color:'#7053a0',accent:'#d8c0f3',model:'hero',effect:'A violet traveling coat and hood.'},
+  'orchard-green': {slot:'outfit',name:'Orchard Green',price:3200, color:'#657d42',accent:'#d6d28a',model:'keeper',effect:'An orchard-green coat and a soft traveler’s hat.'},
+  sunfire: {slot:'outfit',name:'Sunfire Keeper',price:6500,color:'#b2583d',accent:'#f6b66c',model:'guardian',effect:'A warm copper coat and sturdy shoulder plates.'},
+  twilight: {slot:'outfit',name:'Twilight Guide',price:11000,color:'#7053a0',accent:'#d8c0f3',model:'hero',effect:'A violet traveling coat and hood.'},
   'envoy-satchel': {slot:'accessory',name:'Messenger Satchel',price:0,color:'#a96d3d',effect:'A small messenger pouch at your back.'},
-  'wayfinder-cape': {slot:'accessory',name:'Wayfinder Cape',price:280,color:'#306f72',effect:'A short teal cape that moves as you walk.'},
-  'lodge-pack': {slot:'accessory',name:'Lodge Pack',price:470,color:'#81603f',effect:'A larger leather pack with brass trim.'},
-  'festival-cape': {slot:'accessory',name:'Festival Cape',price:850,color:'#ad5247',effect:'A bright red cape with golden edging.'},
+  'wayfinder-cape': {slot:'accessory',name:'Wayfinder Cape',price:2600,color:'#306f72',effect:'A short teal cape that moves as you walk.'},
+  'lodge-pack': {slot:'accessory',name:'Lodge Pack',price:4800,color:'#81603f',effect:'A larger leather pack with brass trim.'},
+  'festival-cape': {slot:'accessory',name:'Festival Cape',price:8500,color:'#ad5247',effect:'A festival-red cape that moves as you walk.'},
   'trail-star': {slot:'emblem',name:'Trail Star',price:0,color:'#f4d48a',symbol:'spark',effect:'A gold star on your travel badge.'},
-  'oak-leaf': {slot:'emblem',name:'Oak Leaf',price:160,color:'#bdce85',symbol:'leaf',effect:'A green leaf on your travel badge.'},
-  moon: {slot:'emblem',name:'Silver Moon',price:340,color:'#c9c6ef',symbol:'moon',effect:'A silver crescent on your travel badge.'},
-  sunburst: {slot:'emblem',name:'Sunburst',price:590,color:'#ffbe68',symbol:'sun',effect:'A copper sun on your travel badge.'},
+  'oak-leaf': {slot:'emblem',name:'Oak Leaf',price:2000,color:'#bdce85',symbol:'leaf',effect:'A green leaf on your travel badge.'},
+  moon: {slot:'emblem',name:'Silver Moon',price:3800,color:'#c9c6ef',symbol:'moon',effect:'A silver crescent on your travel badge.'},
+  sunburst: {slot:'emblem',name:'Sunburst',price:5800,color:'#ffbe68',symbol:'sun',effect:'A copper sun on your travel badge.'},
 });
 
 const slots=Object.keys(avatarDefaults);
@@ -29,13 +29,28 @@ export function readAvatarLook(raw) {
   return Object.fromEntries(slots.map(slot=>[slot,raw[slot]]));
 }
 
+export function normalizeAvatarName(value) {
+  if(typeof value!=='string'||value.length>120)return null;
+  const name=value.normalize('NFC').trim().replace(/ +/g,' ');
+  return [...name].length<=24 && /^[\p{L}\p{M}\p{N} ’'-]*$/u.test(name)
+    && (!name||/[\p{L}\p{N}]/u.test(name)) ? name : null;
+}
+
+export function renameAvatar(state,value){
+  const name=normalizeAvatarName(value);
+  if(name===null)return false;
+  state.avatar={...restoreAvatar(state.avatar),name};
+  return true;
+}
+
 export function newAvatar(){
-  return {owned:[...starter],equipped:{...avatarDefaults}};
+  return {name:'',owned:[...starter],equipped:{...avatarDefaults}};
 }
 
 export function restoreAvatar(raw){
   const base=newAvatar();
   if(!record(raw))return base;
+  base.name=normalizeAvatarName(raw.name)??'';
   const owned=new Set(starter);
   if(Array.isArray(raw.owned)) for(const id of raw.owned.slice(0,64)) if(good(id)) owned.add(id);
   base.owned=[...owned];

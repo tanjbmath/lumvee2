@@ -19,7 +19,8 @@ function badgeShape(kind){
 }
 
 function plate(parent,x,y,z,color,emblem,flipped=false){
-  const crest=new THREE.Group();parent.add(crest);
+  const crest=new THREE.Group();
+  crest.name=flipped?'avatar-crest-back':'avatar-crest-front';parent.add(crest);
   crest.position.set(x,y,z);
   crest.rotation.y=flipped?Math.PI:0;
   const base=new THREE.Mesh(new THREE.CylinderGeometry(.112,.108,.036,18),matte('#bd8643'));
@@ -51,6 +52,26 @@ function ribbon(group,outfit){
   return shoulder;
 }
 
+// The KayKit materials use a colored atlas. Multiplying by a tint would leave
+// the green rogue hoods green; remap the cloth's hue while retaining its shading.
+function wardrobeDye(original,color,greenOnly) {
+  const material=original.clone();
+  const dye=new THREE.Color(color);
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.wardrobeDye={value:dye};
+    shader.fragmentShader='uniform vec3 wardrobeDye;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`
+      #include <map_fragment>
+      vec3 garment = diffuseColor.rgb;
+      float shade = dot(garment,vec3(.2126,.7152,.0722));
+      float cloth = ${greenOnly?'smoothstep(.035,.12,garment.g-max(garment.r,garment.b))':'.74'};
+      diffuseColor.rgb = mix(garment,wardrobeDye*(.54+shade*1.18),cloth);
+    `);
+  };
+  material.customProgramCacheKey=()=>greenOnly?'wardrobe-green-mask':'wardrobe-cloth';
+  return material;
+}
+
 export function makeAvatarVisual(scene,assets,person,cosmetics) {
   const outfit=avatarGoods[cosmetics.outfit],extra=avatarGoods[cosmetics.accessory],emblem=avatarGoods[cosmetics.emblem];
   const cape=cosmetics.accessory.endsWith('-cape');
@@ -66,14 +87,14 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
       node.visible=cape;
       node.material=matte(extra.color);
       node.userData.avatarMaterial=true;
-    } else if(/(?:_Body|_Arm|_Hat|_Helmet)/i.test(node.name)){
-      node.material=node.material.clone();
-      node.material.color.lerp(new THREE.Color(outfit.color),.63);
+    } else if(/(?:_Body|_Arm|_Hat|_Head_Hooded)/i.test(node.name)){
+      node.material=wardrobeDye(node.material,outfit.color,outfit.model==='hero');
       node.userData.avatarMaterial=true;
     }
   });
   if(!cape) {
     const pack=assetObject(assets.sack,cosmetics.accessory==='lodge-pack' ? .47 : .36);
+    pack.name='avatar-pack';
     pack.position.set(.13,height*.45,-.29);
     pack.rotation.set(.06,.23,.15);
     pack.traverse(node=>{
@@ -86,8 +107,8 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
   }
   const scarf=ribbon(group,outfit);
   // The crest remains distinct on phone screens without a floating name tag.
-  plate(group,.18,height*.65,.33,emblem.color,cosmetics.emblem);
-  plate(group,-.04,height*(cape ? .61 : .51),cape?-.37:-.46,emblem.color,cosmetics.emblem,true);
+  plate(group,.15,height*.455,.325,emblem.color,cosmetics.emblem);
+  if(!cape)plate(group,-.04,height*.46,-.46,emblem.color,cosmetics.emblem,true);
   const mixer=new THREE.AnimationMixer(body);
   const action=name=>{
     const clip=[...asset.animations,...assets.workAnimations.animations].find(a=>a.name===name);

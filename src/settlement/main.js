@@ -21,7 +21,7 @@ import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, n
 import { marketCapacity, marketOpen, collectionReady, railServiceOpen, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
 import { bindVisits } from './visit-ui.js';
-import {avatarGoods,avatarLook,chooseAvatarGood,restoreAvatar} from './avatar-profile.js';
+import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,renameAvatar,restoreAvatar} from './avatar-profile.js';
 
 const el = id => document.getElementById(id);
 const bind = (id, callback) => el(id).addEventListener('click', callback);
@@ -236,7 +236,7 @@ function chooseCitizen(person) {
   citizen = person;
   sawTap = true;
   const changed = !person.avatarKind && village.tapCitizen(person);
-  el('citizen-name').textContent = person.name;
+  el('citizen-name').textContent = person.avatarKind==='player' ? (state.avatar.name||person.name) : person.name;
   updateCitizen();
   citizenInfo.hidden = false;
   view.followCitizen(person);
@@ -563,7 +563,8 @@ function setDialog(html, embedded = false) {
 }
 
 const wardrobeSections = {outfit:'Outfits',accessory:'Travel gear',emblem:'Badges'};
-const avatarIcon = item => item.symbol??(item.slot==='outfit'?'family':'storage');
+const avatarPictures = Object.fromEntries(Object.entries(import.meta.glob('../assets/settlement/citizen-wardrobe/*.webp',
+  {eager:true,query:'?url',import:'default'})).map(([path,url])=>[path.split('/').at(-1).replace('.webp',''),url]));
 function goldTabs(tab) {
   return `<nav class="gold-tabs" aria-label="Gold Store sections">
     <button type="button" data-gold-tab="landmarks" aria-pressed="${tab==='landmarks'}">${symbol('home')} Landmarks</button>
@@ -611,7 +612,7 @@ function openAvatarStore() {
     const wearing=equipped[slot]===id,owned=profile.owned.includes(id),affordable=state.gold>=item.price;
     const action=wearing?'Wearing':owned?'Wear':`Buy · ${count(item.price)} Gold`;
     return `<article class="avatar-choice${wearing?' wearing':''}">
-      <span class="avatar-swatch" style="--outfit-color:${item.color}" aria-hidden="true">${symbol(avatarIcon(item))}</span>
+      <img class="avatar-item-picture" src="${avatarPictures[id]}" alt="" width="224" height="224" loading="lazy">
       <div><strong>${item.name}</strong><small>${item.effect}</small></div>
       <button class="text-btn avatar-choice-action" type="button" data-avatar-good="${id}"
         aria-label="${wearing?'Wearing':owned?'Wear':'Buy'} ${item.name}${owned || wearing?'':', '+count(item.price)+' Gold'}"${wearing||(!owned&&!affordable)?' disabled':''}>${action}</button>
@@ -624,9 +625,13 @@ function openAvatarStore() {
       <span class="store-balance">${symbol('coin')} ${count(state.gold)} Gold</span>
       <button class="text-btn" id="locate-avatar" type="button">${symbol('family')} Find my citizen</button>
     </div>
+    <div class="avatar-name-row"><strong id="avatar-display-name" dir="auto"></strong>
+      <button class="text-btn" id="rename-avatar" type="button">Rename</button></div>
     <p class="store-perk-note">Dress your town envoy. They’ll wear your choices when visiting a friend, too.</p>
     ${Object.entries(wardrobeSections).map(([slot,name])=>`<section class="avatar-wardrobe"><h3>${name}</h3><div>${rows(slot)}</div></section>`).join('')}`);
   bindGoldTabs();
+  el('avatar-display-name').textContent=profile.name||'Your citizen';
+  bind('rename-avatar',()=>{if(!avatarPurchasePending)openAvatarRename(profile.name);});
   bind('locate-avatar',()=>{
     if(avatarPurchasePending)return;
     dialog.close();const person=view.playerAvatar();if(person)chooseCitizen(person);
@@ -634,6 +639,48 @@ function openAvatarStore() {
   for(const button of dialog.querySelectorAll('[data-avatar-good]')){
     button.addEventListener('click',()=>{void wearAvatarItem(button);});
   }
+}
+
+function openAvatarRename(current){
+  setDialog(`
+    <button class="text-btn store-back" id="rename-back" type="button">Back to My citizen</button>
+    <h2 id="dialog-title">Rename your citizen</h2>
+    <form id="avatar-rename-form" class="avatar-rename-form">
+      <label for="avatar-name-input">Citizen name</label>
+      <input id="avatar-name-input" maxlength="48" dir="auto" autocomplete="off" placeholder="Your citizen" aria-describedby="avatar-name-help">
+      <small id="avatar-name-help">Up to 24 characters. Leave it blank to use the default name.</small>
+      <button class="text-btn" type="submit">Save name</button>
+    </form>`);
+  const form=el('avatar-rename-form'),input=el('avatar-name-input');
+  const back=()=>{openAvatarStore();el('rename-avatar').focus();};
+  bind('rename-back',()=>{if(!avatarPurchasePending)back();});
+  input.value=current;
+  input.focus();
+  input.addEventListener('input',()=>input.setCustomValidity(''));
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(avatarPurchasePending)return;
+    const name=normalizeAvatarName(input.value);
+    if(name===null){
+      input.setCustomValidity('Use up to 24 characters: letters, numbers, spaces, apostrophes or hyphens.');
+      input.reportValidity();
+      return;
+    }
+    if(name===(state.avatar.name||'')){back();return;}
+    avatarPurchasePending=true;
+    form.querySelector('button').disabled=true;
+    try {
+      await storage.transact(village.snapshot,()=>renameAvatar(state,name));
+      if(citizen?.avatarKind==='player')el('citizen-name').textContent=name||citizen.name;
+      notice('Citizen name saved.');
+      if(dialog.open&&form.isConnected)back();
+    } catch {
+      notice('That name couldn’t be saved.');
+    } finally {
+      avatarPurchasePending=false;
+      form.querySelector('button').disabled=false;
+    }
+  });
 }
 
 async function wearAvatarItem(button){

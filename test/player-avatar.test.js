@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {avatarDefaults,avatarGoods,avatarLook,chooseAvatarGood,readAvatarLook,restoreAvatar} from '../src/settlement/avatar-profile.js';
+import { readFileSync } from 'node:fs';
+import {avatarDefaults,avatarGoods,avatarLook,chooseAvatarGood,readAvatarLook,renameAvatar,restoreAvatar} from '../src/settlement/avatar-profile.js';
 import {createPlayerWalker} from '../src/settlement/avatar-walker.js';
 import {decodeSettlement,newSettlement,occupied} from '../src/settlement/simulation.js';
 import {makeNavigation} from '../src/settlement/layout.js';
@@ -14,18 +15,35 @@ test('default citizen is free and old saves without fashion stay fully usable',(
  assert.equal(state.gold,345);assert.equal(state.districts.agriculture.level,2);
 });
 
+test('paid cosmetics start at 2,000 Gold, with starter gear still free',()=>{
+ const paid=Object.values(avatarGoods).map(item=>item.price).filter(price=>price>0);
+ assert.equal(Math.min(...paid),2000);
+ for(const id of Object.values(avatarDefaults)) assert.equal(avatarGoods[id].price,0);
+});
+
+test('every wardrobe item ships with its own lightweight WebP model render',()=>{
+ for(const id of Object.keys(avatarGoods)){
+  const file=readFileSync(new URL(`../src/assets/settlement/citizen-wardrobe/${id}.webp`,import.meta.url));
+  assert.equal(file.toString('ascii',8,12),'WEBP',id);
+  assert.ok(file.byteLength<20_000,`${id} render exceeds 20 kB`);
+ }
+});
+
 test('Gold buys a cosmetic once; equipping a different owned item and reload are free',()=>{
  const state=newSettlement(),price=avatarGoods['orchard-green'].price;
  assert.equal(chooseAvatarGood(state,'orchard-green'),null);
- state.gold=800;
+ state.gold=price-1;
+ assert.equal(chooseAvatarGood(state,'orchard-green'),null);
+ assert.equal(state.gold,price-1);
+ state.gold=price+50;
  assert.equal(chooseAvatarGood(state,'orchard-green').price,price);
- assert.equal(state.gold,800-price);
+ assert.equal(state.gold,50);
  assert.equal(avatarLook(state.avatar).outfit,'orchard-green');
  chooseAvatarGood(state,'trail-blue');
  assert.equal(chooseAvatarGood(state,'orchard-green').price,0);
  const restored=decodeSettlement(JSON.stringify(state));
  assert.deepEqual(restored.avatar,state.avatar);
- assert.equal(restored.gold,800-price);
+ assert.equal(restored.gold,50);
  matchCosmeticsOnly(restored.avatar);
 });
 function matchCosmeticsOnly(avatar){
@@ -34,6 +52,22 @@ function matchCosmeticsOnly(avatar){
  assert.equal(readAvatarLook({...avatarLook(avatar),name:'Should not travel'}),null);
  assert.equal(readAvatarLook({...avatarLook(avatar),outfit:'unknown'}),null);
 }
+test('renaming is free, saved, survives purchases, and is not shared with visitors',()=>{
+ const state=newSettlement();
+ state.gold=3000;
+ assert.equal(renameAvatar(state,'  小狐狸  Fern  '),true);
+ assert.equal(state.avatar.name,'小狐狸 Fern');
+ assert.equal(state.gold,3000);
+ assert.equal(renameAvatar(state,'<img src=x>'),false);
+ assert.equal(renameAvatar(state,'A'.repeat(25)),false);
+ assert.equal(chooseAvatarGood(state,'oak-leaf').price,2000);
+ const restored=decodeSettlement(JSON.stringify(state));
+ assert.equal(restored.avatar.name,'小狐狸 Fern');
+ matchCosmeticsOnly(restored.avatar);
+ assert.equal(renameAvatar(restored,' '),true);
+ assert.equal(restored.avatar.name,'');
+});
+
 test('a corrupt cosmetic record does not unlock unknown or unpurchased items',()=>{
  const record=restoreAvatar({owned:['lodge-pack','__proto__'],equipped:{outfit:'sunfire',accessory:'lodge-pack',emblem:'not-valid'}});
  assert.deepEqual(record.equipped,{...avatarDefaults,accessory:'lodge-pack'});
