@@ -23,6 +23,8 @@ import { createSettlementView } from './view.js';
 import { bindVisits } from './visit-ui.js';
 import { acceptSantaGift, activeSantaVisit } from './santa-visit.js';
 import { activeDucklingVisit, helpDuckling } from './duckling-visit.js';
+import {activeTownMoment, inviteTownMoment, owlcrestSky} from './town-moments.js';
+import {shootingStarFact} from './shooting-star-facts.js';
 import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,renameAvatar,restoreAvatar} from './avatar-profile.js';
 
 const el = id => document.getElementById(id);
@@ -356,7 +358,7 @@ async function purchasePlotItem(id, owned) {
 
 function setDesign(enabled) {
   if(placementPending)return;
-  if (enabled) {clearCitizen();view.cancelDucklingCamera();}
+  if (enabled) {clearCitizen();view.cancelEventCamera();closeSkyNote();stopFiddlerTune();}
   else layoutUndo = null;
   design = enabled;
   if (!design) cancelDraft(false);
@@ -556,6 +558,7 @@ function undoLastMove() {
 }
 
 function setDialog(html, embedded = false) {
+  stopFiddlerTune();
   el('dialog-content').innerHTML = html;
   dialog.classList.toggle('quiz-frame',embedded);
   if (!dialog.open) {
@@ -1146,10 +1149,92 @@ function positionDuckling(){
   if(!button.hidden)button.style.transform=`translate3d(${Math.round(Math.min(world.clientWidth-48,point.x+8))}px,${Math.round(point.y-42)}px,0)`;
 }
 
+let pendingSkyNote=null;
+function actOnTownMoment(kind){
+  if(design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
+  const event=activeTownMoment(state);
+  const actor=kind==='fiddler'?view.travellingFiddler():null;
+  if(!event||(kind==='fiddler'&&!actor)||!inviteTownMoment(state,kind,event.startedAt))return;
+  clearCitizen(false);
+  if(selected)clearDistrict();
+  const button=el(kind==='fiddler'?'invite-fiddler':'watch-star');
+  if(document.activeElement===button)world.focus({preventScroll:true});
+  button.hidden=true;
+  if(actor){
+    view.followCitizen(actor);
+    playFiddlerTune();
+  }else{
+    const index=Math.floor(event.ordinal/2);
+    const language=state.language==='mixed'?['en','ms','zh'][(index+Math.floor(index/3))%3]:state.language;
+    pendingSkyNote={readyAt:state.time+1.9,fact:shootingStarFact(index,language),language};
+    view.lookToOwlcrest();
+  }
+  // Record an invitation even if a periodic checkpoint is already pending.
+  void storage.transact(village.snapshot).catch(()=>notice('Alderbrook could not save this visit.'));
+}
+
+function closeSkyNote(focus=false){
+  const panel=el('owlcrest-fact');
+  if(focus&&panel.contains(document.activeElement))world.focus({preventScroll:true});
+  panel.hidden=true;
+  pendingSkyNote=null;
+}
+
+function positionTownMoments(){
+  const event=activeTownMoment(state),available=!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily;
+  if(available&&pendingSkyNote&&state.time>=pendingSkyNote.readyAt){
+    const {fact,language}=pendingSkyNote;
+    pendingSkyNote=null;
+    el('owlcrest-fact-title').textContent=fact.title;
+    el('owlcrest-fact-copy').textContent=fact.text;
+    for(const id of ['owlcrest-fact-title','owlcrest-fact-copy'])el(id).lang=language==='zh'?'zh-Hans':language;
+    el('owlcrest-fact').hidden=false;
+  }
+  const fiddler=el('invite-fiddler'),star=el('watch-star');
+  const actor=event?.kind==='fiddler'?view.travellingFiddler():null;
+  fiddler.hidden=!(available&&actor&&event.invitedAt==null);
+  star.hidden=!(available&&event?.kind==='star'&&event.invitedAt==null);
+  const place=(button,point)=>{
+    if(!point?.visible||point.y<143||point.y>world.clientHeight-140||point.x<24||point.x>world.clientWidth-52){
+      // An off-screen visitor stays discoverable, but only while here.
+      button.style.transform='translate3d(12px, 112px, 0)';
+    }else button.style.transform=`translate3d(${Math.round(point.x+9)}px,${Math.round(point.y-39)}px,0)`;
+  };
+  if(!fiddler.hidden)place(fiddler,view.project(actor.x,actor.z,2.2));
+  if(!star.hidden)place(star,view.project(owlcrestSky.x,owlcrestSky.z,5));
+}
+
+// A short original tune; honor the town's sound setting and use no audio fetches.
+let fiddleVoices=[];
+function stopFiddlerTune(){
+  for(const tone of fiddleVoices){try{tone.stop();}catch{}}
+  fiddleVoices=[];
+}
+function playFiddlerTune(){
+  if(muted||!audio||audio.state!=='running')return;
+  stopFiddlerTune();
+  const notes=[392,494,587,659,587,494,440,392,440,494,587,494,440,392,330,392];
+  const filter=audio.createBiquadFilter();
+  filter.type='lowpass';filter.frequency.value=1350;
+  filter.connect(audio.destination);
+  const start=audio.currentTime+.04;
+  notes.forEach((frequency,i)=>{
+    const voice=audio.createOscillator(),gain=audio.createGain(),t=start+i*.36;
+    voice.type='triangle';voice.frequency.value=frequency;
+    gain.gain.setValueAtTime(.0001,t);
+    gain.gain.exponentialRampToValueAtTime(i%4===0?.079:.056,t+.052);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+.32);
+    voice.connect(gain).connect(filter);voice.start(t);voice.stop(t+.34);
+    fiddleVoices.push(voice);
+    if(i===notes.length-1)voice.onended=()=>filter.disconnect();
+  });
+}
+
 function viewLabels() {
   visits?.labels();
   positionSantaGift();
   positionDuckling();
+  positionTownMoments();
   positionEditControls();
   let hint;
   if (!coach.hidden && !design && !dialog.open) {
@@ -1202,11 +1287,14 @@ async function start() {
   view.render(0);
   bind('santa-gift',()=>{void claimSanta();});
   bind('help-duckling',guideDuckling);
+  bind('invite-fiddler',()=>actOnTownMoment('fiddler'));
+  bind('watch-star',()=>actOnTownMoment('star'));
+  bind('close-owlcrest-fact',()=>closeSkyNote(true));
   visits=bindVisits({root,view,state,village,dialog,setDialog,notice,getAvatar:()=>avatarLook(state.avatar),
     canAct:()=>!design&&!dialog.open&&!leavingForFamily&&!visits?.visiting&&!document.hidden,
     wakeSector:sector=>{if(energize(state,sector))village.wakeDistrict(sector);},
     wakeCitizen:person=>village.tapCitizen(person),
-    onVisit:active=>{if(active){clearCitizen(false);clearDistrict();void syncProfile();}else{view.invalidate();updateStats();}}
+    onVisit:active=>{if(active){clearCitizen(false);clearDistrict();closeSkyNote();stopFiddlerTune();void syncProfile();}else{view.invalidate();updateStats();}}
   });
   updateStats();
   viewLabels();
@@ -1224,7 +1312,7 @@ async function start() {
     pan(dx,dy,single) {
       if (citizen && !single) return;
       clearCitizen(false);
-      view.cancelDucklingCamera(false);
+      view.cancelEventCamera(false);
       view.pan(dx,dy);
     },
     tap(x,y,type) {
@@ -1246,6 +1334,7 @@ async function start() {
       if (person) {
         if(person.avatarKind==='santa'){void claimSanta();return;}
         if(person.avatarKind==='duckling'){guideDuckling();return;}
+        if(person.avatarKind==='fiddler'){actOnTownMoment('fiddler');return;}
         chooseCitizen(person);
         return;
       }
@@ -1336,6 +1425,7 @@ async function start() {
     if (!window.AudioContext) return;
     audio ??= new AudioContext();
     muted = !muted;
+    if(muted)stopFiddlerTune();
     if (!muted) void audio.resume().then(() => chime([392,523]));
     el('sound').setAttribute('aria-pressed',String(!muted));
     el('sound').innerHTML = symbol(muted ? 'mute' : 'speaker');
@@ -1348,16 +1438,17 @@ async function start() {
     if (wasDesign) el('guide').focus();
   });
   window.addEventListener('message',event => { void completeLesson(event); });
-  document.addEventListener('visibilitychange',() => { if (document.hidden) void syncProfile(); });
+  document.addEventListener('visibilitychange',() => { if (document.hidden) {stopFiddlerTune();void syncProfile();} });
   window.addEventListener('pagehide',() => { void syncProfile(); });
   window.addEventListener('pageshow',() => { leavingForFamily = allowUnsyncedExit = false; });
   window.addEventListener('keydown',event => {
     if (dialog.open || event.key !== 'Escape') return;
+    if(!el('owlcrest-fact').hidden){closeSkyNote(true);return;}
     if(visits?.visiting){visits.stop();return;}
     if (draft) cancelDraft();
     else if (design) setDesign(false);
     else if (citizen) clearCitizen();
-    else {view.cancelDucklingCamera();clearDistrict();}
+    else {view.cancelEventCamera();clearDistrict();}
   });
 
   let previous = performance.now(), latestStats = 0, lastSave = state.time;

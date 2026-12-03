@@ -3,6 +3,9 @@ import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
 import { createSantaVisual } from './santa-visual.js';
 import { activeDucklingVisit, ducklingRoute, ducklingPose } from './duckling-visit.js';
 import { createDucklingVisual } from './duckling-visual.js';
+import {activeTownMoment, fiddlerClearing, fiddlerPose, owlcrestSky} from './town-moments.js';
+import {createFiddlerVisual} from './fiddler-visual.js';
+import {createShootingStarVisual} from './shooting-star-visual.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
@@ -1176,6 +1179,42 @@ export async function createSettlementView(container, state, village, {showPlaye
     duckActor.draw(pose,state.time,reduceMotion.matches,duckReunitedAt!=null&&state.time-duckReunitedAt<1.1);
   }
 
+  let fiddleActor=null,starVisual=null,momentId=null,fiddlePath=null,nextFiddleLayout=0,fiddleLayout='';
+  const fiddler={id:'travelling-fiddler',avatarKind:'fiddler',x:0,z:0,moving:false,facing:0};
+  function syncTownMoment(dt){
+    if(!showPlayerAvatar)return;
+    const event=activeTownMoment(state), id=event?.startedAt??null;
+    if(id!==momentId){
+      if(followed===fiddler)stopFollowing(true);
+      fiddleActor?.dispose();fiddleActor=null;starVisual?.dispose();starVisual=null;
+      fiddlePath=null;nextFiddleLayout=0;fiddleLayout='';momentId=id;
+    }
+    if(!event)return;
+    const age=event.invitedAt==null?null:state.time-event.invitedAt;
+    if(event.kind==='star'){
+      if(age==null)return;
+      starVisual??=createShootingStarVisual(scene,owlcrestSky);
+      starVisual.draw(age,reduceMotion.matches);
+      return;
+    }
+    if(state.time>=nextFiddleLayout){
+      nextFiddleLayout=state.time+.5;
+      const signature=JSON.stringify([state.ownedPlots,state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle]),
+        state.jobs.filter(j=>!j.upgrade).map(j=>[j.id,j.pose.kind,j.pose.x,j.pose.z,j.pose.angle])]);
+      if(signature!==fiddleLayout){fiddleLayout=signature;fiddlePath=fiddlerClearing(state);}
+    }
+    const pose=fiddlerPose(fiddlePath,event,state.time);
+    if(!pose){
+      if(followed===fiddler)stopFollowing(true);
+      fiddleActor?.dispose();fiddleActor=null;
+      return;
+    }
+    Object.assign(fiddler,pose);
+    fiddleActor??=createFiddlerVisual(scene,assets,fiddler);
+    projection.set(fiddler.x,walkingHeight(fiddler.x,fiddler.z)+1,fiddler.z).project(camera);
+    fiddleActor.draw(dt,Math.abs(projection.x)<1.3&&Math.abs(projection.y)<1.3,state.time,reduceMotion.matches,age);
+  }
+
   const followMarker = new THREE.Mesh(new THREE.RingGeometry(.49,.58,32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color:'#ffe092', side:THREE.DoubleSide }));
   followMarker.visible = false;
@@ -1223,6 +1262,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     syncPlayerAvatar();
     syncSanta(dt);
     syncDuckling();
+    syncTownMoment(dt);
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
     while (people.length < village.people.length) {
@@ -1378,7 +1418,7 @@ export async function createSettlementView(container, state, village, {showPlaye
         }
       }
     }
-    followMarker.visible = followed != null && followed !== duck && (followed.avatarKind || !village.visual(followed).hidden);
+    followMarker.visible = followed != null && followed !== duck && followed !== fiddler && (followed.avatarKind || !village.visual(followed).hidden);
     if (followMarker.visible) {
       followMarker.position.set(followed.x,elevation(followed.x,followed.z) + .07,followed.z);
     }
@@ -1447,7 +1487,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     const x = clientX - left, y = clientY - top;
     const scale = height / (camera.top - camera.bottom);
     const candidates = [];
-    for (const actor of [...people,playerActor,guestActor,santaActor,duckActor]) {
+    for (const actor of [...people,playerActor,guestActor,santaActor,duckActor,fiddleActor]) {
       if (!actor?.group.visible) continue;
       const center = actor.group.position.clone();
       center.y += actor.height * (actor.person.resume === 'rise' && actor.person.phase === 'sleep' ? .28 : .55);
@@ -1522,10 +1562,15 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
   }
   function lookAt(x,z,detail) {
-    if(followed===duck)stopFollowing(false);
+    if(followed===duck||followed===fiddler)stopFollowing(false);
     target.set(x,0,z);
     if (detail) span = compact() ? 23 : 26;
     projectViewport();
+  }
+  function lookToOwlcrest(){
+    // An establishing shot without changing the user's zoom/orbit defaults.
+    yaw=.18;pitch=.77;
+    lookAt(owlcrestSky.x,owlcrestSky.z,true);
   }
   function resetCamera() {
     yaw = .18;
@@ -1535,18 +1580,20 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   function followCitizen(person) {
     if (followed === person) return;
-    returnView ??= { target:target.clone(),span };
+    returnView ??= { target:target.clone(),span,pitch };
     followed = person;
-    followSpan = person===duck ? (compact() ? 6.8 : 8.5) : compact() ? 8.8 : 11;
+    if(person===fiddler){pitch=.66;dirty=true;}
+    followSpan = person===duck ? (compact() ? 6.8 : 8.5) : person===fiddler ? (compact() ? 6.65 : 9.3) : compact() ? 8.8 : 11;
     updateFollow(0);
   }
   function updateFollow(dt) {
     const point = followed.avatarKind ? followed : village.followPoint(followed);
+    const stage=followed===fiddler ? .85 : 0;
     const y = walkingHeight(point.x,point.z) + .95;
     const weight = reduceMotion.matches ? 1 : 1 - Math.exp(-dt * 8.5);
     target.x = THREE.MathUtils.lerp(target.x,point.x,weight);
     target.y = THREE.MathUtils.lerp(target.y,y,weight);
-    target.z = THREE.MathUtils.lerp(target.z,point.z,weight);
+    target.z = THREE.MathUtils.lerp(target.z,point.z+stage,weight);
     const next = Math.abs(span - followSpan) < .01 ? followSpan : THREE.MathUtils.lerp(span,followSpan,weight);
     if (next !== span) {
       span = next;
@@ -1559,6 +1606,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     if (restore) {
       target.copy(returnView.target);
       span = returnView.span;
+      pitch = returnView.pitch;
       projectViewport();
     } else dirty = true;
     returnView = null;
@@ -1594,9 +1642,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
   return { loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetCamera, lookToOwlcrest, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
-    lostDuckling:()=>duckActor?duck:null, cancelDucklingCamera:(restore=true)=>{if(followed===duck)stopFollowing(restore);} };
+    lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null,
+    cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };
 }
 
 function addBunting(group) {
