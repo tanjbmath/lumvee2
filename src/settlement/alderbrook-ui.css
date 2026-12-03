@@ -13,8 +13,8 @@
   --alder-terra: #b7644d;
   --alder-terra-low: #934a3b;
   --alder-pressed: #324335;
-  --alder-lip: inset 0 2px #fff9d84f, inset 0 -2px #312b252c;
-  --alder-raised: var(--alder-lip), 0 3px var(--alder-edge), 0 5px 8px #25312442;
+  --alder-lip: inset 0 2px #fff9d84f;
+  --alder-raised: var(--alder-lip), 0 3px var(--alder-side, var(--alder-edge)), 0 5px 8px #25312442;
   --alder-board: inset 0 2px #fff9dfc9, 0 4px var(--alder-wood), 0 8px 13px #27372c45;
 }
 
@@ -42,7 +42,8 @@
 #settlement :is(.hud-button,.village-time,.advisor) {
   --alder-face: var(--alder-pine);
   --alder-side: var(--alder-pine-low);
-  background: linear-gradient(var(--alder-face) 0 81%, var(--alder-side) 82%);
+  /* Keep the darker wood edge under the control, not under a second line of text. */
+  background: var(--alder-face);
   border: 1px solid var(--alder-edge);
   border-radius: 10px 12px 11px 10px;
   color: #fff4d7;
@@ -61,7 +62,7 @@
 #settlement .header-actions { align-items: flex-start; }
 #settlement .header-actions .hud-button { min-width: 44px; }
 #settlement .treasury {
-  background: linear-gradient(#ffdf8d 0 79%, #e6b762 80%);
+  background: #ffdf8d;
   border-color: #805833;
   border-radius: 18px 12px 12px 18px;
   box-shadow: var(--alder-lip), 0 3px #795536, 0 5px 8px #27322535;
@@ -148,7 +149,7 @@
   text-shadow: 0 1px #fff7dd;
 }
 #settlement :is(.primary-btn,#confirm-placement) {
-  background: linear-gradient(#f5cb73 0 82%, #dbab5b 83%);
+  background: #f5cb73;
   color: #42301f;
   border-color: #8e6339;
   box-shadow: var(--alder-lip), 0 3px #8e6339, 0 5px 7px #3b2b2426;
