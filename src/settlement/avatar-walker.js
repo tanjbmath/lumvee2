@@ -13,9 +13,9 @@ const visits=Object.freeze([
 const finish = (state,id) => state.buildings.find(pose=>pose.sector===id&&buildings[pose.kind]?.indoor);
 const layoutSignature=state=>JSON.stringify([state.ownedPlots,state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle]),state.jobs.map(j=>[j.id,j.pose.x,j.pose.z])]);
 
-export function createPlayerWalker(state){
-  const person={id:'player-envoy',name:'Your citizen',avatarKind:'player',facing:.28,x:4.2,z:-1.3,moving:false,sector:'residential',activity:'Setting out around the village'};
-  let map=null,revision='',refresh=0,route=[],visitIndex=0,pause=1.4;
+export function createPlayerWalker(state,{profile={},routePlan=visits,beforeWalk=1.4}={}){
+  const person={id:'player-envoy',name:'Your citizen',avatarKind:'player',facing:.28,x:4.2,z:-1.3,moving:false,sector:'residential',activity:'Setting out around the village',...profile};
+  let map=null,revision='',refresh=0,route=[],visitIndex=0,pause=beforeWalk;
   const layout=()=>{
     const key=layoutSignature(state);
     if(key===revision)return;
@@ -27,8 +27,8 @@ export function createPlayerWalker(state){
   };
   layout();
   function seek(){
-    for(let misses=0;misses<visits.length;misses++){
-      const [id,activity]=visits[visitIndex++%visits.length],def=sectors[id],house=finish(state,id);
+    for(let misses=0;misses<routePlan.length;misses++){
+      const [id,activity]=routePlan[visitIndex++%routePlan.length],def=sectors[id],house=finish(state,id);
       const raw=house?entrance(house,1.8,.55):{x:def.badge[0],z:def.badge[1]};
       const goal=map.project(raw),path=map.route(person,goal);
       if(!path?.length)continue;
