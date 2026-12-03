@@ -1,6 +1,8 @@
 import { constructionMaterial } from './construction-material.js';
 import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
 import { createSantaVisual } from './santa-visual.js';
+import { activeDucklingVisit, ducklingRoute, ducklingPose } from './duckling-visit.js';
+import { createDucklingVisual } from './duckling-visual.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
@@ -1145,6 +1147,35 @@ export async function createSettlementView(container, state, village, {showPlaye
     actor.draw(dt,Math.abs(projection.x)<1.24&&Math.abs(projection.y)<1.25);
   }
 
+  let duckActor=null, duckRoute=null, duckStarted=null, duckLayout='', duckReunitedAt=null, nextDuckLayout=0;
+  const duck={id:'lost-duckling',avatarKind:'duckling',x:0,z:0,moving:false,reunited:false};
+  function syncDuckling(){
+    if(!showPlayerAvatar)return;
+    const visit=activeDucklingVisit(state), id=visit?.startedAt??null;
+    if(id===null||duckStarted!==id){
+      if(followed===duck)stopFollowing(true);
+      duckActor?.dispose();duckActor=null;duckRoute=null;duckLayout='';duckStarted=id;duckReunitedAt=null;nextDuckLayout=0;
+    }
+    if(!visit)return;
+    // Recompute only when the layout changes. Save no meshes, transforms or routes.
+    if(state.time>=nextDuckLayout){
+      nextDuckLayout=state.time+.5;
+      const signature=JSON.stringify([state.ownedPlots,state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle]),
+        state.jobs.filter(j=>!j.upgrade).map(j=>[j.id,j.pose.kind,j.pose.x,j.pose.z,j.pose.angle])]);
+      if(signature!==duckLayout){duckLayout=signature;duckRoute=ducklingRoute(state);}
+    }
+    const pose=ducklingPose(duckRoute,visit,state.time);
+    if(!pose){
+      if(followed===duck)stopFollowing(true);
+      duckActor?.dispose();duckActor=null;
+      return;
+    }
+    duckActor??={...createDucklingVisual(scene),person:duck,height:1.13};
+    Object.assign(duck,pose.child,{reunited:pose.reunited});
+    if(pose.reunited&&duckReunitedAt==null)duckReunitedAt=state.time;
+    duckActor.draw(pose,state.time,reduceMotion.matches,duckReunitedAt!=null&&state.time-duckReunitedAt<1.1);
+  }
+
   const followMarker = new THREE.Mesh(new THREE.RingGeometry(.49,.58,32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color:'#ffe092', side:THREE.DoubleSide }));
   followMarker.visible = false;
@@ -1191,6 +1222,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     syncBuildings();
     syncPlayerAvatar();
     syncSanta(dt);
+    syncDuckling();
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
     while (people.length < village.people.length) {
@@ -1346,7 +1378,7 @@ export async function createSettlementView(container, state, village, {showPlaye
         }
       }
     }
-    followMarker.visible = followed != null && (followed.avatarKind || !village.visual(followed).hidden);
+    followMarker.visible = followed != null && followed !== duck && (followed.avatarKind || !village.visual(followed).hidden);
     if (followMarker.visible) {
       followMarker.position.set(followed.x,elevation(followed.x,followed.z) + .07,followed.z);
     }
@@ -1415,7 +1447,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     const x = clientX - left, y = clientY - top;
     const scale = height / (camera.top - camera.bottom);
     const candidates = [];
-    for (const actor of [...people,playerActor,guestActor,santaActor]) {
+    for (const actor of [...people,playerActor,guestActor,santaActor,duckActor]) {
       if (!actor?.group.visible) continue;
       const center = actor.group.position.clone();
       center.y += actor.height * (actor.person.resume === 'rise' && actor.person.phase === 'sleep' ? .28 : .55);
@@ -1490,6 +1522,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
   }
   function lookAt(x,z,detail) {
+    if(followed===duck)stopFollowing(false);
     target.set(x,0,z);
     if (detail) span = compact() ? 23 : 26;
     projectViewport();
@@ -1504,7 +1537,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     if (followed === person) return;
     returnView ??= { target:target.clone(),span };
     followed = person;
-    followSpan = compact() ? 8.8 : 11;
+    followSpan = person===duck ? (compact() ? 6.8 : 8.5) : compact() ? 8.8 : 11;
     updateFollow(0);
   }
   function updateFollow(dt) {
@@ -1562,7 +1595,8 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   return { loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
-    playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual };
+    playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
+    lostDuckling:()=>duckActor?duck:null, cancelDucklingCamera:(restore=true)=>{if(followed===duck)stopFollowing(restore);} };
 }
 
 function addBunting(group) {

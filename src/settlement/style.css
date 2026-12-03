@@ -405,3 +405,5 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 }
 .santa-gift svg,.santa-gift img {width:24px;height:24px}
 .santa-gift:focus-visible {outline:3px solid #365f64;outline-offset:2px}
+
+.duckling-help {background:#fff2ba;border-color:#83633b;box-shadow:0 3px #996b3f;}

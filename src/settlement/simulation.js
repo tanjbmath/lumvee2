@@ -14,6 +14,7 @@ import { fishingReward, fishingPlan } from './fishing.js';
 import { restoreIncidents, stepIncidents } from './town-incidents.js';
 import { placedStorePerks } from './store-effects.js';
 import { advanceSantaVisit, restoreSantaVisit } from './santa-visit.js';
+import { advanceDucklingVisit, restoreDucklingVisit } from './duckling-visit.js';
 
 import { newAvatar, restoreAvatar } from './avatar-profile.js';
 
@@ -34,7 +35,7 @@ export function newSettlement() {
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
-    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, avatar:newAvatar(),
+    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, avatar:newAvatar(),
   };
 }
 
@@ -116,6 +117,7 @@ export function decodeSettlement(raw) {
   state.incidents = restoreIncidents(state.incidents,state);
   state.avatar = restoreAvatar(state.avatar);
   state.santaVisit = restoreSantaVisit(state.santaVisit,state.time);
+  state.ducklingVisit = restoreDucklingVisit(state.ducklingVisit,state.time);
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
     state.forestMilestoneFloor = existingMilestone(state);
   }
@@ -195,6 +197,7 @@ export function stepSettlement(state, seconds) {
   if (dt > 0) {
     stepIncidents(state);
     advanceSantaVisit(state);
+    advanceDucklingVisit(state);
   }
   return completed;
 }

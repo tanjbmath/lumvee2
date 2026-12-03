@@ -1,6 +1,11 @@
 import {tuning} from './definitions.js';
 
-export const santaGiftGold=90;
+export const santaGiftTuning=Object.freeze({minimum:160, share:.04, maximum:2000});
+export function santaGiftGold(treasury){
+  const {minimum,share,maximum}=santaGiftTuning;
+  const gift=Math.min(maximum,Math.max(minimum,Math.round(treasury*share)));
+  return Math.max(0,Math.min(gift,Math.floor(tuning.goldLimit-treasury)));
+}
 const firstDelay=60, visitDuration=110, repeatDelay=9*60;
 export const santaGiftSeconds=4;
 
@@ -43,8 +48,8 @@ export function activeSantaVisit(state){
 export function acceptSantaGift(state,startedAt){
   const visit=activeSantaVisit(state);
   if(!visit || visit.startedAt!==startedAt || visit.claimedAt!==null)return null;
-  if(state.gold>=tuning.goldLimit)return {full:true};
-  const gold=Math.min(santaGiftGold,tuning.goldLimit-state.gold);
+  const gold=santaGiftGold(state.gold);
+  if(!gold)return {full:true};
   state.santaVisit={...visit,claimedAt:state.time};
   state.gold+=gold;
   return {gold};
