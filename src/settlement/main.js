@@ -1,9 +1,10 @@
 import './style.css';
 import '../toy-ui.css';
+import './alderbrook-ui.css';
 import { adviceTopic, advise } from './advisor.js';
 import { createCitizens } from './citizens.js';
 import { buildings, buildAreas, freightRail, goldStore, landPlots, sectorAt, sectors, tuning } from './definitions.js';
-import { fillSymbols, symbol } from './icons.js';
+import { fillCarvedSymbols as fillSymbols, carvedSymbol as symbol } from './carved-icons.js';
 import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
