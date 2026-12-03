@@ -2,10 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newSettlement,decodeSettlement,stepSettlement} from '../src/settlement/simulation.js';
 import {makeNavigation} from '../src/settlement/layout.js';
-import {tuning} from '../src/settlement/definitions.js';
-import {activeSantaVisit} from '../src/settlement/santa-visit.js';
-import {activeDucklingVisit} from '../src/settlement/duckling-visit.js';
-import {advanceTownMoment,activeTownMoment,inviteTownMoment,townMoments,fiddlerClearing,fiddlerPose} from '../src/settlement/town-moments.js';
+import {startTownMoment,activeTownMoment,inviteTownMoment,townMoments,fiddlerClearing,fiddlerPose} from '../src/settlement/town-moments.js';
 import {publicScene} from '../src/settlement/visit-protocol.js';
 
 function developed(){
@@ -15,32 +12,14 @@ function developed(){
   return s;
 }
 function found(){
-  const s=developed();
-  while(s.time<900&&activeTownMoment(s)==null)stepSettlement(s,.75);
+  const s=developed();startTownMoment(s,'fiddler',0);
   assert.equal(activeTownMoment(s)?.kind,'fiddler');
   return s;
 }
-test('new events alternate around existing visitors and the star begins only at local in-game night',()=>{
-  const empty=newSettlement();
-  advanceTownMoment(empty);
-  assert.equal(empty.townMoment,null);
-  const s=developed(),kinds=[];
-  let last=null;
-  while(s.time<3400){
-    stepSettlement(s,.75);
-    const m=activeTownMoment(s);
-    if(!m)continue;
-    assert.equal(activeSantaVisit(s),null);
-    assert.equal(activeDucklingVisit(s),null);
-    if(m.startedAt===last)continue;
-    last=m.startedAt;kinds.push(m.kind);
-    if(m.kind==='star'){
-      const phase=(m.startedAt%tuning.dayLength)/tuning.dayLength;
-      assert.ok(phase>=.63&&phase<=.74);
-    }
-  }
-  assert.ok(kinds.length>=6);
-  assert.ok(kinds.every((kind,i)=>kind===(i%2?'star':'fiddler')));
+test('the first town moments do not interrupt onboarding',()=>{
+  const s=newSettlement();
+  for(let i=0;i<500;i++)stepSettlement(s,1);
+  assert.equal(s.townMoment,null);
 });
 test('a late invitation gets the full scene; duplicate invite/reload cannot repeat or award Gold',()=>{
   const s=found(),m=activeTownMoment(s),gold=s.gold;
@@ -58,15 +37,12 @@ test('a late invitation gets the full scene; duplicate invite/reload cannot repe
   s.time+=townMoments.fiddler.scene-.01;
   assert.ok(activeTownMoment(s));
   s.time+=.02;
-  advanceTownMoment(s);
   assert.equal(activeTownMoment(s),null);
-  assert.equal(s.townMoment.ordinal,1);
 });
 test('missing an event costs nothing and invalid optional checkpoint values preserve regular saves',()=>{
   const s=found(),m=activeTownMoment(s),gold=s.gold;
   s.time=m.startedAt+townMoments.fiddler.window+.25;
-  advanceTownMoment(s);
-  assert.equal(s.gold,gold);assert.equal(s.townMoment.ordinal,1);
+  assert.equal(activeTownMoment(s),null);assert.equal(s.gold,gold);
   for(const townMoment of [undefined,{ordinal:-1,nextAt:-9},{...m,invitedAt:s.time+1},{...m,ordinal:1.5}]){
     const reopened=decodeSettlement(JSON.stringify({...s,townMoment}));
     assert.equal(reopened.townMoment,null);

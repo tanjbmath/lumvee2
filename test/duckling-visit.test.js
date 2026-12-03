@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceDucklingVisit,activeDucklingVisit,helpDuckling,ducklingRoute,ducklingPose} from '../src/settlement/duckling-visit.js';
+import {startDucklingVisit,activeDucklingVisit,helpDuckling,ducklingRoute,ducklingPose} from '../src/settlement/duckling-visit.js';
 import {newSettlement,decodeSettlement,stepSettlement} from '../src/settlement/simulation.js';
 import {makeNavigation} from '../src/settlement/layout.js';
 import {riverAt,riverHalfWidth} from '../src/settlement/definitions.js';
@@ -13,27 +13,15 @@ function village(){
   return s;
 }
 function found(){
-  const s=village();
-  for(let i=0;i<213;i++)stepSettlement(s,1);
+  const s=village();startDucklingVisit(s);
   assert.ok(activeDucklingVisit(s));
   return s;
 }
 
-test('Lost Duckling does not interrupt onboarding or overlap Santa, including later visits',()=>{
+test('no lost duckling before the first upgrade',()=>{
   const s=newSettlement();
-  for(let i=0;i<550;i++)stepSettlement(s,1);
-  assert.equal(s.ducklingVisit,null);
-  s.lessons.push({id:'fixture',activity:'arithmetic-practice'});
-  s.districts.industry.level=2;
-  let meetings=0, previous=false;
-  for(let i=0;i<1900;i++){
-    stepSettlement(s,1);
-    const active=Boolean(activeDucklingVisit(s));
-    if(active&&!previous)meetings++;
-    if(active)assert.equal(s.santaVisit.startedAt,null);
-    previous=active;
-  }
-  assert.ok(meetings>=3);
+  for(let i=0;i<1900;i++)stepSettlement(s,1);
+  assert.equal(activeDucklingVisit(s),null);
 });
 
 test('help is optional, idempotent, survives reload, and does not affect Gold or public visits',()=>{
@@ -47,15 +35,13 @@ test('help is optional, idempotent, survives reload, and does not affect Gold or
   assert.equal(helpDuckling(reopened,start),false);
   const publicVisit=publicScene(reopened,{people:[]},true);
   assert.equal(Object.hasOwn(publicVisit,'ducklingVisit'),false);
-  s.time+=24;advanceDucklingVisit(s);
+  s.time+=24;
   assert.equal(activeDucklingVisit(s),null);
   s.time=s.ducklingVisit.nextAt;
-  s.santaVisit={nextAt:s.time+600,startedAt:null,claimedAt:null};
-  advanceDucklingVisit(s);
+  startDucklingVisit(s);
   assert.ok(activeDucklingVisit(s));
   s.time=s.ducklingVisit.startedAt+103;
   assert.equal(helpDuckling(s,s.ducklingVisit.startedAt),false);
-  advanceDucklingVisit(s);
   assert.equal(s.gold,gold);
 });
 

@@ -1,13 +1,13 @@
 import {clamp,distance,riverAt,riverHalfWidth} from './definitions.js';
 import {makeNavigation} from './layout.js';
 
-const firstDelay=210, windowSeconds=100, cadence=650, reunionSeconds=23;
+const windowSeconds=100, checkpointSpan=650, reunionSeconds=23;
 
 export function restoreDucklingVisit(raw,time){
-  if(!raw || !Number.isFinite(raw.nextAt) || raw.nextAt<0 || raw.nextAt>time+cadence)return null;
+  if(!raw || !Number.isFinite(raw.nextAt) || raw.nextAt<0 || raw.nextAt>time+checkpointSpan)return null;
   const {nextAt,startedAt,helpedAt}=raw;
   if(startedAt==null)return {nextAt,startedAt:null,helpedAt:null};
-  if(!Number.isFinite(startedAt)||startedAt<0||startedAt>time||nextAt!==startedAt+cadence)return null;
+  if(!Number.isFinite(startedAt)||startedAt<0||startedAt>time||nextAt!==startedAt+checkpointSpan)return null;
   if(helpedAt!=null&&(!Number.isFinite(helpedAt)||helpedAt<startedAt||helpedAt>time||helpedAt>=startedAt+windowSeconds))return null;
   return {nextAt,startedAt,helpedAt:helpedAt??null};
 }
@@ -19,18 +19,8 @@ export function activeDucklingVisit(state){
   return state.time<until ? visit : null;
 }
 
-export function advanceDucklingVisit(state){
-  const visit=state.ducklingVisit;
-  if(!visit){
-    if(state.santaVisit)state.ducklingVisit={nextAt:state.time+firstDelay,startedAt:null,helpedAt:null};
-  }else if(visit.startedAt!=null){
-    if(!activeDucklingVisit(state))state.ducklingVisit={nextAt:visit.nextAt,startedAt:null,helpedAt:null};
-  }else if(state.time>=visit.nextAt){
-    const santa=state.santaVisit;
-    // Leave breathing room for one visitor at a time, even in a resumed save.
-    if(santa&&(santa.startedAt!=null||santa.nextAt<state.time+windowSeconds+reunionSeconds))return;
-    state.ducklingVisit={nextAt:state.time+cadence,startedAt:state.time,helpedAt:null};
-  }
+export function startDucklingVisit(state){
+  state.ducklingVisit={nextAt:state.time+checkpointSpan,startedAt:state.time,helpedAt:null};
 }
 
 export function helpDuckling(state,startedAt){

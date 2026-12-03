@@ -1149,50 +1149,47 @@ function positionDuckling(){
   if(!button.hidden)button.style.transform=`translate3d(${Math.round(Math.min(world.clientWidth-48,point.x+8))}px,${Math.round(point.y-42)}px,0)`;
 }
 
-let pendingSkyNote=null;
+let playedFiddlerAt=null;
 function actOnTownMoment(kind){
   if(design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
   const event=activeTownMoment(state);
   const actor=kind==='fiddler'?view.travellingFiddler():null;
-  if(!event||(kind==='fiddler'&&!actor)||!inviteTownMoment(state,kind,event.startedAt))return;
+  if(event?.kind!==kind||(kind==='fiddler'&&!actor))return;
+  if(kind==='star'&&!inviteTownMoment(state,kind,event.startedAt))return;
   clearCitizen(false);
   if(selected)clearDistrict();
   const button=el(kind==='fiddler'?'invite-fiddler':'watch-star');
   if(document.activeElement===button)world.focus({preventScroll:true});
   button.hidden=true;
-  if(actor){
-    view.followCitizen(actor);
-    playFiddlerTune();
-  }else{
-    const index=Math.floor(event.ordinal/2);
-    const language=state.language==='mixed'?['en','ms','zh'][(index+Math.floor(index/3))%3]:state.language;
-    pendingSkyNote={readyAt:state.time+1.9,fact:shootingStarFact(index,language),language};
-    view.lookToOwlcrest();
-  }
-  // Record an invitation even if a periodic checkpoint is already pending.
-  void storage.transact(village.snapshot).catch(()=>notice('Alderbrook could not save this visit.'));
+  if(actor){view.followCitizen(actor);return;}
+  const index=Math.floor(event.ordinal/2);
+  const language=state.language==='mixed'?['en','ms','zh'][(index+Math.floor(index/3))%3]:state.language;
+  const fact=shootingStarFact(index,language);
+  view.lookToOwlcrest();
+  el('owlcrest-fact-title').textContent=fact.title;
+  el('owlcrest-fact-copy').textContent=fact.text;
+  for(const id of ['owlcrest-fact-title','owlcrest-fact-copy'])el(id).lang=language==='zh'?'zh-Hans':language;
+  el('owlcrest-fact').hidden=false;
+  void save();
 }
 
 function closeSkyNote(focus=false){
   const panel=el('owlcrest-fact');
   if(focus&&panel.contains(document.activeElement))world.focus({preventScroll:true});
   panel.hidden=true;
-  pendingSkyNote=null;
 }
 
 function positionTownMoments(){
   const event=activeTownMoment(state),available=!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily;
-  if(available&&pendingSkyNote&&state.time>=pendingSkyNote.readyAt){
-    const {fact,language}=pendingSkyNote;
-    pendingSkyNote=null;
-    el('owlcrest-fact-title').textContent=fact.title;
-    el('owlcrest-fact-copy').textContent=fact.text;
-    for(const id of ['owlcrest-fact-title','owlcrest-fact-copy'])el(id).lang=language==='zh'?'zh-Hans':language;
-    el('owlcrest-fact').hidden=false;
-  }
   const fiddler=el('invite-fiddler'),star=el('watch-star');
   const actor=event?.kind==='fiddler'?view.travellingFiddler():null;
-  fiddler.hidden=!(available&&actor&&event.invitedAt==null);
+  const fiddlePoint=actor?view.project(actor.x,actor.z,2.2):null;
+  if(available&&fiddlePoint?.visible&&event.invitedAt!=null&&event.startedAt!==playedFiddlerAt
+    &&state.time-event.invitedAt<8&&!muted&&audio?.state==='running'){
+    playedFiddlerAt=event.startedAt;
+    playFiddlerTune();
+  }
+  fiddler.hidden=!(available&&actor&&!view.fiddlerInFocus());
   star.hidden=!(available&&event?.kind==='star'&&event.invitedAt==null);
   const place=(button,point)=>{
     if(!point?.visible||point.y<143||point.y>world.clientHeight-140||point.x<24||point.x>world.clientWidth-52){
@@ -1200,7 +1197,7 @@ function positionTownMoments(){
       button.style.transform='translate3d(12px, 112px, 0)';
     }else button.style.transform=`translate3d(${Math.round(point.x+9)}px,${Math.round(point.y-39)}px,0)`;
   };
-  if(!fiddler.hidden)place(fiddler,view.project(actor.x,actor.z,2.2));
+  if(!fiddler.hidden)place(fiddler,fiddlePoint);
   if(!star.hidden)place(star,view.project(owlcrestSky.x,owlcrestSky.z,5));
 }
 
