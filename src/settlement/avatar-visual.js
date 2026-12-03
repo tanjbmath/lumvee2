@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {assetObject} from '../view/models.js';
 import {bindAvatarGrip} from './avatar-grip.js';
+import {makeNovelHat,makeFieldApron,makeLantern} from './wardrobe-models.js';
 import {elevation} from './landscape.js';
 import {bridgeLane,settlementBounds} from './definitions.js';
 import {avatarGoods,readAvatarLook} from './avatar-profile.js';
@@ -81,6 +82,7 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
   const group=new THREE.Group();
   const body=assetObject(asset,height*Math.max(...asset.size)/asset.size.y);
   group.add(body);scene.add(group);
+  let novelHat;
   body.traverse(node=>{
     if(/^(Knife|1H_Wand|2H_Staff|Spellbook|1H_Sword|2H_Sword|.*Shield)(?:_.*)?$/i.test(node.name))node.visible=false;
     if(!node.isMesh)return;
@@ -88,10 +90,31 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
     if(/_Cape/i.test(node.name)){
       node.visible=cape;
       node.material=matte(back.color);
+      if(back.shape==='petal'){
+        node.scale.set(1.15,.59,1.08);
+        node.geometry=node.geometry.clone();
+        const pos=node.geometry.attributes.position;
+        for(let i=0;i<pos.count;i++){
+          const x=pos.getX(i),y=pos.getY(i);
+          if(y<-.67)pos.setY(i,y+.11*Math.cos(x*17));
+        }
+        pos.needsUpdate=true;
+        node.geometry.computeVertexNormals();
+        const tones=new Float32Array(pos.count*3);
+        for(let i=0;i<pos.count;i++){
+          const tint=pos.getY(i)<-.70 ? new THREE.Color('#e8bd8d') : new THREE.Color(back.color);
+          tint.toArray(tones,i*3);
+        }
+        node.geometry.setAttribute('color',new THREE.BufferAttribute(tones,3));
+        node.material.vertexColors=true;
+        node.material.color.set('#ffffff');
+        node.userData.avatarGeometry=true;
+      }
       node.userData.avatarMaterial=true;
     } else if(/_(Body|Arm|Hat|Leg)/i.test(node.name)){
       const piece=/_Hat/i.test(node.name)?hat:/_Leg/i.test(node.name)?bottom:top;
       if(piece===hat){
+        if(hat.shape){novelHat=node;node.visible=false;return;}
         node.scale.fromArray(hat.scale);
         node.position.y+=hat.lift;
       }
@@ -99,6 +122,18 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
       node.userData.avatarMaterial=true;
     }
   });
+  if(novelHat) {
+    const topper=makeNovelHat(hat.shape);
+    topper.position.copy(novelHat.position);
+    topper.position.y+=.09;
+    topper.quaternion.copy(novelHat.quaternion);
+    novelHat.parent.add(topper);
+  }
+  if(top.shape==='apron'){
+    const apron=makeFieldApron();
+    apron.position.set(0,.48,.244);
+    group.add(apron);
+  }
   if(!cape&&back.color) {
     const pack=assetObject(assets.sack,cosmetics.accessory==='lodge-pack' ? .47 : .36);
     pack.name='avatar-pack';
@@ -114,9 +149,11 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
   }
   const scarf=ribbon(group,top);
   // The crest remains distinct on phone screens without a floating name tag.
-  plate(group,.10,height*.345,.266,emblem.color,cosmetics.emblem);
+  const apronWorn=top.shape==='apron';
+  plate(group,apronWorn ? .14 : .10,height*.345,apronWorn ? .306 : .266,emblem.color,cosmetics.emblem);
   const socket=body.getObjectByName('handslotr')??body.getObjectByName('handslot.r');
-  const grip=bindAvatarGrip(group,socket,assets[prop.model],prop.model,prop.size);
+  const heldAsset=prop.model==='wardrobeLantern' ? makeLantern() : assets[prop.model];
+  const grip=bindAvatarGrip(group,socket,heldAsset,prop.model,prop.size);
   const mixer=new THREE.AnimationMixer(body);
   const action=name=>{
     const clip=[...asset.animations,...assets.workAnimations.animations].find(a=>a.name===name);
@@ -141,10 +178,13 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
   }
   function dispose(){
     mixer.stopAllAction();mixer.uncacheRoot(body);group.removeFromParent();
+    const materials=new Set(),geometries=new Set();
     group.traverse(node=>{
-      if(node.userData.avatarMaterial)node.material?.dispose();
-      if(node.userData.avatarGeometry)node.geometry?.dispose();
+      if(node.userData.avatarMaterial && node.material)materials.add(node.material);
+      if(node.userData.avatarGeometry && node.geometry)geometries.add(node.geometry);
     });
+    materials.forEach(material=>material.dispose());
+    geometries.forEach(geometry=>geometry.dispose());
   }
   return {person,group,height,draw,dispose};
 }

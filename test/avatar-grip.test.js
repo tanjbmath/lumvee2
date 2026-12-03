@@ -7,6 +7,7 @@ import {bindAvatarGrip} from '../src/settlement/avatar-grip.js';
 for(const [model,point,center,size] of [
   ['mug',[.281,.010,0],[.07,.04,0],.51],
   ['openJournal',[.405,-.297,-.005],[0,-.05,.10],.70],
+  ['wardrobeLantern',[0,.817,0],[0,.42,0],.62],
 ]){
   test(`${model} grip stays on the animated socket through a swing and turn`,()=>{
     const world=new THREE.Group(),avatar=new THREE.Group(),skeleton=new THREE.Group(),hand=new THREE.Bone();
