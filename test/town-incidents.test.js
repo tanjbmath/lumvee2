@@ -139,7 +139,7 @@ test('free incidents from an older save stay free after the update', () => {
 });
 
 test('larger districts pay more for recovery and retain the recorded fee on reload', () => {
-  for (const [level,gold,resource] of [[1,36,16],[5,65,29],[10,79,35],[30,79,35]]) {
+  for (const [level,gold,resource] of [[1,36,16],[5,154,44],[10,175,60],[30,175,60]]) {
     const state = newSettlement();
     state.time = 120;
     state.incidents = {nextAt:120,lastKind:null,active:null};

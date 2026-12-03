@@ -26,6 +26,9 @@ import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, freightRail
 import { addInstances, addLandscape, elevation, landscapeDecor, onFreightRightOfWay, randomSource } from './landscape.js';
 import { cartPosition, freightYard, marketOpen, horseMotion, horsePosition, railServiceOpen } from './trade.js';
 
+import {createPlayerWalker} from './avatar-walker.js';
+import {makeAvatarVisual, visitorPose} from './avatar-visual.js';
+
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb',
   '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,hayBale,berryBasket}.gltf'],
   { eager: true, query: '?url', import: 'default' });
@@ -51,7 +54,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village) {
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true}={}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1066,6 +1069,38 @@ export async function createSettlementView(container, state, village) {
   }
 
   const people = village.people.map(person => makeActor(scene, person, assets));
+  const playerWalk=showPlayerAvatar?createPlayerWalker(state):null;
+  const guest={id:'visiting-envoy',name:'Visiting citizen',avatarKind:'visitor',x:0,z:0,facing:0,moving:false};
+  let playerActor=null,playerStyle='',guestActor=null,guestStyle='';
+  const styleKey=look=>[look.outfit,look.accessory,look.emblem].join(':');
+  function setVisitorAvatar(raw){
+    const pose=visitorPose(raw);
+    if(!pose){
+      if(followed===guest)stopFollowing(false);
+      guestActor?.dispose();guestActor=null;guestStyle='';dirty=true;return;
+    }
+    const {cosmetics,...motion}=pose;
+    Object.assign(guest,motion);
+    const key=styleKey(cosmetics);
+    if(key!==guestStyle){
+      guestStyle=key;guestActor?.dispose();guestActor=makeAvatarVisual(scene,assets,guest,cosmetics);
+    }
+    dirty=true;
+  }
+  function syncPlayerAvatar(){
+    if(!playerWalk)return;
+    const look=playerWalk.look(),key=styleKey(look);
+    if(key===playerStyle)return;
+    playerStyle=key;playerActor?.dispose();
+    playerActor=makeAvatarVisual(scene,assets,playerWalk.person,look);
+  }
+  function drawAvatar(actor,dt){
+    if(!actor)return;
+    const p=actor.person;
+    projection.set(p.x,walkingHeight(p.x,p.z)+.9,p.z).project(camera);
+    actor.draw(dt,Math.abs(projection.x)<1.24&&Math.abs(projection.y)<1.25);
+  }
+
   const followMarker = new THREE.Mesh(new THREE.RingGeometry(.49,.58,32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color:'#ffe092', side:THREE.DoubleSide }));
   followMarker.visible = false;
@@ -1102,6 +1137,7 @@ export async function createSettlementView(container, state, village) {
   }
 
   function render(dt, interacting = false, animationDt = dt) {
+    if (playerWalk && dt) playerWalk.step(dt);
     if (followed && dt) updateFollow(dt);
     if (!dt && !dirty) return;
     dt=animationDt;
@@ -1109,6 +1145,9 @@ export async function createSettlementView(container, state, village) {
     dirty = false;
     baseTime = state.time;
     syncBuildings();
+    syncPlayerAvatar();
+    drawAvatar(playerActor,dt);
+    drawAvatar(guestActor,dt);
     while (people.length < village.people.length) {
       people.push(makeActor(scene,village.people[people.length],assets));
     }
@@ -1257,7 +1296,7 @@ export async function createSettlementView(container, state, village) {
         }
       }
     }
-    followMarker.visible = followed != null && !village.visual(followed).hidden;
+    followMarker.visible = followed != null && (followed.avatarKind || !village.visual(followed).hidden);
     if (followMarker.visible) {
       followMarker.position.set(followed.x,elevation(followed.x,followed.z) + .07,followed.z);
     }
@@ -1326,8 +1365,8 @@ export async function createSettlementView(container, state, village) {
     const x = clientX - left, y = clientY - top;
     const scale = height / (camera.top - camera.bottom);
     const candidates = [];
-    for (const actor of people) {
-      if (!actor.group.visible) continue;
+    for (const actor of [...people,playerActor,guestActor]) {
+      if (!actor?.group.visible) continue;
       const center = actor.group.position.clone();
       center.y += actor.height * (actor.person.resume === 'rise' && actor.person.phase === 'sleep' ? .28 : .55);
       projection.copy(center).project(camera);
@@ -1419,7 +1458,7 @@ export async function createSettlementView(container, state, village) {
     updateFollow(0);
   }
   function updateFollow(dt) {
-    const point = village.followPoint(followed);
+    const point = followed.avatarKind ? followed : village.followPoint(followed);
     const y = walkingHeight(point.x,point.z) + .95;
     const weight = reduceMotion.matches ? 1 : 1 - Math.exp(-dt * 8.5);
     target.x = THREE.MathUtils.lerp(target.x,point.x,weight);
@@ -1472,7 +1511,8 @@ export async function createSettlementView(container, state, village) {
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
   return { loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal };
+    resetCamera, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    playerAvatar:()=>playerWalk?.person, setVisitorAvatar };
 }
 
 function addBunting(group) {

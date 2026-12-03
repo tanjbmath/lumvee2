@@ -1,0 +1,61 @@
+import {sectors,distance,buildings} from './definitions.js';
+import {entrance,makeNavigation} from './layout.js';
+import {avatarLook} from './avatar-profile.js';
+
+// A town envoy has a purpose at each district but never occupies a work slot
+// or contributes production. This is transient and is not part of a save.
+const visits=Object.freeze([
+  ['residential','Greeting neighbours'],['entertainment','Stopping by the village green'],
+  ['agriculture','Looking in on the harvest'],['industry','Visiting the workshops'],
+  ['education','Stopping by the school'],['commerce','Looking around the market'],
+  ['environment','Walking among the saplings'],['healthcare','Visiting the clinic garden'],
+]);
+const finish = (state,id) => state.buildings.find(pose=>pose.sector===id&&buildings[pose.kind]?.indoor);
+const layoutSignature=state=>JSON.stringify([state.ownedPlots,state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle]),state.jobs.map(j=>[j.id,j.pose.x,j.pose.z])]);
+
+export function createPlayerWalker(state){
+  const person={id:'player-envoy',name:'Your citizen',avatarKind:'player',facing:.28,x:4.2,z:-1.3,moving:false,sector:'residential',activity:'Setting out around the village'};
+  let map=null,revision='',refresh=0,route=[],visitIndex=0,pause=1.4;
+  const layout=()=>{
+    const key=layoutSignature(state);
+    if(key===revision)return;
+    revision=key;
+    map=makeNavigation([...state.buildings,...state.jobs.filter(j=>!j.upgrade).map(j=>j.pose)],state.ownedPlots);
+    const safe=map.project(person);
+    person.x=safe.x;person.z=safe.z;
+    route=[];
+  };
+  layout();
+  function seek(){
+    for(let misses=0;misses<visits.length;misses++){
+      const [id,activity]=visits[visitIndex++%visits.length],def=sectors[id],house=finish(state,id);
+      const raw=house?entrance(house,1.8,.55):{x:def.badge[0],z:def.badge[1]};
+      const goal=map.project(raw),path=map.route(person,goal);
+      if(!path?.length)continue;
+      route=path;person.sector=id;person.activity=activity;return true;
+    }
+    return false;
+  }
+  function step(seconds){
+    const dt=Math.max(0,Math.min(.25,Number.isFinite(seconds)?seconds:0));
+    if(!dt)return;
+    refresh+=dt;
+    if(refresh>=1){refresh=0;layout();}
+    if(pause>0){pause-=dt;person.moving=false;return;}
+    if(!route.length&&!seek()){pause=2;person.moving=false;return;}
+    let left=dt*2.42;
+    person.moving=true;
+    while(route.length&&left>0){
+      const to=route[0], gap=distance(person,to);
+      if(gap>.015)person.facing=Math.atan2(to.x-person.x,to.z-person.z);
+      if(gap<=left){person.x=to.x;person.z=to.z;left-=gap;route.shift();}
+      else {person.x+=(to.x-person.x)*left/gap;person.z+=(to.z-person.z)*left/gap;left=0;}
+    }
+    if(!route.length){person.moving=false;pause=1.8;}
+  }
+  let lastStorage,look;
+  return {person,step,look(){
+    if(!look || lastStorage!==state.avatar){lastStorage=state.avatar;look=avatarLook(state.avatar);}
+    return look;
+  }};
+}
