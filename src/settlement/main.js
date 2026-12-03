@@ -849,11 +849,17 @@ function updateIncident() {
   incidentCard.hidden = !incident || design || dialog.open || leavingForFamily || Boolean(visits?.visiting);
   if (incidentCard.hidden) return;
   const {active,spec,recovering} = incident;
-  const key = `${active.kind}-${recovering}`;
+  const key = `${active.startedAt}-${recovering}`;
   if (incidentCard.dataset.stage === key) return;
   incidentCard.dataset.stage = key;
   el('incident-title').textContent = spec.title;
   el('incident-message').textContent = recovering ? spec.recovery : spec.message;
+  const expense = el('incident-cost');
+  const amounts = [];
+  if (active.cost.gold > 0) amounts.push(`${count(active.cost.gold)} Gold`);
+  if (active.cost.resource > 0) amounts.push(`${count(active.cost.resource)} ${sectors[spec.sector].currency}`);
+  expense.hidden = amounts.length === 0;
+  expense.textContent = amounts.length ? `Recovery used ${amounts.join(' and ')}` : '';
   el('incident-icon').innerHTML = symbol(spec.icon);
 }
 
@@ -1045,8 +1051,11 @@ async function start() {
         const goldBefore = state.gold;
         const incidentsBefore = state.incidents;
         const activeBefore = incidentsBefore?.active;
+        const nextIncidentBefore = incidentsBefore?.nextAt;
         const completed = stepSettlement(state,dt);
-        const goldEarned = state.gold - goldBefore;
+        const activeAfter = state.incidents?.active;
+        const recoveryGold = activeAfter && activeAfter !== activeBefore ? activeAfter.cost.gold : 0;
+        const goldEarned = state.gold - goldBefore + recoveryGold;
         if (completed.length) {
           const previous = progress;
           progress = forestProgress(state);
@@ -1068,7 +1077,7 @@ async function start() {
           chime([493,659]);
           void save();
         }
-        if (state.incidents !== incidentsBefore || state.incidents?.active !== activeBefore || state.time - lastSave >= 5) {
+        if (activeAfter !== activeBefore || state.incidents?.nextAt !== nextIncidentBefore || state.time - lastSave >= 5) {
           lastSave = state.time;
           void save();
         }

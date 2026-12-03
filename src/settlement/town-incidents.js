@@ -1,39 +1,68 @@
 export const incidentTiming = {
   first: [115, 205],
   between: [220, 390],
+  retry: [75, 130],
   recoveryStart: .65,
 };
 
+const readiness = { level:5, perMissingLevel:.018, missingSupport:.04 };
+const spendingLimits = { gold:.18, resource:.15 };
+
 export const townIncidents = {
   outbreak: {
-    site: 'willowrest-clinic', duration: 50, icon: 'care',
+    site: 'willowrest-clinic', sector: 'healthcare', duration: 50, icon: 'care', chance: .06,
+    support: ['apothecary','birchInfirmary','recoveryLodge'], cost: {gold:6,resource:5},
     title: 'Illness outbreak', message: 'Willowrest Clinic has set out extra care supplies.',
-    recovery: 'The outbreak is easing. The clinic is packing away its supplies.',
+    recovery: 'The outbreak is easing. A herbalist or infirmary helps prevent future outbreaks.',
   },
   drought: {
-    site: 'barley', duration: 52, icon: 'sun',
+    site: 'barley', sector: 'agriculture', duration: 52, icon: 'sun', chance: .06,
+    support: ['farmWell','irrigationWheel'], cost: {gold:0,resource:8},
     title: 'Dry spell', message: 'Dust is blowing over the fields. Water buckets are ready.',
-    recovery: 'The dust is settling, and the fields are getting water.',
+    recovery: 'The fields are getting water. A farm well helps crops weather dry spells.',
   },
   fire: {
-    site: 'shop', duration: 38, icon: 'spark',
+    site: 'shop', sector: 'industry', duration: 38, icon: 'spark', chance: .06,
+    support: ['well'], cost: {gold:9,resource:4},
     title: 'Workshop fire', message: 'A small fire has started by the workshop. Water buckets are ready.',
-    recovery: 'The flames are out. The last of the smoke is clearing.',
+    recovery: 'The flames are out. A town well helps crews contain future fires.',
   },
   storm: {
-    site: 'fernbank-nursery', duration: 44, icon: 'waves',
+    site: 'fernbank-nursery', sector: 'environment', duration: 44, icon: 'waves', chance: .05,
+    support: ['rangersLodge'], cost: {gold:5,resource:6},
     title: 'Fernbank storm', message: 'A heavy shower is passing over the nursery.',
-    recovery: 'The rain is easing over Fernbank.',
+    recovery: 'The rain is easing. Rangers help Fernbank prepare for severe weather.',
   },
   accident: {
-    site: 'coppercross-market', duration: 40, icon: 'storage',
+    site: 'coppercross-market', sector: 'commerce', duration: 40, icon: 'storage', chance: .06,
+    support: ['tradersHall','weighHouse','exchange'], cost: {gold:7,resource:0},
     title: 'Market mishap', message: 'A stack of crates toppled at Coppercross. Everyone is safe.',
-    recovery: 'The fallen crates have been gathered for cleanup.',
+    recovery: 'The crates are gathered. Better market facilities make handling goods safer.',
   },
 };
 
 function scheduledAt(time, [min,max], random) {
   return time + min + (max-min)*random();
+}
+
+export function incidentChance(state,kind) {
+  const {sector,chance,support} = townIncidents[kind];
+  const levelGap = Math.max(0,readiness.level-state.districts[sector].level);
+  const prepared = state.buildings.some(site=>support.includes(site.kind));
+  return chance + levelGap*readiness.perMissingLevel + (prepared ? 0 : readiness.missingSupport);
+}
+
+function spendRecoveryCost(state, spec) {
+  const district = state.districts[spec.sector];
+  const gold = Math.min(spec.cost.gold,Math.floor(state.gold*spendingLimits.gold));
+  const resource = Math.min(spec.cost.resource,Math.floor(district.resource*spendingLimits.resource));
+  state.gold -= gold;
+  district.resource -= resource;
+  return {gold,resource};
+}
+
+function restoreCost(value, maximum) {
+  return Number.isSafeInteger(value) && value >= 0 && value <= maximum ? value : 0;
 }
 
 export function restoreIncidents(value, state) {
@@ -44,7 +73,11 @@ export function restoreIncidents(value, state) {
   const valid = spec && Number.isFinite(active.startedAt) && active.startedAt >= 0
     && active.startedAt <= state.time && state.time < active.startedAt + spec.duration
     && state.buildings.some(site=>site.id===spec.site);
-  return { nextAt:value.nextAt, lastKind, active:valid ? { kind:active.kind, startedAt:active.startedAt } : null };
+  const cost = valid ? {
+    gold:restoreCost(active.cost?.gold,spec.cost.gold),
+    resource:restoreCost(active.cost?.resource,spec.cost.resource),
+  } : null;
+  return { nextAt:value.nextAt, lastKind, active:valid ? { kind:active.kind, startedAt:active.startedAt, cost } : null };
 }
 
 export function stepIncidents(state, random = Math.random) {
@@ -60,9 +93,15 @@ export function stepIncidents(state, random = Math.random) {
   const available = Object.keys(townIncidents).filter(kind => kind !== schedule.lastKind
     && !state.jobs.some(job=>job.pose.id===townIncidents[kind].site)
     && state.buildings.some(site=>site.id===townIncidents[kind].site));
-  if (available.length === 0) return;
-  const kind = available[Math.floor(random()*available.length)];
-  schedule.active = { kind, startedAt:state.time };
+  // Leave room for a quiet check so preparedness lowers actual incident frequency.
+  let roll = random();
+  const kind = available.find(kind=>(roll -= incidentChance(state,kind)) < 0);
+  if (!kind) {
+    schedule.nextAt = scheduledAt(state.time,incidentTiming.retry,random);
+    return;
+  }
+  const cost = spendRecoveryCost(state,townIncidents[kind]);
+  schedule.active = { kind, startedAt:state.time, cost };
   schedule.lastKind = kind;
   schedule.nextAt = scheduledAt(state.time+townIncidents[kind].duration,incidentTiming.between,random);
 }
