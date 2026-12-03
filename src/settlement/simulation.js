@@ -12,6 +12,9 @@ import { barrowReward, planBarrow } from './logistics.js';
 import { sawReward } from './carpentry.js';
 import { fishingReward, fishingPlan } from './fishing.js';
 import { restoreIncidents, stepIncidents } from './town-incidents.js';
+import { placedStorePerks } from './store-effects.js';
+
+import { newAvatar, restoreAvatar } from './avatar-profile.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
@@ -30,7 +33,7 @@ export function newSettlement() {
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
-    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null,
+    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, avatar:newAvatar(),
   };
 }
 
@@ -109,13 +112,14 @@ export function decodeSettlement(raw) {
   state.cow ??= null;
   state.felledAt ??= null;
   state.incidents = restoreIncidents(state.incidents,state);
+  state.avatar = restoreAvatar(state.avatar);
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
     state.forestMilestoneFloor = existingMilestone(state);
   }
   return state;
 }
 
-export function conditions(state) {
+export function conditions(state, perks = placedStorePerks(state.buildings)) {
   const d = state.districts;
   const presence = id => d[id].level * (0.72 + 0.28 * d[id].activity / 100);
   const extra = id => Math.max(0, presence(id) - 1);
@@ -125,7 +129,7 @@ export function conditions(state) {
   const workers = clamp(0.8 + (presence('residential') - presence('industry') * 0.63) * 0.22, 0.51, 1.25);
   const restPlaces = state.buildings.filter(isPlotShelter).length;
   return {
-    food, workers, stressTarget: Math.max(.06,clamp(.1 + demand * .22,.06,.83) - Math.min(.12,restPlaces * .06)),
+    food, workers, stressTarget: Math.max(.06,clamp(.1 + demand * .22 * (1 - perks.stress / 100),.06,.83) - Math.min(.12,restPlaces * .06)),
     industry: food * workers * (1 - state.stress * 0.44) * (1 + Math.min(.22,research * .055)),
     agriculture: workers * clamp(0.85 + presence('industry') * 0.16 + stewardship * .05, 0.75, 1.35),
     residential: food * (1 - state.stress * 0.27),
@@ -144,12 +148,13 @@ export function healthcareConditions(state) {
   const { industry, healthcare } = state.districts;
   const care = tuning.healthcare;
   const protection = 1 + (healthcare.level - 1) * care.protectionPerLevel;
-  const output = productivity(industry,conditions(state).industry);
+  const perks = placedStorePerks(state.buildings);
+  const output = productivity(industry,conditions(state,perks).industry);
   const workload = (industry.level - 1) * (.45 + .55 * industry.activity / 100);
   return {
     illnessRate: (care.onset + care.productivityRisk * clamp(output,0,4)
-      + care.workloadRisk * clamp(workload,0,6)) / protection,
-    restSeconds: Math.max(care.shortestRest,care.restSeconds / protection),
+      + care.workloadRisk * clamp(workload,0,6)) / protection * (1 - perks.illness / 100),
+    restSeconds: Math.max(care.shortestRest,care.restSeconds / protection * (1 - perks.clinicRest / 100)),
   };
 }
 
@@ -160,7 +165,8 @@ export function stepSettlement(state, seconds) {
     const d = state.districts[id];
     if (state.time - d.energizedAt > tuning.activityRest) d.activity = clamp(d.activity - dt * tuning.activityDecay, 0, 100);
   }
-  const support = conditions(state);
+  const perks = placedStorePerks(state.buildings);
+  const support = conditions(state,perks);
   state.stress += (support.stressTarget - state.stress) * Math.min(1, dt / 26);
   for (const id of ids) {
     const d = state.districts[id], output = productivity(d, support[id]);
@@ -171,7 +177,7 @@ export function stepSettlement(state, seconds) {
 
   const completed = [];
   for (const job of state.jobs) {
-    job.elapsed += dt;
+    job.elapsed += dt * (1 + perks.construction / 100);
     if (job.elapsed < job.duration) continue;
     if (job.upgrade) Object.assign(state.buildings.find(item => item.id === job.pose.id), job.pose);
     else state.buildings.push(job.pose);
@@ -323,11 +329,8 @@ export function placeStoreItem(state,kind,position) {
 }
 
 export function townBonuses(state) {
-  const has = kind => state.buildings.some(pose=>pose.kind === kind);
-  return {
-    walking: has('trailStone') ? goldStore.trailStone.multiplier : 1,
-    crops: has('irrigationWheel') ? goldStore.irrigationWheel.multiplier : 1,
-  };
+  const { walking, crops } = placedStorePerks(state.buildings);
+  return { walking:1 + walking / 100, crops:1 + crops / 100 };
 }
 
 function rollFinish(strength, previous, random) {

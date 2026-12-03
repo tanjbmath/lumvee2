@@ -1,6 +1,8 @@
 import { newSettlement, decodeSettlement } from './simulation.js';
 import { validRecord } from './citizens.js';
 import { buildings, sectors, landPlots, settlementBounds } from './definitions.js';
+import { makeNavigation } from './layout.js';
+import { readAvatarLook } from './avatar-profile.js';
 
 export const protocolVersion=1;
 export const visitLabel='lumvee-epochs-visit-v1';
@@ -35,6 +37,12 @@ const poseKeys=['id','kind','sector','x','z','angle','level','finish','era'];
 const personKeys=['id','x','z','facing','phase','elapsed','duration','round','placeId','projectId','row','resume','careSlot','moving'];
 const cowKeys=['x','z','facing','phase','elapsed','round','feedUntil'];
 const clone=x=>JSON.parse(JSON.stringify(x));
+function readArrival(raw,maxTime){
+  if(!raw||Object.keys(raw).length!==3||!Number.isSafeInteger(raw.seed)||!finite(raw.seed,0,0xffffffff)
+    ||!finite(raw.startedAt,0,maxTime))return null;
+  const cosmetics=readAvatarLook(raw.cosmetics);
+  return cosmetics?{seed:raw.seed,startedAt:raw.startedAt,cosmetics}:null;
+}
 export function publicScene(state,village,running){
   // Explicit allowlist. Never send the save itself, lesson IDs, gold, resource
   // balances, account identifiers, health timers, or private profile metadata.
@@ -74,7 +82,7 @@ export function decodeScene(raw){
       trade:raw.trade,crops:raw.crops,cropField:raw.cropField,cow:raw.cow,felledAt:raw.felledAt,
       citizens:raw.citizens.map(p=>pick(p,personKeys)),
     };
-    return {state:decodeSettlement(JSON.stringify(data)),running:raw.running};
+    return {state:decodeSettlement(JSON.stringify(data)),running:raw.running,guest:readArrival(raw.guest,raw.time)};
   }catch{return null;}
 }
 // Host accepts only these two actions, for its own current roster/sector list.
@@ -93,4 +101,69 @@ export function intentLimiter(interval=650){
 }
 export function layoutKey(state){
   return JSON.stringify([state.buildings,state.jobs.map(j=>[j.id,j.pose]),state.recruits,state.ownedPlots,state.discoveries]);
+}
+
+// Shared, deterministic guest walk. It is display-only: do not add guests to
+// the saved worker roster or accept movement coordinates from a peer.
+const walkPlacements=state=>[...state.buildings,...state.jobs.filter(j=>!j.upgrade).map(j=>j.pose)];
+export function visitWalkKey(state){
+  return JSON.stringify([state.ownedPlots,walkPlacements(state).map(({kind,x,z,angle})=>[kind,x,z,angle])]);
+}
+export function createVisitWalk(state,arrival){
+  // Slightly wider clearance than the regular workers for capes and packs.
+  const nav=makeNavigation(walkPlacements(state),state.ownedPlots,.7);
+  const nearby=point=>{
+    if(nav.clear(point))return point;
+    // District badges occasionally sit beside an expanded workshop. Try
+    // nearby open points before skipping the stop, rather than scanning town.
+    for(const radius of [.5,1,2,3,4,5]){
+      for(let i=0;i<8;i++){
+        const angle=i*Math.PI/4;
+        const p={x:point.x+radius*Math.cos(angle),z:point.z+radius*Math.sin(angle)};
+        if(nav.clear(p))return p;
+      }
+    }
+    return null;
+  };
+  const start=nearby(gateway);
+  if(!start)return ()=>null;
+  const goals=Object.values(sectors).map(s=>({x:s.badge[0],z:s.badge[1]}));
+  const first=arrival.seed%goals.length;
+  const stops=[...goals.slice(first),...goals.slice(0,first),start];
+  const legs=[];
+  let point=start,clock=0;
+  const walkingSpeed=2.45;
+  for(const target of stops){
+    const goal=nearby(target),path=goal&&nav.route(point,goal);
+    if(!path)continue;
+    let walked=false;
+    for(const to of path){
+      const d=Math.hypot(to.x-point.x,to.z-point.z);
+      if(d<.01)continue;
+      const duration=d/walkingSpeed,facing=Math.atan2(to.x-point.x,to.z-point.z);
+      legs.push({from:point,to,facing,clock,duration});
+      point=to;clock+=duration;walked=true;
+    }
+    if(walked&&target!==start){
+      const duration=1.25,facing=legs.at(-1).facing;
+      legs.push({from:point,to:point,facing,clock,duration,pause:true});
+      clock+=duration;
+    }
+  }
+  // If the route cannot close, walk back along the same reachable segments
+  // instead of teleporting from the last district to the road.
+  if(Math.hypot(point.x-start.x,point.z-start.z)>=.01){
+    for(const leg of legs.slice().reverse()){
+      legs.push({...leg,from:leg.to,to:leg.from,facing:leg.facing+Math.PI,clock});
+      clock+=leg.duration;
+    }
+  }
+  return (time,running=true)=>{
+    if(!legs.length)return {...start,facing:0,moving:false,cosmetics:arrival.cosmetics};
+    const at=Math.max(0,time-arrival.startedAt)%clock;
+    const leg=legs.find(({clock,duration})=>at<clock+duration)??legs.at(-1);
+    const t=Math.min(1,(at-leg.clock)/leg.duration);
+    return {x:leg.from.x+(leg.to.x-leg.from.x)*t,z:leg.from.z+(leg.to.z-leg.from.z)*t,
+      facing:leg.facing,moving:running&&!leg.pause,cosmetics:arrival.cosmetics};
+  };
 }

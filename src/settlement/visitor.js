@@ -5,22 +5,24 @@ import {sectorAt,sectors} from './definitions.js';
 import {createSettlementView} from './view.js';
 import {bindWorldInput} from './input.js';
 import {fillSymbols,symbol} from './icons.js';
-import {decodeScene,layoutKey,gateway} from './visit-protocol.js';
+import {decodeScene,layoutKey,gateway,createVisitWalk,visitWalkKey} from './visit-protocol.js';
 
 const el=id=>document.getElementById(id),world=el('settlement-world'),markers=el('district-labels');
 const send=(type,payload={})=>parent.postMessage({channel:'lumvee-visit-local',type,...payload},location.origin);
 fillSymbols();
 let state,village,view,input,selected=null,latest=null,layout='',running=false,last=0,loading=false,targets=new Map();
 const tags=new Map();
+let guestWalk=null,guestKey='',guestTime=0,guestTarget=0;
 function clearCitizen(){selected=null;el('citizen-info').hidden=true;view?.stopFollowing();}
 function intent(type,payload){send('intent',{action:type,payload});}
 function choose(person){
   selected=person;view.followCitizen(person);el('citizen-info').hidden=false;
-  intent('wake-citizen',{id:person.id});
+  if(!person.avatarKind)intent('wake-citizen',{id:person.id});
 }
 function labels(){
   if(selected){
-    const detail=village.details(selected);
+    const area=sectors[sectorAt(selected.x,selected.z)]??{name:'Alderbrook'};
+    const detail=selected.avatarKind ? {occupation:'Your visitor',district:area,activity:selected.moving?'Exploring Alderbrook':'Looking around'} : village.details(selected);
     el('citizen-name').textContent=selected.name;
     el('citizen-role').textContent=detail.occupation+' · '+detail.district.name;
     el('citizen-activity').textContent=detail.activity;
@@ -45,6 +47,13 @@ function apply(frame){
   running=frame.running;
   const rosterChanged=key!==layout;
   Object.assign(state,next);
+  const nextGuestKey=frame.guest ? JSON.stringify(frame.guest)+visitWalkKey(state) : '';
+  if(nextGuestKey!==guestKey){
+    guestWalk=frame.guest ? createVisitWalk(state,frame.guest) : null;
+    guestKey=nextGuestKey;guestTime=next.time;
+    if(!guestWalk)view?.setVisitorAvatar(null);
+  }
+  guestTarget=next.time;
   if(rosterChanged){layout=key;village.rebuild();}
   const records=new Map(next.citizens.map(p=>[p.id,p]));
   for(const person of village.people){
@@ -69,7 +78,7 @@ async function open(frame){
       const record=state.citizens.find(p=>p.id===person.id);
       if(record){person.moving=record.moving;targets.set(person.id,{x:record.x,z:record.z,facing:record.facing});}
     }
-    view=await createSettlementView(world,state,village);
+    view=await createSettlementView(world,state,village,{showPlayerAvatar:false});
     view.lookAt(72,-7.1,false);
     input=bindWorldInput(world,view,{markerLayer:markers,dragDraft:()=>false,placeDraft:()=>{},pan(dx,dy,single){if(selected&&!single)return;clearCitizen();view.pan(dx,dy);},tap(x,y,type){
       const person=view.citizenAt(x,y,type!=='mouse');
@@ -95,6 +104,11 @@ function render(now){
       const to=targets.get(person.id);if(!to)continue;
       person.x+=(to.x-person.x)*blend;person.z+=(to.z-person.z)*blend;
       person.facing+=Math.atan2(Math.sin(to.facing-person.facing),Math.cos(to.facing-person.facing))*blend;
+    }
+    if(guestWalk){
+      // Smooth across normal snapshot jitter without running ahead indefinitely.
+      guestTime=running ? Math.max(guestTarget-.35,Math.min(guestTarget+.3,guestTime+dt)) : guestTarget;
+      view.setVisitorAvatar(guestWalk(guestTime,running));
     }
     input.flush();view.render(dt,input.active(),running?dt:0);labels();
   }

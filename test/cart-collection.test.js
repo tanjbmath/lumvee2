@@ -93,7 +93,9 @@ test('Industrial Coppercross lets the active wagon finish before sending new fre
   advanceTrade(state,tuning.trade.loadTime);
   const restored=decodeSettlement(JSON.stringify(state));
   assert.deepEqual(restored.trade.cart,train);
-  assert.deepEqual(decodeScene(publicScene(restored,{people:[]},true)).state.trade.cart,train);
+  const {rateVersion,...publicTrain}=train;
+  assert.equal(rateVersion,1);
+  assert.deepEqual(decodeScene(publicScene(restored,{people:[]},true)).state.trade.cart,publicTrain);
   const savedTrain=restored.trade.cart;
   while(savedTrain.phase==='loading')advanceTrade(restored,tuning.trade.loadTime);
   assert.deepEqual(savedTrain.cargo,goods);

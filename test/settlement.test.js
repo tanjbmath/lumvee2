@@ -419,7 +419,7 @@ test('Coppercross pays only when a loaded cart leaves and a paused market preser
   assert.equal(restored.gold,before + shipmentValue(restored,cargo));
 });
 
-test('commerce levels double shipment value, with historical plots and balances carried forward', () => {
+test('early commerce doubles shipment value before the mature rate, with plots and balances carried forward', () => {
   const prior = newSettlement();
   prior.version = 4;
   prior.ownedPlots = ['beach','bridgewood'];
@@ -432,9 +432,10 @@ test('commerce levels double shipment value, with historical plots and balances 
   assert.equal(plotPrice(restored),20_000);
   const low = shipmentValue(restored,['timber','produce']);
   restored.districts.commerce.level = 4;
-  assert.equal(shipmentValue(restored,['timber','produce']),8 * low);
+  const mature=Math.round(5.25 * low);
+  assert.equal(shipmentValue(restored,['timber','produce']),mature);
   restored.districts.agriculture.level = 4;
-  assert.ok(shipmentValue(restored,['timber','produce']) > 8 * low);
+  assert.ok(shipmentValue(restored,['timber','produce']) > mature);
 });
 
 test('a Coppercross upgrade adds storage and the cart waits until the expanded store fills', () => {

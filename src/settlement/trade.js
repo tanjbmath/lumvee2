@@ -2,6 +2,9 @@ import { clamp, freightRail, tradeRoad, tradeYard, tuning } from './definitions.
 import { industrialEra } from './building-eras.js';
 
 const rules = tuning.trade;
+// The first three levels keep their original rewards. With capacity growing as
+// well, continuing to double the rate at every level overwhelms the price curve.
+const stableTrade = { version: 1, earlyCommerce: 3, matureRateStep: 1.25, earlySource: 5, matureSourceGrowth: .06 };
 export const exportsByRole = { chop: 'timber', joiner: 'timber', mine: 'stone', farm: 'produce' };
 const goods = {
   timber: { sector: 'industry', gold: 56 },
@@ -25,7 +28,7 @@ export const collectionReady = state => !state.trade.cart && marketFull(state);
 export function requestCollection(state) {
   if (!collectionReady(state)) return false;
   const transport = railServiceOpen(state) ? {rail:true} : state.trade.horseUnlocked ? {horse:true} : {};
-  state.trade.cart = { phase:'inbound',elapsed:0,capacity:marketCapacity(state),order:0,cargo:[],...transport };
+  state.trade.cart = { phase:'inbound',elapsed:0,capacity:marketCapacity(state),order:0,cargo:[],rateVersion:stableTrade.version,...transport };
   return true;
 }
 
@@ -36,6 +39,7 @@ export function validTrade(trade) {
   if (trade.horseUnlocked != null && typeof trade.horseUnlocked !== 'boolean') return false;
   const { cart } = trade;
   return cart === null || (cart && ['inbound','loading','outbound'].includes(cart.phase)
+    && (cart.rateVersion === undefined || cart.rateVersion === stableTrade.version)
     && (cart.horse == null || typeof cart.horse === 'boolean')
     && (cart.rail == null || typeof cart.rail === 'boolean')
     && !(cart.rail && cart.horse)
@@ -52,11 +56,18 @@ export function stockMarket(state,item) {
   return true;
 }
 
-export function shipmentValue(state,cargo) {
-  const rate = 2 ** (clamp(state.districts.commerce.level,1,rules.maxRateLevel) - 1);
+export function shipmentValue(state,cargo,rateVersion=stableTrade.version) {
+  const commerce = clamp(state.districts.commerce.level,1,rules.maxRateLevel);
+  const legacy = rateVersion !== stableTrade.version;
+  const early = Math.min(commerce,stableTrade.earlyCommerce);
+  const rate = legacy ? 2 ** (commerce-1) : 2 ** (early-1) + (commerce-early)*stableTrade.matureRateStep;
   const value = cargo.reduce((sum,item) => {
     const { sector,gold } = goods[item];
-    return sum + gold * (1 + rules.sourceGrowth * Math.min(state.districts[sector].level - 1,20));
+    const source = Math.min(state.districts[sector].level-1,20);
+    const earlySource = Math.min(source,stableTrade.earlySource-1);
+    const growth = legacy ? source*rules.sourceGrowth
+      : earlySource*rules.sourceGrowth + (source-earlySource)*stableTrade.matureSourceGrowth;
+    return sum + gold * (1 + growth);
   },0);
   return Math.round(value * rate);
 }
@@ -82,7 +93,7 @@ export function advanceTrade(state,dt) {
       cart.elapsed = 0;
     }
   } else if (cart.phase === 'outbound' && cart.elapsed >= travelTime(cart)) {
-    state.gold = Math.min(tuning.goldLimit,state.gold + shipmentValue(state,cart.cargo));
+    state.gold = Math.min(tuning.goldLimit,state.gold + shipmentValue(state,cart.cargo,cart.rateVersion ?? 0));
     trade.cart = null;
   }
 }

@@ -1,16 +1,21 @@
 import { createVisitSession } from './visit-network.js';
-import { allowedIntent, publicScene, gateway, decodeScene } from './visit-protocol.js';
+import { allowedIntent, publicScene, gateway, decodeScene, createVisitWalk, visitWalkKey } from './visit-protocol.js';
 import { symbol } from './icons.js';
 
-export function bindVisits({root,view,state,village,dialog,setDialog,notice,canAct,wakeSector,wakeCitizen,onVisit}){
+export function bindVisits({root,view,state,village,dialog,setDialog,notice,canAct,wakeSector,wakeCitizen,onVisit,getAvatar}){
   const el=id=>document.getElementById(id),gate=el('visit-gateway'),sessionButton=el('visit-session'),approval=el('visit-approval'),overlay=el('visit-overlay'),frame=el('visit-frame');
-  let visiting=false,remote=null,ready=false,menuOpen=false;
+  let visiting=false,remote=null,ready=false,menuOpen=false,remoteGuest=null;
+  let guest=null,guestWalk=null,guestLayout='';
   const underlying=Array.from(root.children).filter(node=>node!==overlay);
   function tell(text){notice(text,4500);}
   function forward(){
     if(ready&&remote&&frame.contentWindow)frame.contentWindow.postMessage({channel:'lumvee-visit-local',type:'scene',scene:remote},location.origin);
   }
   function status(info){
+    if((info.role!=='host'||info.stage!=='connected')&&guest){
+      guest=guestWalk=null;guestLayout='';
+      view.setVisitorAvatar(null);
+    }
     sessionButton.hidden=info.role!=='host';
     sessionButton.title=info.stage==='connected'?'Visitor connected':'Private invitation';
     sessionButton.setAttribute('aria-label',sessionButton.title);
@@ -26,7 +31,7 @@ export function bindVisits({root,view,state,village,dialog,setDialog,notice,canA
   }
   function stopVisitor(){
     if(!visiting)return;
-    visiting=false;ready=false;remote=null;overlay.hidden=true;
+    visiting=false;ready=false;remote=remoteGuest=null;overlay.hidden=true;
     frame.removeAttribute('src');
     for(const node of underlying)node.inert=false;
     onVisit(false);
@@ -35,24 +40,34 @@ export function bindVisits({root,view,state,village,dialog,setDialog,notice,canA
   const session=createVisitSession({
     status,message:tell,
     approval(){if(menuOpen&&dialog.open)dialog.close();},
-    scene:()=>publicScene(state,village,canAct()),
+    avatar:getAvatar,
+    visitorAvatar(cosmetics,seed){return guest={cosmetics,seed,startedAt:state.time};},
+    scene(){
+      if(guest){
+        const key=visitWalkKey(state);
+        if(key!==guestLayout){guestLayout=key;guestWalk=createVisitWalk(state,guest);}
+      }
+      return publicScene(state,village,canAct());
+    },
     intent(data){
       if(!canAct())return;
       const action=allowedIntent(data,village);
       if(action?.type==='wake-sector')wakeSector(action.sector);
       if(action?.type==='wake-citizen')wakeCitizen(action.person);
     },
-    joined(){
+    joined(arrival){
       if(dialog.open)dialog.close();
-      visiting=true;ready=false;remote=null;onVisit(true);
+      visiting=true;ready=false;remote=null;remoteGuest=arrival;onVisit(true);
       for(const node of underlying)node.inert=true;
       overlay.hidden=false;frame.src='./visit.html';
       el('visit-return').focus({preventScroll:true});
     },
     frame(data){
       if(!visiting)return;
-      if(!decodeScene(data)){session.stop('Invalid village data.');return;}
-      remote=data;forward();
+      const decoded=decodeScene({...data,guest:remoteGuest});
+      if(!decoded){session.stop('Invalid village data.');return;}
+      // Forward only the validated cosmetic descriptor to the local iframe.
+      remote={...data,guest:decoded.guest};forward();
     },
     ended(role,reason){stopVisitor();if(reason)tell(reason);},
   });
@@ -87,6 +102,7 @@ export function bindVisits({root,view,state,village,dialog,setDialog,notice,canA
   });
   window.addEventListener('pagehide',()=>session.stop());
   return {get visiting(){return visiting;},stop:()=>session.stop(),labels(){
+    if(guestWalk)view.setVisitorAvatar(guestWalk(state.time,canAct()));
     const p=view.project(gateway.x,gateway.z,1.4);
     gate.hidden=visiting||!p.visible||!canAct();
     if(!gate.hidden)gate.style.transform='translate3d('+Math.round(p.x)+'px,'+Math.round(p.y)+'px,0)';
