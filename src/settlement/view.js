@@ -4,6 +4,7 @@ import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
 import { storeLandmark, storeLandmarks } from './store-landmarks.js';
 import { occupied } from './simulation.js';
 import { createMedievalWardrobe } from './medieval-citizens.js';
+import { createTownIncidentScene } from './town-incident-scene.js';
 import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
 import { eraModel } from './building-eras.js';
 import { assetObject, prepareAsset } from '../view/models.js';
@@ -239,6 +240,7 @@ export async function createSettlementView(container, state, village) {
   scene.add(fireGlow);
 
   const particles = makeParticles(scene);
+  const renderIncident = createTownIncidentScene(scene,object,reduceMotion);
   const houses = new Map(), projects = new Map();
   const extras = new Map(), loadingExtras = new Set(), retryExtras = new Map();
   function wantExtra(name) {
@@ -1045,6 +1047,7 @@ export async function createSettlementView(container, state, village) {
     renderTrade(dt);
     renderCow(dt);
     renderRoamingAnimals(dt);
+    renderIncident(state);
     renderBarrow(dt);
     if(state.cropField) for(const name of [...carrotModels,'carrotHarvest']) wantExtra(name);
     const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;

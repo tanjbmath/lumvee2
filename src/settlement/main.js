@@ -11,6 +11,7 @@ import { fitEditControls } from './design-controls.js';
 import { animalRewards } from './roaming-animals.js';
 import { forestProgress } from './progression.js';
 import { settlementStorage } from './persistence.js';
+import { activeTownIncident } from './town-incidents.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
   placeStoreItem, settleLesson, startPlotBuilding, stepSettlement, storeBuildSites, upgradeCost } from './simulation.js';
 import { marketCapacity, marketOpen, collectionReady, requestCollection } from './trade.js';
@@ -33,6 +34,7 @@ const citizenInfo = el('citizen-info');
 const layoutPanel = el('layout-panel');
 const editControls=el('building-edit-controls');
 const markerLayer = el('district-labels');
+const incidentCard = el('town-incident');
 let selected = null, citizen = null, design = false, draft = null, draftIssue = '';
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
 let pendingSave = null;
@@ -842,6 +844,19 @@ function updateStats() {
   el('district-lesson').hidden = !eligible;
 }
 
+function updateIncident() {
+  const incident = activeTownIncident(state);
+  incidentCard.hidden = !incident || design || dialog.open || leavingForFamily || Boolean(visits?.visiting);
+  if (incidentCard.hidden) return;
+  const {active,spec,recovering} = incident;
+  const key = `${active.kind}-${recovering}`;
+  if (incidentCard.dataset.stage === key) return;
+  incidentCard.dataset.stage = key;
+  el('incident-title').textContent = spec.title;
+  el('incident-message').textContent = recovering ? spec.recovery : spec.message;
+  el('incident-icon').innerHTML = symbol(spec.icon);
+}
+
 function viewLabels() {
   visits?.labels();
   positionEditControls();
@@ -950,6 +965,13 @@ async function start() {
   bind('guide',openGuide);
   bind('districts',openDistricts);
   bind('advisor',openAdvisor);
+  bind('incident-focus',() => {
+    const incident = activeTownIncident(state);
+    if (!incident || incidentCard.hidden) return;
+    clearCitizen(false);
+    clearDistrict();
+    view.lookAt(incident.site.x,incident.site.z,true);
+  });
   bind('close-dialog',() => dialog.close());
   bind('zoom-in',() => view.zoom(.81));
   bind('zoom-out',() => view.zoom(1.24));
@@ -1021,6 +1043,8 @@ async function start() {
       if (moving) {
         village.step(dt);
         const goldBefore = state.gold;
+        const incidentsBefore = state.incidents;
+        const activeBefore = incidentsBefore?.active;
         const completed = stepSettlement(state,dt);
         const goldEarned = state.gold - goldBefore;
         if (completed.length) {
@@ -1044,7 +1068,7 @@ async function start() {
           chime([493,659]);
           void save();
         }
-        if (state.time - lastSave >= 5) {
+        if (state.incidents !== incidentsBefore || state.incidents?.active !== activeBefore || state.time - lastSave >= 5) {
           lastSave = state.time;
           void save();
         }
@@ -1057,6 +1081,7 @@ async function start() {
       if (now - latestStats > 200) {
         latestStats = now;
         updateStats();
+        updateIncident();
       }
     }
     requestAnimationFrame(frame);

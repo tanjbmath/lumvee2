@@ -11,6 +11,7 @@ import { newCow, pastureOf, stepCow, validFarmExtras } from './husbandry.js';
 import { barrowReward, planBarrow } from './logistics.js';
 import { sawReward } from './carpentry.js';
 import { fishingReward, fishingPlan } from './fishing.js';
+import { restoreIncidents, stepIncidents } from './town-incidents.js';
 
 export const saveKey = 'lumvee-epochs:forest-settlement:v1';
 export const languages = { en: 'English', ms: 'Bahasa Melayu', zh: '华文', mixed: 'Mixed' };
@@ -29,7 +30,7 @@ export function newSettlement() {
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
-    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0,
+    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null,
   };
 }
 
@@ -107,6 +108,7 @@ export function decodeSettlement(raw) {
   state.cropField ??= null;
   state.cow ??= null;
   state.felledAt ??= null;
+  state.incidents = restoreIncidents(state.incidents,state);
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
     state.forestMilestoneFloor = existingMilestone(state);
   }
@@ -181,6 +183,7 @@ export function stepSettlement(state, seconds) {
     completed.push(job);
   }
   if (completed.length) state.jobs = state.jobs.filter(job => !completed.includes(job));
+  if (dt > 0) stepIncidents(state);
   return completed;
 }
 

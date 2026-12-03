@@ -42,6 +42,15 @@
         <button id="center-camera" class="hud-button" type="button" aria-label="Reset camera" title="Reset camera" data-symbol="compass"></button>
       </div>
       <button id="show-hud" class="hud-button reveal-hud" type="button" title="Show HUD" aria-label="Show HUD" data-symbol="eye" hidden></button>
+      <aside id="town-incident" class="town-incident hud" aria-label="Village incident" hidden>
+        <div class="town-incident-copy" role="status" aria-atomic="true">
+          <strong id="incident-title"></strong>
+          <span id="incident-message"></span>
+        </div>
+        <button id="incident-focus" class="hud-button" type="button" aria-label="View incident on the map">
+          <span id="incident-icon" aria-hidden="true"></span> View
+        </button>
+      </aside>
 
       <section id="district-info" class="district-info hud" aria-label="Selected district" hidden></section>
       <section id="citizen-info" class="citizen-info hud" aria-labelledby="citizen-name" hidden>
