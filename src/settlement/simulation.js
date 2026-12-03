@@ -4,7 +4,7 @@ import { eraModel, hasIndustrialModel, hasMedievalModel, industrialEra, medieval
 import { animalRewards, animalRoutes } from './roaming-animals.js';
 import { placementProblem } from './layout.js';
 import { districtIndustrialProgress, existingMilestone, forestProgress, townshipMilestone } from './progression.js';
-import { advanceTrade, newTrade, validTrade } from './trade.js';
+import { advanceTrade, newTrade, railServiceOpen, validTrade } from './trade.js';
 import { recruitSite, validRecruits } from './recruits.js';
 import { developmentWeights, recruitmentChance } from './rarity.js';
 import { newCow, pastureOf, stepCow, validFarmExtras } from './husbandry.js';
@@ -405,7 +405,7 @@ export function settleLesson(state, request, result, random = Math.random) {
   }
   // Transport is permanent and applies only to shipments created after the unlock.
   if (sector==='commerce' && state.recruits.commerce && state.districts.commerce.level>=4
-    && !state.trade.horseUnlocked && random()<recruitmentChance(result)) {
+    && !railServiceOpen(state) && !state.trade.horseUnlocked && random()<recruitmentChance(result)) {
     state.gold-=Math.floor(cost.gold*discount);
     state.districts[sector].resource-=Math.floor(cost.resource*discount);
     state.lessons.push({id,activity});

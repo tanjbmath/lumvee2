@@ -167,6 +167,10 @@ export const healthClinic = { id: 'willowrest-clinic', kind: 'clinic', sector: '
 
 export const tradeRoad = [[44,.25],[51,-.35],[54,-1.05],[55.6,-4.85],[57.7,-7.1],[70,-7.1],[81,-7.1],[94,-6.4],[104,-6.25]];
 export const tradeYard = { x: 44.5, z: -1.15 };
+export const freightRail = {
+  start:53.5, dock:63.2, exit:109.5, z:-10.55, scale:1.3, carSpacing:3.77,
+  platform:{x:58,z:-9.13}, stock:{x:57.55,z:-8.5},
+};
 
 export const settlementBounds = { left: -63, right: 86, top: -47, bottom: 52 };
 
@@ -219,7 +223,7 @@ export const tuning = {
   goldLimit: 1_000_000_000,
   trade: {
     minActivity: 18, stockLimit: 24, baseCapacity: 3,
-    travelTime: 12, horseTravelTime: 9.6, loadTime: 1.2, maxRateLevel: 14, sourceGrowth: .12,
+    travelTime: 12, horseTravelTime: 9.6, railTravelTime: 8.1, loadTime: 1.2, maxRateLevel: 14, sourceGrowth: .12,
   },
   healthcare: {
     capacity: 3, grace: 50, recoveryGrace: 75, onset: .0022, productivityRisk: .0017, workloadRisk: .0023,

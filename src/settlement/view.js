@@ -9,6 +9,7 @@ import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
 import { eraModel, industrialEra, industrialOpenSite, medievalEra } from './building-eras.js';
 import { industrialAssets, installIndustrialSite } from './industrial-view.js';
 import { coveredSites, installIndustrialDistrict } from './industrial-district-view.js';
+import { createFreightRail, railAssets } from './freight-rail-view.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { createUpgradeAssetLoader } from './upgrade-assets.js';
 import { carrotModels, cowWorld, cropStage, pastureOf } from './husbandry.js';
@@ -20,10 +21,10 @@ import { fishingReward, fishingAssets, fishingWithRod, fishingMotion, waterHeigh
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
 import { pickBuilding, insideFootprint, footprintAnchor } from './design-controls.js';
-import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
-  settlementBounds, tradeYard, tuning, workSites } from './definitions.js';
-import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
-import { cartPosition, marketOpen, horseMotion, horsePosition } from './trade.js';
+import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, freightRail, isPlotShelter, landPlots, orchardTrees,
+  settlementBounds, tuning, workSites } from './definitions.js';
+import { addInstances, addLandscape, elevation, landscapeDecor, onFreightRightOfWay, randomSource } from './landscape.js';
+import { cartPosition, freightYard, marketOpen, horseMotion, horsePosition, railServiceOpen } from './trade.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb',
   '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,hayBale,berryBasket}.gltf'],
@@ -126,7 +127,10 @@ export async function createSettlementView(container, state, village) {
   const loadUpgradeAsset = createUpgradeAssetLoader(loader);
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
-  addInstances(scene, decor, assets);
+  addInstances(scene, decor.filter(item=>!onFreightRightOfWay(item)), assets);
+  const railScenery=new THREE.Group();
+  addInstances(railScenery,decor.filter(onFreightRightOfWay),assets);
+  scene.add(railScenery);
   const sceneryOccluders = scene.children.filter(item => item.isInstancedMesh && item.castShadow);
 
   function object(name, size, group, x = 0, z = 0, y = 0, angle = 0) {
@@ -166,17 +170,22 @@ export async function createSettlementView(container, state, village) {
   });
   const carter = makeActor(scene,{ id:'carter',role:'trade',sector:'commerce',model:'keeper',tint:'#f9d6a7',facing:0 },assets);
   const cargoModel = { timber:'wood', stone:'flint', produce:'sack' };
+  let railway;
 
   function syncCargo(group, cargo, aboard, horse = false) {
-    if (group.userData.horse===horse && group.children.length === cargo.length && group.children.every((mesh,i)=>mesh.userData.cargo === cargo[i])) return;
+    const yard = aboard ? null : freightYard(state);
+    if (group.userData.horse===horse && group.userData.yard===yard
+      && group.children.length === cargo.length && group.children.every((mesh,i)=>mesh.userData.cargo === cargo[i])) return;
     group.userData.horse=horse;
+    group.userData.yard=yard;
     group.clear();
     cargo.forEach((item,i) => {
       const column = i % (aboard ? 3 : 6);
       const row = Math.floor(i / (aboard ? 3 : 6));
-      const x = aboard ? (column - 1) * .32 : tradeYard.x + (column - 2.5) * .75;
-      const z = aboard ? (horse?-.05:.3) - row * .43 : tradeYard.z - .52 - (row % 2) * .57;
-      const y = aboard ? .43 + row * .065 : elevation(x,z) + Math.floor(row / 2) * .31;
+      const x = aboard ? (column - 1) * .32 : yard.x + (column - 2.5) * .75;
+      const z = aboard ? (horse?-.05:.3) - row * .43 : yard.z - .52 - (row % 2) * .57;
+      const y = aboard ? .43 + row * .065 : elevation(x,z) + Math.floor(row / 2) * .31
+        + (yard===freightRail.stock ? .29 : 0);
       const mesh = object(cargoModel[item],aboard ? .48 : .68,group,x,z,y,aboard ? .14 : i * .61);
       mesh.userData.cargo = item;
     });
@@ -185,29 +194,50 @@ export async function createSettlementView(container, state, village) {
 
   function renderTrade(dt) {
     const { stock,cart } = state.trade;
+    const railOpen = railServiceOpen(state) || Boolean(cart?.rail);
+    const operating = marketOpen(state);
+    if (railOpen && !railway) {
+      railAssets.forEach(wantExtra);
+      if (railAssets.every(name=>extras.has(name))) {
+        railway=createFreightRail(scene,extras,object,cargoModel);
+        shadowDirty=true;
+      }
+    }
+    if (railway) railway.root.visible=railOpen;
+    const showScenery = !railway || !railOpen;
+    if (railScenery.visible!==showScenery) {
+      railScenery.visible=showScenery;
+      shadowDirty=true;
+    }
+    const crew = railway?.render(cart,state.time,operating);
     syncCargo(marketGoods,stock,false);
-    cartGroup.visible = carter.group.visible = Boolean(cart);
-    if(state.trade.horseUnlocked) wantExtra('horse');
-    if(!cart){if(horseActor) horseActor.group.visible=false;return;}
-    const pose = cartPosition(cart);
-    setPosition(cartGroup,pose);
-    for (const wheel of wheels) wheel.rotation.x = pose.distance / (.55 * wagon.scale.x);
-    const horse=renderHorse(cart,pose,dt);
-    syncCargo(cartGoods,cart.cargo.slice(-12),true,horse);
+    cartGroup.visible = Boolean(cart && !cart.rail);
+    carter.group.visible = cartGroup.visible || Boolean(crew);
+    if(state.trade.horseUnlocked && (!railOpen || cart?.horse)) wantExtra('horse');
+    if (!cartGroup.visible && horseActor) horseActor.group.visible=false;
+    if (!carter.group.visible) return;
+    const pose = !cart.rail && cartPosition(cart);
+    let horse=false;
+    if (pose) {
+      setPosition(cartGroup,pose);
+      for (const wheel of wheels) wheel.rotation.x = pose.distance / (.55 * wagon.scale.x);
+      horse=renderHorse(cart,pose,dt);
+      syncCargo(cartGoods,cart.cargo.slice(-12),true,horse);
+    }
 
     const loading = cart.phase === 'loading';
-    const operating = marketOpen(state);
     const beat = cart.elapsed / tuning.trade.loadTime;
     const atStock = loading && beat >= .24 && beat < .68;
     const hasGoods = loading && beat >= .68;
     const offset = loading ? Math.max(0,1 - Math.abs(beat - .45) * 2.22) : 0;
     const lead = horse ? .65 : 1.99;
-    const x = loading ? pose.x - .98 - offset * .38 : pose.x + Math.sin(pose.angle) * lead;
-    const z = loading ? pose.z - .85 - offset * .88 : pose.z + Math.cos(pose.angle) * lead;
-    const angle = loading ? (hasGoods ? .35 : -2.77) : pose.angle;
+    const x = crew ? crew.x : loading ? pose.x - .98 - offset * .38 : pose.x + Math.sin(pose.angle) * lead;
+    const z = crew ? crew.z : loading ? pose.z - .85 - offset * .88 : pose.z + Math.cos(pose.angle) * lead;
+    const angle = crew ? crew.angle : loading ? (hasGoods ? .35 : -2.77) : pose.angle;
     setPosition(carter.group,{x,z,angle});
-    if(horse&&!loading) carter.group.position.y=cartGroup.position.y+.70;
-    const motion = horse&&!loading ? 'sit' : !operating ? 'idle' : atStock ? 'pick' : 'walk';
+    if(crew) carter.group.position.y=crew.y;
+    else if(horse&&!loading) carter.group.position.y=cartGroup.position.y+.70;
+    const motion = horse&&!loading ? 'sit' : !operating || (crew && !loading) ? 'idle' : atStock ? 'pick' : 'walk';
     const action = carter.clips[motion];
     if (action !== carter.running) {
       carter.running?.fadeOut(.1);
@@ -1308,7 +1338,7 @@ export async function createSettlementView(container, state, village) {
     if (!candidates.length) return null;
 
     const occluders = [...sceneryOccluders];
-    for (const group of [tree,stump,ore,bridgeDeck,...Array.from(houses.values(),entry=>entry.mesh),
+    for (const group of [railScenery,tree,stump,ore,bridgeDeck,...Array.from(houses.values(),entry=>entry.mesh),
       ...Array.from(projects.values(),entry=>entry.mesh)]) {
       group.traverseVisible(item => { if (item.isMesh) occluders.push(item); });
     }
@@ -1416,7 +1446,7 @@ export async function createSettlementView(container, state, village) {
     const bounds=container.getBoundingClientRect();
     setRay(clientX-bounds.left,clientY-bounds.top);
     const candidates=[...houses].filter(([,entry])=>entry.mesh.visible).map(([id,entry])=>({id,mesh:entry.mesh}));
-    const blockers=[...sceneryOccluders,tree,stump,ore,bridgeDeck,...Array.from(projects.values(),entry=>entry.mesh)];
+    const blockers=[...sceneryOccluders,railScenery,tree,stump,ore,bridgeDeck,...Array.from(projects.values(),entry=>entry.mesh)];
     const hit=pickBuilding(raycast,candidates,blockers);
     if(hit)return hit.id?state.buildings.find(pose=>pose.id===hit.id):null;
     // Fields, yards and late-loaded models have selectable open ground inside

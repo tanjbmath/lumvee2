@@ -1,4 +1,5 @@
-import { clamp, tradeRoad, tuning } from './definitions.js';
+import { clamp, freightRail, tradeRoad, tradeYard, tuning } from './definitions.js';
+import { industrialEra } from './building-eras.js';
 
 const rules = tuning.trade;
 export const exportsByRole = { chop: 'timber', joiner: 'timber', mine: 'stone', farm: 'produce' };
@@ -9,7 +10,10 @@ const goods = {
 };
 
 export const newTrade = () => ({ stock: [], cart: null, staffed: true });
-export const travelTime = cart => cart.horse ? rules.horseTravelTime : rules.travelTime;
+export const travelTime = cart => cart.rail ? rules.railTravelTime : cart.horse ? rules.horseTravelTime : rules.travelTime;
+export const railServiceOpen = state => state.buildings.some(pose=>pose.id==='coppercross-market' && pose.era===industrialEra);
+export const freightYard = state => (state.trade.cart ? state.trade.cart.rail : railServiceOpen(state))
+  ? freightRail.stock : tradeYard;
 export const marketOpen = state => state.trade.staffed && state.districts.commerce.activity >= rules.minActivity;
 export const marketCapacity = state => Math.min(rules.stockLimit,rules.baseCapacity + state.districts.commerce.level - 1);
 export const marketFull = state => state.trade.stock.length >= marketCapacity(state);
@@ -20,7 +24,8 @@ export const collectionReady = state => !state.trade.cart && marketFull(state);
 // even if the market is temporarily unstaffed; movement still waits for marketOpen.
 export function requestCollection(state) {
   if (!collectionReady(state)) return false;
-  state.trade.cart = { phase:'inbound',elapsed:0,capacity:marketCapacity(state),order:0,cargo:[], ...(state.trade.horseUnlocked ? {horse:true} : {}) };
+  const transport = railServiceOpen(state) ? {rail:true} : state.trade.horseUnlocked ? {horse:true} : {};
+  state.trade.cart = { phase:'inbound',elapsed:0,capacity:marketCapacity(state),order:0,cargo:[],...transport };
   return true;
 }
 
@@ -32,6 +37,8 @@ export function validTrade(trade) {
   const { cart } = trade;
   return cart === null || (cart && ['inbound','loading','outbound'].includes(cart.phase)
     && (cart.horse == null || typeof cart.horse === 'boolean')
+    && (cart.rail == null || typeof cart.rail === 'boolean')
+    && !(cart.rail && cart.horse)
     && (!cart.horse || trade.horseUnlocked === true)
     && Number.isFinite(cart.elapsed) && cart.elapsed >= 0
     && Number.isSafeInteger(cart.capacity) && cart.capacity >= rules.baseCapacity && cart.capacity <= rules.stockLimit
@@ -95,6 +102,14 @@ export function cartPosition(cart) {
   const heading = cart.phase === 'outbound' ? clamp(1 - cart.elapsed / turning,0,1) : 1;
   const distance = cart.phase === 'outbound' ? exit - dock + x - dock : exit - x;
   return { x,z,angle:turn + Math.PI * heading,distance };
+}
+
+export function trainPosition(cart) {
+  const {dock,exit,z} = freightRail;
+  const progress = clamp(cart.elapsed / travelTime(cart),0,1);
+  const ease = progress*progress*(3-2*progress);
+  const remaining = cart.phase === 'inbound' ? 1-ease : cart.phase === 'outbound' ? ease : 0;
+  return {x:dock+(exit-dock)*remaining,z,angle:Math.PI/2};
 }
 
 // Horse and driver ride with the same saved shipment, not independently moving cargo.

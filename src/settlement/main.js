@@ -2,7 +2,7 @@ import './style.css';
 import '../toy-ui.css';
 import { adviceTopic, advise } from './advisor.js';
 import { createCitizens } from './citizens.js';
-import { buildings, buildAreas, goldStore, landPlots, sectorAt, sectors, tuning } from './definitions.js';
+import { buildings, buildAreas, freightRail, goldStore, landPlots, sectorAt, sectors, tuning } from './definitions.js';
 import { fillSymbols, symbol } from './icons.js';
 import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
@@ -15,7 +15,7 @@ import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
   placeStoreItem, settleLesson, startPlotBuilding, stepSettlement, storeBuildSites, upgradeCost } from './simulation.js';
-import { marketCapacity, marketOpen, collectionReady, requestCollection } from './trade.js';
+import { marketCapacity, marketOpen, collectionReady, railServiceOpen, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
 import { bindVisits } from './visit-ui.js';
 
@@ -132,6 +132,7 @@ const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
       // Hide synchronously, before the next simulation/HUD update.
       storageFull.hidden = true;
       wakeDistrict('commerce');
+      if (state.trade.cart.rail) viewFreightTerminal();
       updateStats();
       void save();
     });
@@ -262,6 +263,12 @@ function jumpToDistrict(id) {
   view.lookAt(x,z + 2.2,true);
 }
 
+function viewFreightTerminal() {
+  clearCitizen(false);
+  view.lookAt(freightRail.platform.x+2,freightRail.platform.z,true);
+  view.zoom(.69);
+}
+
 function updateSelection() {
   for (const [id,button] of Object.entries(sectorButtons)) button.setAttribute('aria-pressed',String(id === selected));
   if (design) { drawLayout(); return; }
@@ -281,11 +288,12 @@ function updateSelection() {
     <div class="district-details"><span>${spec.currency}</span><strong id="district-resource"></strong></div>
     <div id="activity-bar" class="activity-bar" role="meter" aria-label="District activity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
     ${selected === 'healthcare' ? '<p id="district-health" class="selection-copy"></p>' : ''}
-    ${selected === 'commerce' ? '<p id="district-trade" class="selection-copy"></p>' : ''}
+    ${selected === 'commerce' ? '<p id="district-trade" class="selection-copy"></p><button id="freight-terminal" class="text-btn" type="button" hidden>View freight terminal</button>' : ''}
     <p id="district-progress" class="selection-copy"></p>
     <button id="district-lesson" class="primary-btn" type="button" hidden>${symbol('spark')} Start a MiniSTEP challenge</button>`;
   bind('close-district',clearDistrict);
   bind('district-lesson',() => openLesson(selected));
+  if (selected==='commerce') bind('freight-terminal',viewFreightTerminal);
   updateStats();
 }
 
@@ -645,7 +653,7 @@ function openGuide() {
       <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
       <div>${symbol('eye')} <span>Tap a citizen to wake them if resting, see what they’re doing and follow them up close.</span></div>
       <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
-      <div>${symbol('shop')} <span>When Coppercross fills its storage, a cart comes automatically if the market is active. Tap the crate badge to call it immediately. The badge disappears once the cart is called. Gold arrives when the loaded cart leaves.</span></div>
+      <div>${symbol('shop')} <span>When Coppercross fills its storage, a freight wagon comes automatically if the market is active. Industrial Coppercross uses a train. Tap the crate badge to call a shipment. Gold arrives when the load leaves town.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode, tap a building, drag or rotate it, then tap the check mark. Tap Play to resume.</span></div>
       <div>${symbol('arrow')} <span>Visit a friend through the eastern wagon road. Share a private invitation code and explore together.</span></div>
@@ -820,7 +828,14 @@ function updateStats() {
     button.classList.toggle('eligible',eligible);
     challenge.hidden = !eligible || design;
     button.classList.toggle('working',state.jobs.some(job => job.pose.sector === id));
-    if (storageFull) storageFull.hidden = design || !collectionReady(state);
+    if (storageFull) {
+      const label=railServiceOpen(state)?'Call freight train':'Call cart';
+      if (storageFull.title!==label) {
+        storageFull.title=label;
+        storageFull.setAttribute('aria-label',`${label} to collect goods`);
+      }
+      storageFull.hidden = design || !collectionReady(state);
+    }
   }
   const patients = village.people.filter(person => person.careSlot != null).length;
   if (!design || activeTopic === undefined) activeTopic = adviceTopic(state,patients);
@@ -843,12 +858,15 @@ function updateStats() {
   }
   if (selected === 'commerce') {
     const { stock,cart } = state.trade;
+    const rail=railServiceOpen(state);
+    const transport=cart?.rail?'freight train':'wagon';
+    el('freight-terminal').hidden=!rail;
     const status = !state.trade.staffed ? 'Trade paused while Saffron recovers.'
       : !marketOpen(state) ? 'Trade paused. Tap the market badge to wake Coppercross.'
-      : cart?.phase === 'inbound' ? 'A cart is on its way.'
-      : cart?.phase === 'loading' ? 'Loading the cart.'
+      : cart?.phase === 'inbound' ? `A ${transport} is on its way.`
+      : cart?.phase === 'loading' ? `Loading the ${transport}.`
       : cart?.phase === 'outbound' ? 'The shipment is on its way out.'
-      : 'Collecting goods for the next shipment.';
+      : rail ? 'Collecting goods for the next train.' : 'Collecting goods for the next shipment.';
     el('district-trade').textContent = `${stock.length} of ${marketCapacity(state)} loads stored. ${status}`;
   }
   const activity = Math.floor(district.activity);
@@ -1080,6 +1098,9 @@ async function start() {
           const name = buildingName(first.pose);
           let message = completed.length > 1 ? 'The crews have finished their projects!'
             : first.upgrade ? `${name} has been improved!` : `${name} is ready!`;
+          if (completed.some(job=>job.pose.id==='coppercross-market' && job.pose.era===industrialEra)) {
+            message='Coppercross rail freight is ready for the next shipment.';
+          }
           if (progress.ready && !previous.ready) message = 'Alderbrook has met its Forest milestones.';
           else if (progress.stageIndex > previous.stageIndex) message += ` Alderbrook is now a ${progress.stage.title.toLowerCase()}.`;
           notice(message,4800);

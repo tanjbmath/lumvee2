@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newSettlement,decodeSettlement} from '../src/settlement/simulation.js';
-import {collectionReady,requestCollection,advanceTrade,marketCapacity,stockMarket,travelTime,shipmentValue} from '../src/settlement/trade.js';
-import {tuning} from '../src/settlement/definitions.js';
+import {collectionReady,requestCollection,advanceTrade,freightYard,marketCapacity,stockMarket,travelTime,shipmentValue,trainPosition,validTrade} from '../src/settlement/trade.js';
+import {freightRail,tradeYard,tuning} from '../src/settlement/definitions.js';
+import {industrialEra,medievalEra} from '../src/settlement/building-eras.js';
+import {decodeScene,publicScene} from '../src/settlement/visit-protocol.js';
 function fill(state){while(state.trade.stock.length<marketCapacity(state))assert.ok(stockMarket(state,'timber'));}
 test('collection badge clears on accepted request and stays hidden throughout shipment, even after storage refills',()=>{
   const state=newSettlement();
@@ -52,4 +54,55 @@ test('automatic collection still starts in an active full market and hides the b
   advanceTrade(state,.1);
   assert.equal(state.trade.cart.phase,'inbound');
   assert.equal(collectionReady(state),false);
+});
+test('Industrial Coppercross lets the active wagon finish before sending new freight by rail',()=>{
+  const state=newSettlement();
+  const market=state.buildings.find(pose=>pose.id==='coppercross-market');
+  market.era=medievalEra;
+  state.trade.horseUnlocked=true;
+  fill(state);
+  assert.ok(requestCollection(state));
+  const wagon=state.trade.cart;
+  assert.equal(wagon.horse,true);
+  market.era=industrialEra;
+  assert.equal(freightYard(state),tradeYard);
+  assert.equal(state.trade.cart,wagon);
+  advanceTrade(state,travelTime(wagon));
+  while(wagon.phase==='loading')advanceTrade(state,tuning.trade.loadTime);
+  const before=state.gold;
+  advanceTrade(state,travelTime(wagon));
+  assert.equal(state.gold,before+shipmentValue(state,wagon.cargo));
+  assert.equal(freightYard(state),freightRail.stock);
+
+  const goods=['timber','stone','produce'];
+  goods.forEach(item=>assert.ok(stockMarket(state,item)));
+  assert.ok(requestCollection(state));
+  const train=state.trade.cart;
+  assert.equal(train.rail,true);
+  assert.equal(train.horse,undefined);
+  assert.ok(travelTime(train)<travelTime(wagon));
+  assert.equal(validTrade({...state.trade,cart:{...train,horse:true}}),false);
+  const approach=trainPosition(train);
+  assert.equal(approach.x,freightRail.exit);
+  state.trade.staffed=false;
+  advanceTrade(state,travelTime(train));
+  assert.equal(train.elapsed,0);
+  state.trade.staffed=true;
+  advanceTrade(state,travelTime(train));
+  assert.deepEqual(trainPosition(train),{x:freightRail.dock,z:approach.z,angle:approach.angle});
+  advanceTrade(state,tuning.trade.loadTime);
+  const restored=decodeSettlement(JSON.stringify(state));
+  assert.deepEqual(restored.trade.cart,train);
+  assert.deepEqual(decodeScene(publicScene(restored,{people:[]},true)).state.trade.cart,train);
+  const savedTrain=restored.trade.cart;
+  while(savedTrain.phase==='loading')advanceTrade(restored,tuning.trade.loadTime);
+  assert.deepEqual(savedTrain.cargo,goods);
+  advanceTrade(restored,travelTime(savedTrain)/2);
+  assert.ok(trainPosition(savedTrain).x>freightRail.dock);
+  assert.equal(trainPosition(savedTrain).angle,approach.angle);
+  const paid=restored.gold+shipmentValue(restored,goods);
+  advanceTrade(restored,travelTime(savedTrain));
+  advanceTrade(restored,travelTime(savedTrain));
+  assert.equal(restored.gold,paid);
+  assert.equal(restored.trade.cart,null);
 });

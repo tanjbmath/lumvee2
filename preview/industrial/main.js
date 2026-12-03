@@ -2,11 +2,12 @@ import './style.css';
 import { createCitizens } from '../../src/settlement/citizens.js';
 import { bindWorldInput } from '../../src/settlement/input.js';
 import { hasMedievalModel, industrialEra, medievalEra } from '../../src/settlement/building-eras.js';
-import { sectors } from '../../src/settlement/definitions.js';
+import { freightRail, sectors } from '../../src/settlement/definitions.js';
 import { sawReward } from '../../src/settlement/carpentry.js';
 import { barrowReward } from '../../src/settlement/logistics.js';
 import { districtIndustrialProgress } from '../../src/settlement/progression.js';
 import { newSettlement, settleLesson, stepSettlement } from '../../src/settlement/simulation.js';
+import { advanceTrade, marketCapacity, requestCollection, stockMarket } from '../../src/settlement/trade.js';
 import { createSettlementView } from '../../src/settlement/view.js';
 
 const el = id=>document.getElementById(id);
@@ -50,20 +51,24 @@ const district=el('district');
 const era=el('era');
 const primary = {industry:'wren',residential:'briar',agriculture:'poppy',entertainment:'lark',
   education:'clover',commerce:'saffron',environment:'fern',healthcare:'sage'};
+const freightActivity={inbound:'Freight train approaching',loading:'Loading the freight cars',outbound:'Freight train departing'};
 
 async function showPreview() {
   const view=await createSettlementView(world,state,village);
   const input=bindWorldInput(world,view,{
     markerLayer:el('world-markers'),dragDraft:()=>false,placeDraft:()=>{},pan:view.pan,tap:()=>{},
   });
-  const pause=el('pause'), stage=el('stage');
+  const pause=el('pause'), stage=el('stage'), terminal=el('terminal');
   let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let watchingFreight=false;
   let previous=performance.now(), shownStage;
   function setPause(){
     pause.textContent=paused?'Play':'Pause';
     pause.setAttribute('aria-pressed',String(paused));
   }
   function focus(){
+    watchingFreight=false;
+    terminal.hidden=district.value!=='commerce'||era.value!==industrialEra;
     const sites=state.buildings.filter(pose=>pose.sector===district.value);
     const middle=axis=>sites.reduce((sum,pose)=>sum+pose[axis],0)/sites.length;
     view.lookAt(middle('x'),middle('z')+1.6,true);
@@ -75,6 +80,8 @@ async function showPreview() {
       pose.era=layouts[i].era;
       pose.level=layouts[i].level;
     }
+    state.trade.cart=null;
+    state.trade.stock.length=0;
     for(const person of village.people){
       person.phase='idle';
       person.elapsed=0;
@@ -84,22 +91,37 @@ async function showPreview() {
       person.moving=false;
     }
     village.rebuild();
+    focus();
     view.invalidate();
   };
   for(const [id,spec] of Object.entries(sectors)) district.add(new Option(spec.name,id));
   district.addEventListener('change',focus);
   era.addEventListener('change',changeEra);
   pause.addEventListener('click',()=>{paused=!paused;setPause();});
+  terminal.addEventListener('click',()=>{
+    watchingFreight=true;
+    if(!state.trade.cart){
+      const goods=['timber','stone','produce'];
+      while(state.trade.stock.length<marketCapacity(state)){
+        stockMarket(state,goods[state.trade.stock.length%goods.length]);
+      }
+      state.districts.commerce.activity=100;
+      requestCollection(state);
+    }
+    view.lookAt(freightRail.platform.x+2,freightRail.platform.z,true);
+    view.zoom(.76);
+  });
   setPause();
   focus();
   const frame=now=>{
     const dt=paused||document.hidden?0:Math.min(.18,Math.max(0,(now-previous)/1000));
     previous=now;
-    if(dt){state.time+=dt;village.step(dt);}
+    if(dt){state.time+=dt;village.step(dt);if(state.trade.cart)advanceTrade(state,dt);}
     input.flush();
     view.render(dt,input.active());
     const person=village.people.find(person=>person.id===primary[district.value]);
-    const current=person && village.details(person).activity;
+    const current=watchingFreight ? freightActivity[state.trade.cart?.phase]??'Shipment delivered'
+      : person && village.details(person).activity;
     if(current!==shownStage){
       stage.textContent=current??'';
       shownStage=current;

@@ -214,5 +214,53 @@
     "sourceSha256": "11ac7ae19f32ce889bfe7a9c8e78c8ce8c77b7a76b52fd4ffa439a022ea2ef40",
     "sha256": "255415e5578f679e2653c11141a08615b1b220ad1f1d466cbcaa1fcb1420c1e7",
     "modifications": "Recolored palette and embedded its texture. Geometry is unchanged."
+  },
+  {
+    "file": "steam-engine.glb",
+    "creator": "Kenney",
+    "credits": [
+      "Guus Vermeulen",
+      "Tony Schaer"
+    ],
+    "license": "CC0-1.0",
+    "pack": "Train Kit",
+    "version": "1.1",
+    "source": "https://opengameart.org/content/train-kit",
+    "originalPath": "Models/GLB format/train-locomotive-b.glb",
+    "sourceSha256": "ed82b635fa1dedd8017e40442a88cc8e2f05362f696a7c8b6e516db9037f8450",
+    "sha256": "fdf7bb979c185b901c8ff3b3323ae59e3323c41fd65daaa8e64574475712d2c7",
+    "modifications": "Muted the palette and embedded the texture. Original geometry, scale, and wheel nodes are retained."
+  },
+  {
+    "file": "freight-flatbed.glb",
+    "creator": "Kenney",
+    "credits": [
+      "Guus Vermeulen",
+      "Tony Schaer"
+    ],
+    "license": "CC0-1.0",
+    "pack": "Train Kit",
+    "version": "1.1",
+    "source": "https://opengameart.org/content/train-kit",
+    "originalPath": "Models/GLB format/train-carriage-flatbed-wood.glb",
+    "sourceSha256": "a8e0e3d5c8c86414aa8531b0c728e0481f04df4e820edd554f3ac82292f4c18b",
+    "sha256": "5153038d11834607b1607eaf3e7cbc72e9004afe602ce7aad8bfed8e462c7c94",
+    "modifications": "Muted the palette and embedded the texture. Original geometry, scale, and wheel nodes are retained."
+  },
+  {
+    "file": "freight-track.glb",
+    "creator": "Kenney",
+    "credits": [
+      "Guus Vermeulen",
+      "Tony Schaer"
+    ],
+    "license": "CC0-1.0",
+    "pack": "Train Kit",
+    "version": "1.1",
+    "source": "https://opengameart.org/content/train-kit",
+    "originalPath": "Models/GLB format/track-detailed.glb",
+    "sourceSha256": "b56cab0c6cf54ea1e3e3dbdffc06995b7a432db41ee39bf063d54b171f937351",
+    "sha256": "c18e069bbe8bf24d10d73e1a8c28727a257435767ae97fe89163709c3c0c4a78",
+    "modifications": "Muted the palette and embedded the texture. Original geometry, scale, and wheel nodes are retained."
   }
 ]

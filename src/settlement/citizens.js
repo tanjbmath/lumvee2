@@ -1,7 +1,7 @@
-import { buildings, buildAreas, distance, healthClinic, isPlotShelter, orchardTrees, tradeYard, tuning, workSites as sites } from './definitions.js';
+import { buildings, buildAreas, distance, freightRail, healthClinic, isPlotShelter, orchardTrees, tuning, workSites as sites } from './definitions.js';
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
 import { deliver, energize, healthcareConditions, occupied, townBonuses } from './simulation.js';
-import { exportsByRole, marketHasRoom, stockMarket } from './trade.js';
+import { exportsByRole, freightYard, marketHasRoom, stockMarket } from './trade.js';
 import { recruitSpecs } from './recruits.js';
 import { pastureOf } from './husbandry.js';
 import { smithYard, smithPoint, smithPhases, smithLocalPhases, smithPayload } from './smithing.js';
@@ -561,14 +561,24 @@ export function createCitizens(state, random = Math.random) {
         break;
       case 'exportCarry': {
         const side = person.role === 'mine' ? 1 : person.id === 'poppy' ? -.9 : person.id === 'oat' ? -.35 : .35;
-        const destination = {x:tradeYard.x + side,z:tradeYard.z + .65};
+        const yard = freightYard(state);
+        const rail = yard===freightRail.stock;
+        if (person.freightRail!==rail) {
+          person.path=null;
+          person.freightRail=rail;
+        }
+        const destination = {x:yard.x + side,z:yard.z + .65};
         if (move(person,destination,dt)) {
-          face(person,{x:destination.x,z:tradeYard.z - 1});
+          face(person,{x:destination.x,z:yard.z - 1});
           phase(person,'exportDrop',.95);
         }
         break;
       }
       case 'exportDrop':
+        if (Math.abs(person.x-freightYard(state).x)>3) {
+          phase(person,'exportCarry');
+          break;
+        }
         if (ready) {
           if (stockMarket(state,exportsByRole[role])) {
             deliver(state,person.sector);
