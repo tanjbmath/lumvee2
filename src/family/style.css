@@ -32,11 +32,13 @@ button:disabled { cursor: wait; opacity: .6 }
 .lodge-world {
   position: relative; isolation: isolate; min-width: 0; display: flex; flex-direction: column; justify-content: space-between;
   align-items: start; padding: clamp(23px,3.6vw,54px); color: #fff1cf;
-  background: #415540 url('../assets/family/alderbrook-lodge.webp') center / cover no-repeat;
+  /* Still rendered with Alderbrook’s in-game models, incident effects and run animation. */
+  background: #415540 url('../assets/family/alderbrook-lodge.webp') center 57% / cover no-repeat;
 }
 .lodge-world::before {
   content: ''; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(180deg,#142c20b3 0%,transparent 29%,transparent 53%,#132b20db 100%);
+  background: linear-gradient(180deg,#172c20b3 0%,transparent 30%),
+    linear-gradient(35deg,#172c20e5 0%,#172c2066 22%,transparent 47%);
 }
 .brand {
   display: flex; gap: 11px; align-items: center; text-decoration: none; color: inherit;
@@ -127,7 +129,7 @@ dialog p { line-height: 1.45; overflow-wrap: anywhere }
 @media (max-width: 720px) {
   body { padding: 9px }
   .lodge { width: min(100%,520px); grid-template-columns: 1fr; min-height: 0; border-radius: 18px }
-  .lodge-world { min-height: clamp(170px,38vw,230px); padding: 17px 20px; background-position: center 44% }
+  .lodge-world { min-height: clamp(205px,55vw,265px); padding: 17px 20px; background-position: center 65% }
   .brand { font-size: 1.17rem; gap: 8px }
   .brand-mark { width: 35px; height: 35px; border-radius: 10px }
   .world-name p { font-size: 2rem }
