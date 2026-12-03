@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newSettlement,stepSettlement,decodeSettlement} from '../src/settlement/simulation.js';
-import {advanceSantaVisit,activeSantaVisit,acceptSantaGift,santaGiftGold} from '../src/settlement/santa-visit.js';
+import {startSantaVisit,activeSantaVisit,acceptSantaGift,santaGiftGold} from '../src/settlement/santa-visit.js';
 import {createPlayerWalker} from '../src/settlement/avatar-walker.js';
 import {makeNavigation} from '../src/settlement/layout.js';
 import {publicScene} from '../src/settlement/visit-protocol.js';
@@ -14,20 +14,13 @@ function ready(){
   return state;
 }
 function arrived(){
-  const s=ready();advanceSantaVisit(s);
-  s.time=s.santaVisit.nextAt;
-  advanceSantaVisit(s);return s;
+  const s=ready();startSantaVisit(s);return s;
 }
-test('Santa does not interrupt onboarding and starts on active simulation time after the first upgrade',()=>{
+test('Santa cannot visit before town events unlock',()=>{
   const s=newSettlement();
-  for(let i=0;i<140;i++)stepSettlement(s,1);
+  for(let i=0;i<250;i++)stepSettlement(s,1);
   assert.equal(s.santaVisit,null);
-  s.lessons.push({id:'test',activity:'arithmetic-practice'});
-  advanceSantaVisit(s);assert.equal(s.santaVisit,null);
-  s.districts.industry.level=2;advanceSantaVisit(s);
-  assert.equal(activeSantaVisit(s),null);
-  s.time=s.santaVisit.nextAt;advanceSantaVisit(s);
-  assert.ok(activeSantaVisit(s));
+  assert.equal(s.townEventCycle,null);
 });
 test('the pouch is credited atomically only once through reload, without affecting visit snapshots',()=>{
   const s=arrived(),id=s.santaVisit.startedAt,before=s.gold;
@@ -43,9 +36,9 @@ test('the pouch is credited atomically only once through reload, without affecti
 });
 test('a missed visit has no cost and a later visit is eligible again',()=>{
   const s=arrived(),old=s.santaVisit.startedAt,before=s.gold;
-  s.time=old+111;advanceSantaVisit(s);
+  s.time=old+111;
   assert.equal(activeSantaVisit(s),null);assert.equal(s.gold,before);
-  s.time=s.santaVisit.nextAt;advanceSantaVisit(s);
+  s.time=s.santaVisit.nextAt;startSantaVisit(s);
   assert.notEqual(s.santaVisit.startedAt,old);
   assert.equal(acceptSantaGift(s,old),null);
   assert.deepEqual(acceptSantaGift(s,s.santaVisit.startedAt),{gold:santaGiftGold(s.gold)});
@@ -54,9 +47,9 @@ test('a gift accepted just before departure still has time to drop',()=>{
   const s=arrived(),start=s.santaVisit.startedAt;
   s.time=start+109;
   assert.deepEqual(acceptSantaGift(s,start),{gold:santaGiftGold(s.gold)});
-  s.time=start+110;advanceSantaVisit(s);
+  s.time=start+110;
   assert.equal(activeSantaVisit(s).claimedAt,start+109);
-  s.time=start+114;advanceSantaVisit(s);
+  s.time=start+114;
   assert.equal(activeSantaVisit(s),null);
 });
 

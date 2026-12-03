@@ -1,4 +1,4 @@
-import {distance,sectors,tuning} from './definitions.js';
+import {distance,sectors} from './definitions.js';
 import {makeNavigation} from './layout.js';
 
 export const townMoments=Object.freeze({
@@ -6,12 +6,12 @@ export const townMoments=Object.freeze({
   star:Object.freeze({window:32,scene:4}),
 });
 export const owlcrestSky=Object.freeze({x:sectors.education.badge[0],z:sectors.education.badge[1]});
-const firstDelay=325, rest=145;
+const legacyCheckpointSpan=325;
 const kindAt=ordinal=> ordinal%2 ? 'star' : 'fiddler';
 
 export function restoreTownMoment(raw,time){
   if(!raw||!Number.isInteger(raw.ordinal)||raw.ordinal<0||raw.ordinal>1e7
-    ||!Number.isFinite(raw.nextAt)||raw.nextAt<0||raw.nextAt>time+firstDelay)return null;
+    ||!Number.isFinite(raw.nextAt)||raw.nextAt<0||raw.nextAt>time+legacyCheckpointSpan)return null;
   const {ordinal,nextAt,startedAt,invitedAt}=raw;
   if(startedAt==null)return {ordinal,nextAt,startedAt:null,invitedAt:null};
   if(!Number.isFinite(startedAt)||startedAt<nextAt||startedAt>time)return null;
@@ -24,7 +24,7 @@ export function activeTownMoment(state){
   const active=state.townMoment;
   if(active?.startedAt==null)return null;
   const kind=kindAt(active.ordinal), spec=townMoments[kind];
-  const end=active.invitedAt==null?active.startedAt+spec.window:active.invitedAt+spec.scene;
+  const end=kind==='star'||active.invitedAt==null?active.startedAt+spec.window:active.invitedAt+spec.scene;
   return state.time<end ? {...active,kind} : null;
 }
 
@@ -35,28 +35,9 @@ export function inviteTownMoment(state,kind,startedAt){
   return true;
 }
 
-export function advanceTownMoment(state){
-  const previous=state.townMoment;
-  if(!previous){
-    if(state.santaVisit)state.townMoment={ordinal:0,nextAt:state.time+firstDelay,startedAt:null,invitedAt:null};
-    return;
-  }
-  if(previous.startedAt!=null){
-    if(!activeTownMoment(state))state.townMoment={ordinal:previous.ordinal+1,nextAt:state.time+rest,startedAt:null,invitedAt:null};
-    return;
-  }
-  if(state.time<previous.nextAt)return;
-  const kind=kindAt(previous.ordinal);
-  const phase=(state.time % tuning.dayLength)/tuning.dayLength;
-  if(kind==='star'&&(phase<.63||phase>.74))return;
-  if(kind==='fiddler'&&phase>.52)return;
-  const {window,scene}=townMoments[kind], availableUntil=state.time+window+scene;
-  // Preserve the existing Santa/duckling cadence. The new events choose an
-  // empty slot, never postpone an existing visit and never stack markers.
-  for(const visit of [state.santaVisit,state.ducklingVisit]){
-    if(visit&&(visit.startedAt!=null||visit.nextAt<availableUntil))return;
-  }
-  state.townMoment={...previous,startedAt:state.time};
+export function startTownMoment(state,kind,round){
+  const ordinal=round*2+(kind==='star'?1:0);
+  state.townMoment={ordinal,nextAt:state.time,startedAt:state.time,invitedAt:null};
 }
 
 export function fiddlerClearing(state){

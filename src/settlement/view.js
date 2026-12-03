@@ -1,3 +1,4 @@
+import {meteorFlights} from './town-event-cycle.js';
 import { constructionMaterial } from './construction-material.js';
 import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
 import { createSantaVisual } from './santa-visual.js';
@@ -1192,9 +1193,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(!event)return;
     const age=event.invitedAt==null?null:state.time-event.invitedAt;
     if(event.kind==='star'){
-      if(age==null)return;
-      starVisual??=createShootingStarVisual(scene,owlcrestSky);
-      starVisual.draw(age,reduceMotion.matches);
+      const elapsed=state.time-event.startedAt;
+      const flight=meteorFlights.find(t=>elapsed>=t&&elapsed<t+3.6);
+      if(flight!=null)starVisual??=createShootingStarVisual(scene,owlcrestSky);
+      starVisual?.draw(flight==null?-1:elapsed-flight,reduceMotion.matches);
       return;
     }
     if(state.time>=nextFiddleLayout){
@@ -1644,7 +1646,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   return { loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
-    lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null,
+    lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };
 }
 
