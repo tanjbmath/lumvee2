@@ -1,6 +1,16 @@
-import { goldStore } from './definitions.js';
+import { buildings, goldStore } from './definitions.js';
 
 export const medievalEra = 'medieval';
+export const industrialEra = 'industrial';
+const industrialModels = {
+  joinery:'mill', workshop:'depot', sawmill:'depot', forge:'foundry', brassForge:'foundry', mine:'depot',
+};
+const industrialNames = {
+  joinery:'Timberworks Steam Sawmill', workshop:'Timber Dispatch Depot', sawmill:'Alder Timber Works',
+  forge:'Flint Foundry', brassForge:'Brassleaf Foundry', mine:'Stonegate Loading Works',
+};
+export const hasIndustrialModel = kind => Object.hasOwn(industrialModels,kind);
+export const buildingName = pose => (pose?.era===industrialEra && industrialNames[pose.kind]) || buildings[pose?.kind]?.name;
 
 // The scene model can change while the site's kind, doors and simulation
 // footprint stay fixed. Open fields and standalone props keep their own art.
@@ -22,8 +32,11 @@ const medievalModels = {
 
 export const hasMedievalModel = kind => Object.hasOwn(medievalModels,kind);
 export function eraModel(pose) {
-  if (pose.era !== medievalEra || pose.id?.startsWith('store-') || Object.hasOwn(goldStore,pose.kind)
-    || !hasMedievalModel(pose.kind)) return null;
+  if (pose.id?.startsWith('store-') || Object.hasOwn(goldStore,pose.kind)) return null;
+  if (pose.era === industrialEra && pose.sector === 'industry' && hasIndustrialModel(pose.kind)) {
+    return `industrial/${industrialModels[pose.kind]}`;
+  }
+  if (pose.era !== medievalEra || !hasMedievalModel(pose.kind)) return null;
   const model = medievalModels[pose.kind];
   return model === 'gardenGazebo' || model === 'stonePath' ? model : `medieval/${model}`;
 }

@@ -1,3 +1,5 @@
+import { industrialEra } from './building-eras.js';
+
 export const incidentTiming = {
   first: [115, 205],
   between: [220, 390],
@@ -49,7 +51,8 @@ export function incidentChance(state,kind) {
   const {sector,chance,support} = townIncidents[kind];
   const levelGap = Math.max(0,readiness.level-state.districts[sector].level);
   const prepared = state.buildings.some(site=>support.includes(site.kind));
-  return chance + levelGap*readiness.perMissingLevel + (prepared ? 0 : readiness.missingSupport);
+  const saferWorkshop = kind==='fire' && state.buildings.some(site=>site.id==='shop'&&site.era===industrialEra);
+  return (chance + levelGap*readiness.perMissingLevel + (prepared ? 0 : readiness.missingSupport)) * (saferWorkshop ? .78 : 1);
 }
 
 function spendRecoveryCost(state, spec) {

@@ -1,4 +1,7 @@
 import { sectors, startingBuildings } from './definitions.js';
+import { hasIndustrialModel, hasMedievalModel, industrialEra, medievalEra } from './building-eras.js';
+import { sawReward } from './carpentry.js';
+import { barrowReward } from './logistics.js';
 
 const districtIds = Object.keys(sectors);
 const originalDistricts = new Set(startingBuildings.map(building => building.sector));
@@ -37,6 +40,24 @@ function goalsFor(projects, discoveries, mature, state, milestone) {
 }
 
 const met = goals => goals.every(goal => goal.current >= goal.target);
+
+export function timberworksProgress(state) {
+  const sites = state.buildings.filter(pose=>pose.sector==='industry' && hasIndustrialModel(pose.kind));
+  const converted = sites.filter(pose=>pose.era===industrialEra).length;
+  const medievalNeighbors = districtIds.filter(id=>{
+    if (id==='industry') return false;
+    const neighbors=state.buildings.filter(pose=>pose.sector===id && hasMedievalModel(pose.kind));
+    return neighbors.length>0 && neighbors.every(pose=>pose.era===medievalEra);
+  }).length;
+  const mill = sites.find(pose=>pose.kind==='joinery');
+  const goals = [
+    {label:'Timberworks Joinery',current:Number(Boolean(mill)),target:1},
+    {label:'Timberworks sites rebuilt for the Medieval era',current:sites.filter(pose=>pose.era===medievalEra||pose.era===industrialEra).length,target:sites.length},
+    {label:'Other districts rebuilt for the Medieval era',current:medievalNeighbors,target:3},
+    {label:'Hand saw and wheelbarrow discoveries',current:[sawReward,barrowReward].filter(id=>state.discoveries.includes(id)).length,target:2},
+  ];
+  return {sites,mill,converted,goals,ready:met(goals)};
+}
 
 export function existingMilestone(state) {
   const level = Math.min(...Array.from(originalDistricts,id=>state.districts[id].level));

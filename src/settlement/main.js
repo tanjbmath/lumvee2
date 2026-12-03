@@ -9,7 +9,8 @@ import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
 import { animalRewards } from './roaming-animals.js';
-import { forestProgress } from './progression.js';
+import { forestProgress, timberworksProgress } from './progression.js';
+import { buildingName, industrialEra, medievalEra } from './building-eras.js';
 import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
@@ -393,7 +394,7 @@ function drawLayout() {
     for(const item of items){
       const button=document.createElement('button');
       button.className='text-btn';button.type='button';
-      button.innerHTML=`<span>${buildings[item.kind].name}</span>${symbol('arrow')}`;
+      button.innerHTML=`<span>${buildingName(item)}</span>${symbol('arrow')}`;
       button.addEventListener('click',()=>startPlacement(item));
       list.append(button);
     }
@@ -660,16 +661,21 @@ function openGuide() {
 }
 
 function openMilestones() {
+  const timberworks = progress.ready ? timberworksProgress(state) : null;
+  const goals = list => `<ul class="milestone-goals">${list.map(({label,current,target})=>`
+      <li><span>${label}</span><strong>${count(Math.min(current,target))} / ${count(target)}</strong>${current >= target ? symbol('check') : ''}</li>`).join('')}</ul>`;
   setDialog(`
     <h2 id="dialog-title">Village milestones</h2>
     <div class="milestone-current">
       <span data-symbol="leaf"></span>
       <div><small>Forest Epoch</small><strong>${progress.stage.title}</strong></div>
     </div>
-    ${progress.ready ? '<p>District upgrades can now rebuild existing sites in Medieval style.</p>' :
-      `<h3 class="milestone-next">${progress.next.title}</h3>
-      <ul class="milestone-goals">${progress.goals.map(({label,current,target})=>`
-        <li><span>${label}</span><strong>${count(Math.min(current,target))} / ${count(target)}</strong>${current >= target ? symbol('check') : ''}</li>`).join('')}</ul>`}`);
+    ${timberworks ? `
+      <p>District upgrades can rebuild existing sites in Medieval style.</p>
+      <h3 class="milestone-next">Industrial Timberworks</h3>
+      ${timberworks.converted ? `<p>${timberworks.converted} of ${timberworks.sites.length} Timberworks sites rebuilt.</p>`
+        : timberworks.ready ? '<p>Timberworks is ready for its next era. Complete a district challenge to begin.</p>'
+          : goals(timberworks.goals)}` : `<h3 class="milestone-next">${progress.next.title}</h3>${goals(progress.goals)}`}`);
   fillSymbols(el('dialog-content'));
 }
 
@@ -776,9 +782,9 @@ async function completeLesson(event) {
 function updateStats() {
   updateCitizen();
   const epochLabel = document.querySelector('.epoch-name');
-  if (epochLabel.textContent === 'Forest Epoch' && state.buildings.some(pose => pose.era)) {
-    epochLabel.textContent = 'Forest & Medieval';
-  }
+  const epoch = state.buildings.some(pose=>pose.era===industrialEra) ? 'Industrial Timberworks'
+    : state.buildings.some(pose=>pose.era===medievalEra) ? 'Forest & Medieval' : 'Forest Epoch';
+  if (epochLabel.textContent!==epoch) epochLabel.textContent=epoch;
   const gold = el('gold'), total = count(state.gold);
   gold.textContent = narrowHud.matches && state.gold >= 10_000 ? compactGold.format(state.gold) : total;
   gold.parentElement.setAttribute('aria-label',`Open village store, ${total} Gold`);
@@ -1062,7 +1068,7 @@ async function start() {
           village.rebuild();
           for (const job of completed) view.reveal(job.pose);
           const [first] = completed;
-          const name = buildings[first.pose.kind].name;
+          const name = buildingName(first.pose);
           let message = completed.length > 1 ? 'The crews have finished their projects!'
             : first.upgrade ? `${name} has been improved!` : `${name} is ready!`;
           if (progress.ready && !previous.ready) message = 'Alderbrook has met its Forest milestones.';
