@@ -21,9 +21,12 @@ const size = audit ? 448 : product ? 224 : 704;
 const walk = params.get('pose')==='walk';
 const time = Math.min(2,Math.max(0,Number(params.get('time'))||.08));
 const back = params.has('view') ? params.get('view')==='back' : product?.slot==='accessory';
-const look = product ? {...avatarDefaults,[product.slot]:id} : {
-  ...avatarDefaults,headwear:'moonpoint-hat',outfit:'sunfire',bottom:'river-trousers',
-  accessory:'wayfinder-cape',handheld:'story-journal',emblem:'sunburst',
+const look = product ? {...avatarDefaults,[product.slot]:id} : params.get('look')==='harvest' ? {
+  ...avatarDefaults,headwear:'ember-brim',outfit:'honey-tunic',bottom:'moss-trousers',
+  accessory:'harvest-cape',handheld:'trail-mug',emblem:'oak-leaf',
+} : {
+  ...avatarDefaults,headwear:'glacier-cap',outfit:'storm-tunic',bottom:'cranberry-trousers',
+  accessory:'starfall-cape',handheld:'story-journal',emblem:'moon',
 };
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(product?.slot==='emblem'?'#ebe0b7':back?'#eadab7':'#f2e5c7');

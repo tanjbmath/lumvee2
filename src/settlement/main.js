@@ -609,7 +609,7 @@ function openGoldStore(tab='landmarks') {
 function openAvatarStore() {
   const profile=restoreAvatar(state.avatar);
   const equipped=profile.equipped;
-  const rows=(slot)=>Object.entries(avatarGoods).filter(([,item])=>item.slot===slot).map(([id,item])=>{
+  const rows=(slot)=>Object.entries(avatarGoods).filter(([,item])=>item.slot===slot).sort(([,a],[,b])=>a.price-b.price).map(([id,item])=>{
     const wearing=equipped[slot]===id,owned=profile.owned.includes(id),affordable=state.gold>=item.price;
     const action=wearing?'Wearing':owned?'Wear':`Buy · ${count(item.price)} Gold`;
     return `<article class="avatar-choice${wearing?' wearing':''}">
