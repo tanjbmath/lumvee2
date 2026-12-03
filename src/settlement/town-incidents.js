@@ -6,36 +6,36 @@ export const incidentTiming = {
 };
 
 const readiness = { level:5, perMissingLevel:.018, missingSupport:.04 };
-const spendingLimits = { gold:.18, resource:.15 };
+const recoveryBudget = { goldShare:.35, resourceShare:.30, perLevel:.20, maxScale:2.2 };
 
 export const townIncidents = {
   outbreak: {
     site: 'willowrest-clinic', sector: 'healthcare', duration: 50, icon: 'care', chance: .06,
-    support: ['apothecary','birchInfirmary','recoveryLodge'], cost: {gold:6,resource:5},
+    support: ['apothecary','birchInfirmary','recoveryLodge'], cost: {gold:30,resource:22},
     title: 'Illness outbreak', message: 'Willowrest Clinic has set out extra care supplies.',
     recovery: 'The outbreak is easing. A herbalist or infirmary helps prevent future outbreaks.',
   },
   drought: {
     site: 'barley', sector: 'agriculture', duration: 52, icon: 'sun', chance: .06,
-    support: ['farmWell','irrigationWheel'], cost: {gold:0,resource:8},
+    support: ['farmWell','irrigationWheel'], cost: {gold:0,resource:28},
     title: 'Dry spell', message: 'Dust is blowing over the fields. Water buckets are ready.',
     recovery: 'The fields are getting water. A farm well helps crops weather dry spells.',
   },
   fire: {
     site: 'shop', sector: 'industry', duration: 38, icon: 'spark', chance: .06,
-    support: ['well'], cost: {gold:9,resource:4},
+    support: ['well'], cost: {gold:36,resource:16},
     title: 'Workshop fire', message: 'A small fire has started by the workshop. Water buckets are ready.',
     recovery: 'The flames are out. A town well helps crews contain future fires.',
   },
   storm: {
     site: 'fernbank-nursery', sector: 'environment', duration: 44, icon: 'waves', chance: .05,
-    support: ['rangersLodge'], cost: {gold:5,resource:6},
+    support: ['rangersLodge'], cost: {gold:28,resource:20},
     title: 'Fernbank storm', message: 'A heavy shower is passing over the nursery.',
     recovery: 'The rain is easing. Rangers help Fernbank prepare for severe weather.',
   },
   accident: {
     site: 'coppercross-market', sector: 'commerce', duration: 40, icon: 'storage', chance: .06,
-    support: ['tradersHall','weighHouse','exchange'], cost: {gold:7,resource:0},
+    support: ['tradersHall','weighHouse','exchange'], cost: {gold:18,resource:0},
     title: 'Market mishap', message: 'A stack of crates toppled at Coppercross. Everyone is safe.',
     recovery: 'The crates are gathered. Better market facilities make handling goods safer.',
   },
@@ -54,15 +54,16 @@ export function incidentChance(state,kind) {
 
 function spendRecoveryCost(state, spec) {
   const district = state.districts[spec.sector];
-  const gold = Math.min(spec.cost.gold,Math.floor(state.gold*spendingLimits.gold));
-  const resource = Math.min(spec.cost.resource,Math.floor(district.resource*spendingLimits.resource));
+  const scale = Math.min(recoveryBudget.maxScale,1+(district.level-1)*recoveryBudget.perLevel);
+  const gold = Math.min(Math.round(spec.cost.gold*scale),Math.floor(state.gold*recoveryBudget.goldShare));
+  const resource = Math.min(Math.round(spec.cost.resource*scale),Math.floor(district.resource*recoveryBudget.resourceShare));
   state.gold -= gold;
   district.resource -= resource;
   return {gold,resource};
 }
 
 function restoreCost(value, maximum) {
-  return Number.isSafeInteger(value) && value >= 0 && value <= maximum ? value : 0;
+  return Number.isSafeInteger(value) && value >= 0 && value <= Math.round(maximum*recoveryBudget.maxScale) ? value : 0;
 }
 
 export function restoreIncidents(value, state) {

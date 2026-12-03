@@ -100,15 +100,15 @@ test('recovery spends the right balances once, even after reload, and caps tight
     const state = newSettlement();
     state.time = 120;
     state.incidents = {nextAt:120,lastKind:null,active:null};
-    state.gold = 100;
-    state.districts[spec.sector].resource = 100;
+    state.gold = 200;
+    state.districts[spec.sector].resource = 200;
     const kinds = Object.keys(townIncidents);
     const previous = kinds.slice(0,kinds.indexOf(kind));
     const roll = previous.reduce((total,id)=>total+incidentChance(state,id),0)+incidentChance(state,kind)/2;
     stepIncidents(state,()=>roll);
     assert.deepEqual(activeTownIncident(state).active.cost,spec.cost);
-    assert.equal(state.gold,100-spec.cost.gold);
-    assert.equal(state.districts[spec.sector].resource,100-spec.cost.resource);
+    assert.equal(state.gold,200-spec.cost.gold);
+    assert.equal(state.districts[spec.sector].resource,200-spec.cost.resource);
     const reloaded = decodeSettlement(JSON.stringify(state));
     reloaded.time += 2;
     stepIncidents(reloaded,()=>0);
@@ -136,4 +136,31 @@ test('free incidents from an older save stay free after the update', () => {
   assert.deepEqual(activeTownIncident(restored).active.cost,{gold:0,resource:0});
   assert.equal(restored.gold,state.gold);
   assert.deepEqual(restored.districts,state.districts);
+});
+
+test('larger districts pay more for recovery and retain the recorded fee on reload', () => {
+  for (const [level,gold,resource] of [[1,36,16],[5,65,29],[10,79,35],[30,79,35]]) {
+    const state = newSettlement();
+    state.time = 120;
+    state.incidents = {nextAt:120,lastKind:null,active:null};
+    state.gold = 500;
+    state.districts.industry = {...state.districts.industry,level,resource:200};
+    const roll = incidentChance(state,'outbreak')+incidentChance(state,'drought')+incidentChance(state,'fire')/2;
+    stepIncidents(state,()=>roll);
+    assert.deepEqual(activeTownIncident(state).active.cost,{gold,resource});
+    assert.equal(state.gold,500-gold);
+    assert.equal(state.districts.industry.resource,200-resource);
+    assert.deepEqual(decodeSettlement(JSON.stringify(state)).incidents,state.incidents);
+  }
+});
+
+test('a young town pays a share of its available balances for the same fire', () => {
+  const state = newSettlement();
+  state.time = 120;
+  state.incidents = {nextAt:120,lastKind:null,active:null};
+  const roll = incidentChance(state,'outbreak')+incidentChance(state,'drought')+incidentChance(state,'fire')/2;
+  stepIncidents(state,()=>roll);
+  assert.deepEqual(activeTownIncident(state).active.cost,{gold:11,resource:3});
+  assert.equal(state.gold,23);
+  assert.equal(state.districts.industry.resource,8);
 });
