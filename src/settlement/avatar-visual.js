@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {assetObject} from '../view/models.js';
+import {bindAvatarGrip} from './avatar-grip.js';
 import {elevation} from './landscape.js';
 import {bridgeLane,settlementBounds} from './definitions.js';
 import {avatarGoods,readAvatarLook} from './avatar-profile.js';
@@ -37,12 +38,12 @@ function plate(parent,x,y,z,color,emblem,flipped=false){
 
 // A short, tapered cloth ribbon identifies the envoy from the back as well.
 function ribbon(group,outfit){
-  const shoulder=new THREE.Group();shoulder.position.set(-.30,1.36,-.18);group.add(shoulder);
-  const geometry=new THREE.PlaneGeometry(.16,.52,3,6);
+  const shoulder=new THREE.Group();shoulder.position.set(-.196,.80,-.16);group.add(shoulder);
+  const geometry=new THREE.PlaneGeometry(.135,.36,3,6);
   const verts=geometry.attributes.position;
   for(let i=0;i<verts.count;i++){
-    const x=verts.getX(i),t=(.26-verts.getY(i))/.52;
-    verts.setXYZ(i,x*(1-.36*t)-.065*t,-t*.50,-.13*t-.045*Math.sin(t*3));
+    const x=verts.getX(i),t=(.18-verts.getY(i))/.36;
+    verts.setXYZ(i,x*(1-.36*t)-.038*t,-t*.35,-.08*t-.026*Math.sin(t*3));
   }
   geometry.computeVertexNormals();
   const material=matte(outfit.accent);material.side=THREE.DoubleSide;
@@ -75,7 +76,7 @@ function wardrobeDye(original,color) {
 export function makeAvatarVisual(scene,assets,person,cosmetics) {
   const top=avatarGoods[cosmetics.outfit],back=avatarGoods[cosmetics.accessory],emblem=avatarGoods[cosmetics.emblem];
   const hat=avatarGoods[cosmetics.headwear],bottom=avatarGoods[cosmetics.bottom],prop=avatarGoods[cosmetics.handheld];
-  const cape=cosmetics.accessory.endsWith('-cape');
+  const cape=Boolean(back.cape);
   const asset=assets.keeper;
   const group=new THREE.Group();
   const body=assetObject(asset,height*Math.max(...asset.size)/asset.size.y);
@@ -90,7 +91,10 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
       node.userData.avatarMaterial=true;
     } else if(/_(Body|Arm|Hat|Leg)/i.test(node.name)){
       const piece=/_Hat/i.test(node.name)?hat:/_Leg/i.test(node.name)?bottom:top;
-      if(piece===hat)node.scale.fromArray(hat.scale);
+      if(piece===hat){
+        node.scale.fromArray(hat.scale);
+        node.position.y+=hat.lift;
+      }
       node.material=wardrobeDye(node.material,piece.color);
       node.userData.avatarMaterial=true;
     }
@@ -98,8 +102,8 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
   if(!cape&&back.color) {
     const pack=assetObject(assets.sack,cosmetics.accessory==='lodge-pack' ? .47 : .36);
     pack.name='avatar-pack';
-    pack.position.set(.13,height*.45,-.29);
-    pack.rotation.set(.06,.23,.15);
+    pack.position.set(.04,cosmetics.accessory==='lodge-pack' ? .56 : .58,-.365);
+    pack.rotation.set(1.12,.23,.12);
     pack.traverse(node=>{
       if(!node.isMesh)return;
       node.material=node.material.clone();
@@ -110,14 +114,9 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
   }
   const scarf=ribbon(group,top);
   // The crest remains distinct on phone screens without a floating name tag.
-  plate(group,.14,height*.325,.29,emblem.color,cosmetics.emblem);
+  plate(group,.10,height*.345,.266,emblem.color,cosmetics.emblem);
   const socket=body.getObjectByName('handslotr')??body.getObjectByName('handslot.r');
-  const held=socket&&prop.model&&assets[prop.model]?assetObject(assets[prop.model],prop.size):null;
-  const socketSpin=new THREE.Quaternion(),rootSpin=new THREE.Quaternion();
-  if(held){
-    held.name='avatar-handheld';
-    socket.add(held);
-  }
+  const grip=bindAvatarGrip(group,socket,assets[prop.model],prop.model,prop.size);
   const mixer=new THREE.AnimationMixer(body);
   const action=name=>{
     const clip=[...asset.animations,...assets.workAnimations.animations].find(a=>a.name===name);
@@ -138,13 +137,7 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
     animationTime+=dt;
     scarf.rotation.x=(person.moving?-.20:-.04)+Math.sin(animationTime*8)*.085;
     mixer.update(dt);
-    if(held){
-      // Follow the animated grip, but keep a mug/book upright rather than tumbling.
-      socket.getWorldQuaternion(socketSpin);
-      group.getWorldQuaternion(rootSpin);
-      held.quaternion.copy(socketSpin).invert().multiply(rootSpin);
-      held.position.set(0,-.11,.035).applyQuaternion(held.quaternion);
-    }
+    grip?.update();
   }
   function dispose(){
     mixer.stopAllAction();mixer.uncacheRoot(body);group.removeFromParent();

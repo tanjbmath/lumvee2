@@ -5,9 +5,9 @@ export const avatarDefaults = Object.freeze({
 });
 
 export const avatarGoods = Object.freeze({
-  'canvas-cap': {slot:'headwear',name:'Canvas Cap',price:0,color:'#98734b',scale:[.77,.40,.77],effect:'A low canvas cap with a small brim.'},
-  'orchard-hat': {slot:'headwear',name:'Orchard Hat',price:2800,color:'#718750',scale:[1,.67,1],effect:'A wide green brim for sunny walks.'},
-  'moonpoint-hat': {slot:'headwear',name:'Moonpoint Hat',price:7800,color:'#674598',scale:[.89,1.02,.89],effect:'A tall plum-colored hat for stargazing.'},
+  'canvas-cap': {slot:'headwear',name:'Canvas Cap',price:0,color:'#98734b',scale:[.86,.79,.86],lift:.12,effect:'A canvas cap with a compact brim.'},
+  'orchard-hat': {slot:'headwear',name:'Orchard Hat',price:2800,color:'#718750',scale:[1,.72,1],lift:.08,effect:'A wide green brim for sunny walks.'},
+  'moonpoint-hat': {slot:'headwear',name:'Moonpoint Hat',price:7800,color:'#674598',scale:[.89,1.02,.89],lift:.04,effect:'A tall plum-colored hat for stargazing.'},
   'trail-blue': {slot:'outfit',name:'Alderbrook Blue Tunic',price:0, color:'#397a9b', accent:'#aecce2',effect:'A blue traveling tunic.'},
   'orchard-green': {slot:'outfit',name:'Orchard Green Tunic',price:3200, color:'#657d42',accent:'#d6d28a',effect:'An orchard-green tunic.'},
   sunfire: {slot:'outfit',name:'Sunfire Tunic',price:6500,color:'#b2583d',accent:'#f6b66c',effect:'A warm copper-colored tunic.'},
@@ -17,9 +17,9 @@ export const avatarGoods = Object.freeze({
   'heather-trousers': {slot:'bottom',name:'Heather Trousers',price:5600,color:'#805075',effect:'Heather-purple trousers and matching boots.'},
   'no-cape': {slot:'accessory',name:'No Cape or Pack',price:0,effect:'Keep your shoulders clear.'},
   'envoy-satchel': {slot:'accessory',name:'Messenger Satchel',price:0,color:'#a96d3d',effect:'A small messenger pouch at your back.'},
-  'wayfinder-cape': {slot:'accessory',name:'Wayfinder Cape',price:2600,color:'#306f72',effect:'A short teal cape that moves as you walk.'},
+  'wayfinder-cape': {slot:'accessory',name:'Wayfinder Cape',cape:true,price:2600,color:'#306f72',effect:'A short teal cape that moves as you walk.'},
   'lodge-pack': {slot:'accessory',name:'Lodge Pack',price:4800,color:'#81603f',effect:'A larger leather pack with brass trim.'},
-  'festival-cape': {slot:'accessory',name:'Festival Cape',price:8500,color:'#ad5247',effect:'A festival-red cape that moves as you walk.'},
+  'festival-cape': {slot:'accessory',name:'Festival Cape',cape:true,price:8500,color:'#ad5247',effect:'A festival-red cape that moves as you walk.'},
   'empty-hands': {slot:'handheld',name:'Empty Hands',price:0,effect:'Carry nothing on your rounds.'},
   'trail-mug': {slot:'handheld',name:'Trail Mug',price:2200,model:'mug',size:.51,effect:'A little tankard to carry through town.'},
   'story-journal': {slot:'handheld',name:'Story Journal',price:6300,model:'openJournal',size:.70,effect:'An open book for your next discovery.'},

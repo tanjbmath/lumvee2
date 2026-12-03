@@ -7,3 +7,7 @@ shows an equipped envoy; append `?view=back` for the rear view.
 
 This preview reuses the game's avatar renderer. The shipped store loads only
 the WebP thumbnails, without spinning up another 3D renderer.
+
+For fitting checks, append `&fit&view=front` (or `view=back`) to see
+the item on the model. `&pose=walk&time=0.42` samples a walking frame;
+`&close` frames the hand and torso.

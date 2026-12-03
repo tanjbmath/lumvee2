@@ -16,8 +16,11 @@ const assets = Object.fromEntries(await Promise.all(Object.entries(inputs).map(a
 const params = new URLSearchParams(location.search);
 const id = params.get('item');
 const product = Object.hasOwn(avatarGoods,id) ? avatarGoods[id] : null;
-const size = product ? 224 : 704;
-const back = product ? product.slot==='accessory' : params.get('view')==='back';
+const audit = params.has('fit');
+const size = audit ? 448 : product ? 224 : 704;
+const walk = params.get('pose')==='walk';
+const time = Math.min(2,Math.max(0,Number(params.get('time'))||.08));
+const back = params.has('view') ? params.get('view')==='back' : product?.slot==='accessory';
 const look = product ? {...avatarDefaults,[product.slot]:id} : {
   ...avatarDefaults,headwear:'moonpoint-hat',outfit:'sunfire',bottom:'river-trousers',
   accessory:'wayfinder-cape',handheld:'story-journal',emblem:'sunburst',
@@ -30,14 +33,14 @@ key.position.set(-3,5,4); scene.add(key);
 const fill = new THREE.DirectionalLight('#d2e4ff',.95);
 fill.position.set(2,3,-4); scene.add(fill);
 
-const actor = makeAvatarVisual(scene,assets,{x:0,z:0,facing:0,moving:false},look);
-actor.draw(.08,true);
+const actor = makeAvatarVisual(scene,assets,{x:0,z:0,facing:0,moving:walk},look);
+for(let t=0;t<time;t+=1/60)actor.draw(Math.min(1/60,time-t),true);
 actor.group.position.set(0,0,0);
 let subject = actor.group;
 const partName = product?.slot==='emblem' ? 'avatar-crest-front' :
   product?.slot==='handheld' && product.model ? 'avatar-handheld' :
-  product?.slot==='accessory' && product.color && !id.endsWith('-cape') ? 'avatar-pack' : null;
-if(partName){
+  product?.slot==='accessory' && product.color && !product.cape ? 'avatar-pack' : null;
+if(partName&&!audit){
   const part=actor.group.getObjectByName(partName);
   scene.attach(part);
   actor.group.visible=false;
@@ -50,10 +53,12 @@ subject.traverseVisible(mesh=>{
 });
 const center = bounds.getCenter(new THREE.Vector3());
 const extent = bounds.getSize(new THREE.Vector3());
-const crop = product?.slot==='headwear' ? [.78,.40] : product?.slot==='outfit' ? [.50,.43] :
+const crop = audit ? (params.has('close') ? [.39,.37] : null) :
+  product?.slot==='headwear' ? [.78,.40] : product?.slot==='outfit' ? [.50,.43] :
   product?.slot==='bottom' ? [.26,.39] : null;
 if(crop)center.y=bounds.min.y+extent.y*crop[0];
 const half = Math.max(extent.y,extent.x,extent.z)*(crop?.[1]??.64);
+if(params.has('close'))center.x-=.20;
 if(subject===actor.group&&!crop){
   const pad = new THREE.Mesh(new THREE.CylinderGeometry(.86,.92,.085,48),
     new THREE.MeshStandardMaterial({color:'#9c995f',roughness:.95}));
