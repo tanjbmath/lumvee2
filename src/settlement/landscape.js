@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadDistance, roadPaths } from './layout.js';
-import { landPlots, riverAt as river, riverHalfWidth as riverWidth, sectorAt, shoreline, workSites } from './definitions.js';
+import { freightRail, landPlots, riverAt as river, riverHalfWidth as riverWidth, sectorAt, shoreline, workSites } from './definitions.js';
 
 export function randomSource(seed) {
   return () => {
@@ -270,6 +270,12 @@ export function landscapeDecor() {
   add('wood', fire.x, fire.z, .85, .62);
   return decor.filter(({name,x,z})=>z < shoreline(x) - 1.6
     && (!['pine','treeLarge','treeSmall'].includes(name) || (z < sandLine(x)+.5 && !inClearing(x,z,.55))));
+}
+
+export function onFreightRightOfWay({name,x,z}) {
+  const tall = ['pine','treeLarge','treeSmall'].includes(name);
+  const terminal = x>=freightRail.start-1 && x<freightRail.dock+.5 && z>-15 && z<-7.4;
+  return terminal || (x>=freightRail.start && Math.abs(z-freightRail.z)<(tall?2.3:1.05));
 }
 
 export function addInstances(scene, decor, assets) {

@@ -46,7 +46,7 @@ export function publicScene(state,village,running){
     discoveries:state.discoveries.filter(s=>typeof s==='string'),
     recruits:{...state.recruits},ownedPlots:[...state.ownedPlots],
     trade:{stock:[...state.trade.stock],staffed:state.trade.staffed,horseUnlocked:state.trade.horseUnlocked,
-      cart:state.trade.cart?pick(state.trade.cart,['phase','elapsed','capacity','order','cargo','horse']):null},
+      cart:state.trade.cart?pick(state.trade.cart,['phase','elapsed','capacity','order','cargo','horse','rail']):null},
     crops:state.crops,cropField:state.cropField,cow:state.cow?pick(state.cow,cowKeys):null,felledAt:state.felledAt,
     citizens:village.people.map(p=>Object.fromEntries(personKeys.map(k=>[k,p[k]??null]))),
   });

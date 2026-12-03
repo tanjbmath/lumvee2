@@ -1,10 +1,10 @@
 import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, goldStore, healthClinic, isPlotShelter,
   landPlots, sectors, startingBuildings, tuning } from './definitions.js';
-import { eraModel, hasMedievalModel, medievalEra } from './building-eras.js';
+import { eraModel, hasIndustrialModel, hasMedievalModel, industrialEra, medievalEra } from './building-eras.js';
 import { animalRewards, animalRoutes } from './roaming-animals.js';
 import { placementProblem } from './layout.js';
-import { existingMilestone, forestProgress, townshipMilestone } from './progression.js';
-import { advanceTrade, newTrade, validTrade } from './trade.js';
+import { districtIndustrialProgress, existingMilestone, forestProgress, townshipMilestone } from './progression.js';
+import { advanceTrade, newTrade, railServiceOpen, validTrade } from './trade.js';
 import { recruitSite, validRecruits } from './recruits.js';
 import { developmentWeights, recruitmentChance } from './rarity.js';
 import { newCow, pastureOf, stepCow, validFarmExtras } from './husbandry.js';
@@ -347,7 +347,15 @@ export function settleLesson(state, request, result, random = Math.random) {
   const cost = upgradeCost(state, sector);
   const discount = 0.78 + 0.22 * (1 - clamp(strength, 0, 1));
   const districtBuildings = state.buildings.filter(pose => pose.sector === sector && hasMedievalModel(pose.kind));
-  const medievalDistrict = districtBuildings.some(pose => pose.era === medievalEra);
+  const medievalDistrict = districtBuildings.some(pose => pose.era === medievalEra || pose.era === industrialEra);
+  const industrial = districtIndustrialProgress(state,sector);
+  if (industrial.converted || industrial.ready) {
+    const target = industrial.converted ? industrial.sites.find(pose=>pose.era!==industrialEra) : industrial.first;
+    if (target) {
+      const pose = {...target,era:industrialEra,level:target.level+1};
+      return startLessonProject(state,request,pose,true,strength,cost,discount);
+    }
+  }
   // Use the stable building order and let a queued project settle before the
   // next quiz. Existing jobs and saved sites retain their identity and pose.
   if (medievalDistrict || forestProgress(state).ready) {
@@ -397,7 +405,7 @@ export function settleLesson(state, request, result, random = Math.random) {
   }
   // Transport is permanent and applies only to shipments created after the unlock.
   if (sector==='commerce' && state.recruits.commerce && state.districts.commerce.level>=4
-    && !state.trade.horseUnlocked && random()<recruitmentChance(result)) {
+    && !railServiceOpen(state) && !state.trade.horseUnlocked && random()<recruitmentChance(result)) {
     state.gold-=Math.floor(cost.gold*discount);
     state.districts[sector].resource-=Math.floor(cost.resource*discount);
     state.lessons.push({id,activity});
@@ -481,7 +489,8 @@ export function settleLesson(state, request, result, random = Math.random) {
     const buildingRoll = mixed ? (roll < improvementStart ? roll : roll - improvementChance) / (1 - improvementChance) : roll;
     let pick = buildingRoll * weighted.reduce((sum, weight) => sum + weight, 0);
     pose = options.find((_, i) => (pick -= weighted[i]) < 0) ?? options.at(-1);
-    if (medievalDistrict && hasMedievalModel(pose.kind)) pose.era = medievalEra;
+    if (industrial.converted && hasIndustrialModel(pose.kind)) pose.era = industrialEra;
+    else if (medievalDistrict && hasMedievalModel(pose.kind)) pose.era = medievalEra;
   } else {
     const spec = sectors[sector];
     const kinds = new Set([...spec.developments,spec.mature,...allStarters.filter(item => item.sector === sector).map(item => item.kind)]);

@@ -1,6 +1,42 @@
-import { goldStore } from './definitions.js';
+import { buildings, expansionBuildings, goldStore, healthClinic, sectors, startingBuildings } from './definitions.js';
 
 export const medievalEra = 'medieval';
+export const industrialEra = 'industrial';
+const industrialModels = {
+  joinery:'mill', workshop:'depot', sawmill:'depot', forge:'foundry', brassForge:'foundry', mine:'depot',
+  cabin:'cottage', cottageRed:'rowhouse', cottageBlue:'villa', roseCottage:'gable', guestHouse:'hotel',
+  well:'water-tower', farmWell:'water-tower', greenWell:'water-tower', careSpring:'water-tower',
+  mill:'grain-mill', cloverMill:'grain-mill', granary:'warehouse',
+  lodge:'hotel', hearthHall:'assembly', school:'academy', studyTower:'institute',
+  readingRoom:'villa', owlArchive:'academy', mapmakersTower:'institute',
+  tradersHall:'hotel', weighHouse:'warehouse', rangersLodge:'cottage',
+  clinic:'clinic', apothecary:'storefront', birchInfirmary:'clinic', recoveryLodge:'hotel',
+};
+const industrialOpenSites = {
+  field:'field', secondField:'field', pasture:'pasture', orchard:'orchard', lanternPost:'lamp', smithYard:'smith',
+  camp:'bandstand', market:'booth', festivalTent:'bandstand', storyPavilion:'bandstand',
+  tradeStall:'market', greenMarket:'market', exchange:'market',
+  nursery:'glasshouse', gardenGate:'gate', restGarden:'garden',
+};
+const industrialNames = {
+  joinery:'Timberworks Steam Sawmill', workshop:'Timber Dispatch Depot', sawmill:'Alder Timber Works',
+  forge:'Flint Foundry', brassForge:'Brassleaf Foundry', mine:'Stonegate Loading Works',
+  cabin:'Greenroof Brick Cottage', cottageRed:'Rowan Terrace', cottageBlue:'Bluebell Villa', roseCottage:'Rosehip Gables',
+  well:'Hearthside Waterworks', farmWell:'Sunmeadow Pump Station', greenWell:'Fernbank Pump Station', careSpring:'Willowrest Water Tower',
+  mill:'Windwhistle Roller Mill', cloverMill:'Cloverwind Roller Mill', granary:'Sunmeadow Grain Store',
+  camp:'Lantern Bandstand', market:'Ribbon Fair Kiosk', festivalTent:'Festival Bandstand', storyPavilion:'Storytellers’ Bandstand',
+  school:'Owlcrest Technical School', studyTower:'Owlcrest Survey Institute', mapmakersTower:'Mapmakers’ Survey Institute',
+  exchange:'Coppercross Freight Exchange', nursery:'Fernbank Glasshouse', gardenGate:'Fernbank Iron Gate',
+  clinic:'Willowrest District Clinic', birchInfirmary:'Birch District Infirmary',
+};
+export const hasIndustrialModel = kind => Object.hasOwn(industrialModels,kind) || Object.hasOwn(industrialOpenSites,kind);
+export const industrialOpenSite = pose => pose.era === industrialEra ? industrialOpenSites[pose.kind] : undefined;
+const districtByKind = Object.fromEntries([
+  ...Object.entries(sectors).flatMap(([sector,{developments,mature}])=>[...developments,mature].map(kind=>[kind,sector])),
+  ...[...startingBuildings,...expansionBuildings,healthClinic].map(({kind,sector})=>[kind,sector]),
+  ['secondField','agriculture'], ['pasture','agriculture'], ['lanternPost','residential'], ['smithYard','industry'],
+]);
+export const buildingName = pose => (pose?.era===industrialEra && industrialNames[pose.kind]) || buildings[pose?.kind]?.name;
 
 // The scene model can change while the site's kind, doors and simulation
 // footprint stay fixed. Open fields and standalone props keep their own art.
@@ -22,8 +58,11 @@ const medievalModels = {
 
 export const hasMedievalModel = kind => Object.hasOwn(medievalModels,kind);
 export function eraModel(pose) {
-  if (pose.era !== medievalEra || pose.id?.startsWith('store-') || Object.hasOwn(goldStore,pose.kind)
-    || !hasMedievalModel(pose.kind)) return null;
+  if (pose.id?.startsWith('store-') || Object.hasOwn(goldStore,pose.kind)) return null;
+  if (pose.era === industrialEra && hasIndustrialModel(pose.kind) && districtByKind[pose.kind]===pose.sector) {
+    return industrialOpenSite(pose) ? 'industrial/open' : `industrial/${industrialModels[pose.kind]}`;
+  }
+  if (pose.era !== medievalEra || !hasMedievalModel(pose.kind)) return null;
   const model = medievalModels[pose.kind];
   return model === 'gardenGazebo' || model === 'stonePath' ? model : `medieval/${model}`;
 }

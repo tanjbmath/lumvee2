@@ -2,19 +2,20 @@ import './style.css';
 import '../toy-ui.css';
 import { adviceTopic, advise } from './advisor.js';
 import { createCitizens } from './citizens.js';
-import { buildings, buildAreas, goldStore, landPlots, sectorAt, sectors, tuning } from './definitions.js';
+import { buildings, buildAreas, freightRail, goldStore, landPlots, sectorAt, sectors, tuning } from './definitions.js';
 import { fillSymbols, symbol } from './icons.js';
 import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
 import { animalRewards } from './roaming-animals.js';
-import { forestProgress } from './progression.js';
+import { districtIndustrialProgress, forestProgress, timberworksProgress } from './progression.js';
+import { buildingName, industrialEra, medievalEra } from './building-eras.js';
 import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
   placeStoreItem, settleLesson, startPlotBuilding, stepSettlement, storeBuildSites, upgradeCost } from './simulation.js';
-import { marketCapacity, marketOpen, collectionReady, requestCollection } from './trade.js';
+import { marketCapacity, marketOpen, collectionReady, railServiceOpen, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
 import { bindVisits } from './visit-ui.js';
 
@@ -131,6 +132,7 @@ const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
       // Hide synchronously, before the next simulation/HUD update.
       storageFull.hidden = true;
       wakeDistrict('commerce');
+      if (state.trade.cart.rail) viewFreightTerminal();
       updateStats();
       void save();
     });
@@ -261,6 +263,12 @@ function jumpToDistrict(id) {
   view.lookAt(x,z + 2.2,true);
 }
 
+function viewFreightTerminal() {
+  clearCitizen(false);
+  view.lookAt(freightRail.platform.x+2,freightRail.platform.z,true);
+  view.zoom(.69);
+}
+
 function updateSelection() {
   for (const [id,button] of Object.entries(sectorButtons)) button.setAttribute('aria-pressed',String(id === selected));
   if (design) { drawLayout(); return; }
@@ -280,11 +288,12 @@ function updateSelection() {
     <div class="district-details"><span>${spec.currency}</span><strong id="district-resource"></strong></div>
     <div id="activity-bar" class="activity-bar" role="meter" aria-label="District activity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
     ${selected === 'healthcare' ? '<p id="district-health" class="selection-copy"></p>' : ''}
-    ${selected === 'commerce' ? '<p id="district-trade" class="selection-copy"></p>' : ''}
+    ${selected === 'commerce' ? '<p id="district-trade" class="selection-copy"></p><button id="freight-terminal" class="text-btn" type="button" hidden>View freight terminal</button>' : ''}
     <p id="district-progress" class="selection-copy"></p>
     <button id="district-lesson" class="primary-btn" type="button" hidden>${symbol('spark')} Start a MiniSTEP challenge</button>`;
   bind('close-district',clearDistrict);
   bind('district-lesson',() => openLesson(selected));
+  if (selected==='commerce') bind('freight-terminal',viewFreightTerminal);
   updateStats();
 }
 
@@ -393,7 +402,7 @@ function drawLayout() {
     for(const item of items){
       const button=document.createElement('button');
       button.className='text-btn';button.type='button';
-      button.innerHTML=`<span>${buildings[item.kind].name}</span>${symbol('arrow')}`;
+      button.innerHTML=`<span>${buildingName(item)}</span>${symbol('arrow')}`;
       button.addEventListener('click',()=>startPlacement(item));
       list.append(button);
     }
@@ -644,7 +653,7 @@ function openGuide() {
       <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
       <div>${symbol('eye')} <span>Tap a citizen to wake them if resting, see what they’re doing and follow them up close.</span></div>
       <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
-      <div>${symbol('shop')} <span>When Coppercross fills its storage, a cart comes automatically if the market is active. Tap the crate badge to call it immediately. The badge disappears once the cart is called. Gold arrives when the loaded cart leaves.</span></div>
+      <div>${symbol('shop')} <span>When Coppercross fills its storage, a freight wagon comes automatically if the market is active. Industrial Coppercross uses a train. Tap the crate badge to call a shipment. Gold arrives when the load leaves town.</span></div>
       <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
       <div>${symbol('design')} <span>Open Design mode, tap a building, drag or rotate it, then tap the check mark. Tap Play to resume.</span></div>
       <div>${symbol('arrow')} <span>Visit a friend through the eastern wagon road. Share a private invitation code and explore together.</span></div>
@@ -660,16 +669,29 @@ function openGuide() {
 }
 
 function openMilestones() {
+  const timberworks = progress.ready ? timberworksProgress(state) : null;
+  const goals = list => `<ul class="milestone-goals">${list.map(({label,current,target})=>`
+      <li><span>${label}</span><strong>${count(Math.min(current,target))} / ${count(target)}</strong>${current >= target ? symbol('check') : ''}</li>`).join('')}</ul>`;
+  const districtGoals = timberworks?.converted && timberworks.converted===timberworks.sites.length
+    ? Object.keys(sectors).filter(id=>id!=='industry').map(id=>{
+      const {sites,converted,ready}=districtIndustrialProgress(state,id,timberworks);
+      const status = converted ? `${converted} / ${sites.length} rebuilt` : ready ? 'Ready' : 'Preparing';
+      return `<li><span>${sectors[id].name}</span><strong>${status}</strong>${converted===sites.length && converted>0 ? symbol('check') : ''}</li>`;
+    }).join('') : '';
   setDialog(`
     <h2 id="dialog-title">Village milestones</h2>
     <div class="milestone-current">
       <span data-symbol="leaf"></span>
       <div><small>Forest Epoch</small><strong>${progress.stage.title}</strong></div>
     </div>
-    ${progress.ready ? '<p>District upgrades can now rebuild existing sites in Medieval style.</p>' :
-      `<h3 class="milestone-next">${progress.next.title}</h3>
-      <ul class="milestone-goals">${progress.goals.map(({label,current,target})=>`
-        <li><span>${label}</span><strong>${count(Math.min(current,target))} / ${count(target)}</strong>${current >= target ? symbol('check') : ''}</li>`).join('')}</ul>`}`);
+    ${timberworks ? `
+      <p>District upgrades can rebuild existing sites in Medieval style.</p>
+      <h3 class="milestone-next">Industrial Timberworks</h3>
+      ${timberworks.converted ? `<p>${timberworks.converted} of ${timberworks.sites.length} Timberworks sites rebuilt.</p>`
+        : timberworks.ready ? '<p>Timberworks is ready for its next era. Complete a district challenge to begin.</p>'
+          : goals(timberworks.goals)}
+      ${districtGoals ? '<h3 class="milestone-next">Industrial districts</h3><p>Districts can start Industrial work at level 6 after finishing their Medieval rebuilds.</p><ul class="milestone-goals">'+districtGoals+'</ul>' : ''}
+      ` : `<h3 class="milestone-next">${progress.next.title}</h3>${goals(progress.goals)}`}`);
   fillSymbols(el('dialog-content'));
 }
 
@@ -776,9 +798,10 @@ async function completeLesson(event) {
 function updateStats() {
   updateCitizen();
   const epochLabel = document.querySelector('.epoch-name');
-  if (epochLabel.textContent === 'Forest Epoch' && state.buildings.some(pose => pose.era)) {
-    epochLabel.textContent = 'Forest & Medieval';
-  }
+  const epoch = state.buildings.some(pose=>pose.era===industrialEra && pose.sector!=='industry') ? 'Industrial Epoch'
+    : state.buildings.some(pose=>pose.era===industrialEra) ? 'Industrial Timberworks'
+    : state.buildings.some(pose=>pose.era===medievalEra) ? 'Forest & Medieval' : 'Forest Epoch';
+  if (epochLabel.textContent!==epoch) epochLabel.textContent=epoch;
   const gold = el('gold'), total = count(state.gold);
   gold.textContent = narrowHud.matches && state.gold >= 10_000 ? compactGold.format(state.gold) : total;
   gold.parentElement.setAttribute('aria-label',`Open village store, ${total} Gold`);
@@ -805,7 +828,14 @@ function updateStats() {
     button.classList.toggle('eligible',eligible);
     challenge.hidden = !eligible || design;
     button.classList.toggle('working',state.jobs.some(job => job.pose.sector === id));
-    if (storageFull) storageFull.hidden = design || !collectionReady(state);
+    if (storageFull) {
+      const label=railServiceOpen(state)?'Call freight train':'Call cart';
+      if (storageFull.title!==label) {
+        storageFull.title=label;
+        storageFull.setAttribute('aria-label',`${label} to collect goods`);
+      }
+      storageFull.hidden = design || !collectionReady(state);
+    }
   }
   const patients = village.people.filter(person => person.careSlot != null).length;
   if (!design || activeTopic === undefined) activeTopic = adviceTopic(state,patients);
@@ -828,12 +858,15 @@ function updateStats() {
   }
   if (selected === 'commerce') {
     const { stock,cart } = state.trade;
+    const rail=railServiceOpen(state);
+    const transport=cart?.rail?'freight train':'wagon';
+    el('freight-terminal').hidden=!rail;
     const status = !state.trade.staffed ? 'Trade paused while Saffron recovers.'
       : !marketOpen(state) ? 'Trade paused. Tap the market badge to wake Coppercross.'
-      : cart?.phase === 'inbound' ? 'A cart is on its way.'
-      : cart?.phase === 'loading' ? 'Loading the cart.'
+      : cart?.phase === 'inbound' ? `A ${transport} is on its way.`
+      : cart?.phase === 'loading' ? `Loading the ${transport}.`
       : cart?.phase === 'outbound' ? 'The shipment is on its way out.'
-      : 'Collecting goods for the next shipment.';
+      : rail ? 'Collecting goods for the next train.' : 'Collecting goods for the next shipment.';
     el('district-trade').textContent = `${stock.length} of ${marketCapacity(state)} loads stored. ${status}`;
   }
   const activity = Math.floor(district.activity);
@@ -1062,9 +1095,12 @@ async function start() {
           village.rebuild();
           for (const job of completed) view.reveal(job.pose);
           const [first] = completed;
-          const name = buildings[first.pose.kind].name;
+          const name = buildingName(first.pose);
           let message = completed.length > 1 ? 'The crews have finished their projects!'
             : first.upgrade ? `${name} has been improved!` : `${name} is ready!`;
+          if (completed.some(job=>job.pose.id==='coppercross-market' && job.pose.era===industrialEra)) {
+            message='Coppercross rail freight is ready for the next shipment.';
+          }
           if (progress.ready && !previous.ready) message = 'Alderbrook has met its Forest milestones.';
           else if (progress.stageIndex > previous.stageIndex) message += ` Alderbrook is now a ${progress.stage.title.toLowerCase()}.`;
           notice(message,4800);

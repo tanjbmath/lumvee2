@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#22362c">
+  <title>Industrial Alderbrook · Lumvee: Epochs</title>
+</head>
+<body>
+  <main>
+    <div id="world" tabindex="0" aria-label="Alderbrook preview. Drag to pan, scroll to zoom, or shift-drag to rotate."></div>
+    <div id="world-markers" aria-hidden="true"></div>
+    <header class="preview-title">
+      <span>Lumvee: Epochs preview</span>
+      <h1>Industrial Alderbrook</h1>
+    </header>
+    <div id="loading" role="status">Loading Alderbrook…</div>
+    <section class="controls" aria-label="Preview controls" hidden>
+      <p id="stage" aria-live="polite"></p>
+      <div class="buttons">
+        <select id="district" aria-label="District"></select>
+        <select id="era" aria-label="Compare era">
+          <option value="industrial">Industrial</option>
+          <option value="medieval">Medieval</option>
+        </select>
+        <button id="pause" type="button" aria-pressed="false">Pause</button>
+        <button id="terminal" type="button" hidden>Freight train</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

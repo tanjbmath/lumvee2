@@ -6,7 +6,10 @@ import { occupied } from './simulation.js';
 import { createMedievalWardrobe } from './medieval-citizens.js';
 import { createTownIncidentScene } from './town-incident-scene.js';
 import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
-import { eraModel } from './building-eras.js';
+import { eraModel, industrialEra, industrialOpenSite, medievalEra } from './building-eras.js';
+import { industrialAssets, installIndustrialSite } from './industrial-view.js';
+import { coveredSites, installIndustrialDistrict } from './industrial-district-view.js';
+import { createFreightRail, railAssets } from './freight-rail-view.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { createUpgradeAssetLoader } from './upgrade-assets.js';
 import { carrotModels, cowWorld, cropStage, pastureOf } from './husbandry.js';
@@ -18,10 +21,10 @@ import { fishingReward, fishingAssets, fishingWithRod, fishingMotion, waterHeigh
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
 import { pickBuilding, insideFootprint, footprintAnchor } from './design-controls.js';
-import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, isPlotShelter, landPlots, orchardTrees,
-  settlementBounds, tradeYard, tuning, workSites } from './definitions.js';
-import { addInstances, addLandscape, elevation, landscapeDecor, randomSource } from './landscape.js';
-import { cartPosition, marketOpen, horseMotion, horsePosition } from './trade.js';
+import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, freightRail, isPlotShelter, landPlots, orchardTrees,
+  settlementBounds, tuning, workSites } from './definitions.js';
+import { addInstances, addLandscape, elevation, landscapeDecor, onFreightRightOfWay, randomSource } from './landscape.js';
+import { cartPosition, freightYard, marketOpen, horseMotion, horsePosition, railServiceOpen } from './trade.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb',
   '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,hayBale,berryBasket}.gltf'],
@@ -124,7 +127,10 @@ export async function createSettlementView(container, state, village) {
   const loadUpgradeAsset = createUpgradeAssetLoader(loader);
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
-  addInstances(scene, decor, assets);
+  addInstances(scene, decor.filter(item=>!onFreightRightOfWay(item)), assets);
+  const railScenery=new THREE.Group();
+  addInstances(railScenery,decor.filter(onFreightRightOfWay),assets);
+  scene.add(railScenery);
   const sceneryOccluders = scene.children.filter(item => item.isInstancedMesh && item.castShadow);
 
   function object(name, size, group, x = 0, z = 0, y = 0, angle = 0) {
@@ -164,17 +170,22 @@ export async function createSettlementView(container, state, village) {
   });
   const carter = makeActor(scene,{ id:'carter',role:'trade',sector:'commerce',model:'keeper',tint:'#f9d6a7',facing:0 },assets);
   const cargoModel = { timber:'wood', stone:'flint', produce:'sack' };
+  let railway;
 
   function syncCargo(group, cargo, aboard, horse = false) {
-    if (group.userData.horse===horse && group.children.length === cargo.length && group.children.every((mesh,i)=>mesh.userData.cargo === cargo[i])) return;
+    const yard = aboard ? null : freightYard(state);
+    if (group.userData.horse===horse && group.userData.yard===yard
+      && group.children.length === cargo.length && group.children.every((mesh,i)=>mesh.userData.cargo === cargo[i])) return;
     group.userData.horse=horse;
+    group.userData.yard=yard;
     group.clear();
     cargo.forEach((item,i) => {
       const column = i % (aboard ? 3 : 6);
       const row = Math.floor(i / (aboard ? 3 : 6));
-      const x = aboard ? (column - 1) * .32 : tradeYard.x + (column - 2.5) * .75;
-      const z = aboard ? (horse?-.05:.3) - row * .43 : tradeYard.z - .52 - (row % 2) * .57;
-      const y = aboard ? .43 + row * .065 : elevation(x,z) + Math.floor(row / 2) * .31;
+      const x = aboard ? (column - 1) * .32 : yard.x + (column - 2.5) * .75;
+      const z = aboard ? (horse?-.05:.3) - row * .43 : yard.z - .52 - (row % 2) * .57;
+      const y = aboard ? .43 + row * .065 : elevation(x,z) + Math.floor(row / 2) * .31
+        + (yard===freightRail.stock ? .29 : 0);
       const mesh = object(cargoModel[item],aboard ? .48 : .68,group,x,z,y,aboard ? .14 : i * .61);
       mesh.userData.cargo = item;
     });
@@ -183,29 +194,50 @@ export async function createSettlementView(container, state, village) {
 
   function renderTrade(dt) {
     const { stock,cart } = state.trade;
+    const railOpen = railServiceOpen(state) || Boolean(cart?.rail);
+    const operating = marketOpen(state);
+    if (railOpen && !railway) {
+      railAssets.forEach(wantExtra);
+      if (railAssets.every(name=>extras.has(name))) {
+        railway=createFreightRail(scene,extras,object,cargoModel);
+        shadowDirty=true;
+      }
+    }
+    if (railway) railway.root.visible=railOpen;
+    const showScenery = !railway || !railOpen;
+    if (railScenery.visible!==showScenery) {
+      railScenery.visible=showScenery;
+      shadowDirty=true;
+    }
+    const crew = railway?.render(cart,state.time,operating);
     syncCargo(marketGoods,stock,false);
-    cartGroup.visible = carter.group.visible = Boolean(cart);
-    if(state.trade.horseUnlocked) wantExtra('horse');
-    if(!cart){if(horseActor) horseActor.group.visible=false;return;}
-    const pose = cartPosition(cart);
-    setPosition(cartGroup,pose);
-    for (const wheel of wheels) wheel.rotation.x = pose.distance / (.55 * wagon.scale.x);
-    const horse=renderHorse(cart,pose,dt);
-    syncCargo(cartGoods,cart.cargo.slice(-12),true,horse);
+    cartGroup.visible = Boolean(cart && !cart.rail);
+    carter.group.visible = cartGroup.visible || Boolean(crew);
+    if(state.trade.horseUnlocked && (!railOpen || cart?.horse)) wantExtra('horse');
+    if (!cartGroup.visible && horseActor) horseActor.group.visible=false;
+    if (!carter.group.visible) return;
+    const pose = !cart.rail && cartPosition(cart);
+    let horse=false;
+    if (pose) {
+      setPosition(cartGroup,pose);
+      for (const wheel of wheels) wheel.rotation.x = pose.distance / (.55 * wagon.scale.x);
+      horse=renderHorse(cart,pose,dt);
+      syncCargo(cartGoods,cart.cargo.slice(-12),true,horse);
+    }
 
     const loading = cart.phase === 'loading';
-    const operating = marketOpen(state);
     const beat = cart.elapsed / tuning.trade.loadTime;
     const atStock = loading && beat >= .24 && beat < .68;
     const hasGoods = loading && beat >= .68;
     const offset = loading ? Math.max(0,1 - Math.abs(beat - .45) * 2.22) : 0;
     const lead = horse ? .65 : 1.99;
-    const x = loading ? pose.x - .98 - offset * .38 : pose.x + Math.sin(pose.angle) * lead;
-    const z = loading ? pose.z - .85 - offset * .88 : pose.z + Math.cos(pose.angle) * lead;
-    const angle = loading ? (hasGoods ? .35 : -2.77) : pose.angle;
+    const x = crew ? crew.x : loading ? pose.x - .98 - offset * .38 : pose.x + Math.sin(pose.angle) * lead;
+    const z = crew ? crew.z : loading ? pose.z - .85 - offset * .88 : pose.z + Math.cos(pose.angle) * lead;
+    const angle = crew ? crew.angle : loading ? (hasGoods ? .35 : -2.77) : pose.angle;
     setPosition(carter.group,{x,z,angle});
-    if(horse&&!loading) carter.group.position.y=cartGroup.position.y+.70;
-    const motion = horse&&!loading ? 'sit' : !operating ? 'idle' : atStock ? 'pick' : 'walk';
+    if(crew) carter.group.position.y=crew.y;
+    else if(horse&&!loading) carter.group.position.y=cartGroup.position.y+.70;
+    const motion = horse&&!loading ? 'sit' : !operating || (crew && !loading) ? 'idle' : atStock ? 'pick' : 'walk';
     const action = carter.clips[motion];
     if (action !== carter.running) {
       carter.running?.fadeOut(.1);
@@ -407,6 +439,16 @@ export async function createSettlementView(container, state, village) {
     const angle=attached?person.facing:plan.start.angle;
     const pose=barrowPose(attached?person:plan.start,angle);
     const {group,wheel,chassis,cargo}=barrow;
+    const industrial = state.buildings.some(pose=>pose.id===plan.joineryId && pose.era===industrialEra);
+    if (industrial) {
+      wantExtra('woodPlankStack');
+      if (!barrow.planks && extras.has('woodPlankStack')) {
+        barrow.planks = assetObject(extras.get('woodPlankStack'),.65/group.scale.x);
+        barrow.planks.position.copy(cargo.position);
+        barrow.planks.rotation.copy(cargo.rotation);
+        cargo.parent.add(barrow.planks);
+      }
+    }
     group.visible=true;
     if(barrow.last&&attached&&barrowMoving.includes(person.phase)&&dt){
       const d=Math.hypot(pose.x-barrow.last.x,pose.z-barrow.last.z);
@@ -415,7 +457,9 @@ export async function createSettlementView(container, state, village) {
     const tilt=barrowMoving.includes(person.phase)? .23:0;
     chassis.rotation.x += (tilt-chassis.rotation.x)*(dt?Math.min(1,dt*10):1);
     barrow.last=pose;setPosition(group,pose);
-    cargo.visible=barrowLoaded(person.phase,person.elapsed);
+    const loaded=barrowLoaded(person.phase,person.elapsed);
+    cargo.visible=loaded && !(industrial && barrow.planks);
+    if (barrow.planks) barrow.planks.visible=loaded && industrial;
     group.updateMatrixWorld(true);
   }
   let horseActor=null;
@@ -686,33 +730,53 @@ export async function createSettlementView(container, state, village) {
     const lamp=pose.kind==='lanternPost';
     const smith=pose.kind==='smithYard';
     let light=null, ore=null;
-    const eraAsset = eraModel(pose);
-    const pendingAsset = eraAsset ?? (lamp ? 'lanternPost' : smith ? 'anvil' : null);
+    const industrial = pose.era === industrialEra;
+    const openIndustrial = industrialOpenSite(pose);
+    const replacesStructure = coveredSites.has(openIndustrial);
+    const required = industrial ? industrialAssets(pose) : [];
+    required.forEach(wantExtra);
+    const industryWaiting = required.filter(asset=>!extras.has(asset));
+    if (industrial && pose.kind==='joinery' && !industryWaiting.length) {
+      const mill = installIndustrialSite(pose,mesh,{
+        extras,object,workerAtMill:id=>village.people.find(person=>person.id==='wren' && person.placeId===id),
+        frontOpen:village.millFrontOpen,
+        dust:point=>particles.emit(point,'#e8bb76',4),
+      });
+      setPosition(mesh,pose);
+      return {mesh,...mill,level:pose.level,era:pose.era,windows:[],waiting:[]};
+    }
+    const eraAsset = openIndustrial ? null
+      : industryWaiting.length ? eraModel({...pose,era:medievalEra}) : eraModel(pose);
+    const pendingAsset = eraAsset ?? (lamp && !industrial ? 'lanternPost' : smith ? 'anvil' : null);
     if(pendingAsset)wantExtra(pendingAsset);
     const eraStructure = eraAsset && eraAsset !== 'stonePath' && extras.get(eraAsset);
-    const entranceAsset = eraAsset && pose.kind === 'studyTower' ? 'medieval/Door' : null;
+    const entranceAsset = eraAsset && pose.kind === 'studyTower' && (!industrial || industryWaiting.length) ? 'medieval/Door' : null;
     if (entranceAsset) wantExtra(entranceAsset);
     let structure = null, windows = [];
     if (eraStructure) {
       const scale = Math.min(width * .97 / eraStructure.size.x, depth * .97 / eraStructure.size.z);
       const fittedSize = scale * Math.max(eraStructure.size.x,eraStructure.size.y,eraStructure.size.z);
       structure = extraObject(eraAsset,Math.min(size,fittedSize),mesh);
-      windows = styleMedievalModel(structure,medievalDye(pose));
+      if (!industrial || industryWaiting.length) windows = styleMedievalModel(structure,medievalDye(pose));
       if (entranceAsset && extras.has(entranceAsset)) {
         const front = eraStructure.size.z * structure.scale.x * .44;
         extraObject(entranceAsset,1.22,mesh,0,front,.04);
       }
-    } else if (!crops && !orchard && !pasture && !lamp && !smith) {
+    } else if (!replacesStructure && !crops && !orchard && !pasture && !lamp && !smith) {
       structure = object(model,size,mesh);
     }
     if (eraAsset) {
       wantExtra('stonePath');
       if (extras.has('stonePath')) extraObject('stonePath',Math.min(1.85,width * .42),mesh,0,depth * .38,.025);
-      const frontage = {
+      const districtFrontage = {
         industry:['wood','barrel'], residential:['flowers','flowers'], agriculture:['hayBale','sack'],
         entertainment:['mug','flowers'], education:['openJournal','crate'], commerce:['crate','sack'],
         environment:['berryBasket','bucket'], healthcare:['flowers','bucket'],
       }[pose.sector];
+      const frontage = industrial ? ({
+        mine:['flint','crate'], forge:['flint','bucket'], brassForge:['barrel','bucket'],
+        workshop:['crate','bucket'], sawmill:['wood','crate'],
+      }[pose.kind] ?? districtFrontage) : districtFrontage;
       object(frontage[0],.82,mesh,-width*.39,depth*.35,.04);
       object(frontage[1],.72,mesh,width*.39,depth*.35,.04);
       object(districtDressing[pose.sector].flag,2.1,mesh,width*.4,-depth*.27,.02,.2);
@@ -727,7 +791,7 @@ export async function createSettlementView(container, state, village) {
       object('wood',.58,mesh,1.05,-.65);
       object('flagYellow',1.48,mesh,-1.2,-1.1);
     }
-    if(lamp && extras.has('lanternPost')){
+    if(lamp && !industrial && extras.has('lanternPost')){
       const post=extraObject('lanternPost',size,mesh);
       mesh.updateMatrixWorld(true);
       const shade=post.getObjectByName('post_lantern_lantern');
@@ -736,7 +800,7 @@ export async function createSettlementView(container, state, village) {
       light.position.copy(mesh.worldToLocal(center));
       mesh.add(light);
     }
-    if(pasture){
+    if(pasture && !industrial){
       object('fence',width,mesh,0,-depth/2,0);
       object('fence',depth,mesh,-width/2,0,0,Math.PI/2);
       object('fence',depth,mesh,width/2,0,0,Math.PI/2);
@@ -745,13 +809,13 @@ export async function createSettlementView(container, state, village) {
       object('fence',width*.33,mesh,width*.33,depth/2,0);
     }
     if (orchard) plantOrchard(mesh,1);
-    if (pose.id === 'green') {
+    if (pose.id === 'green' && !industrial) {
       object('crate', .7, mesh, 1.7,1.1);
       object('flowers', .9, mesh, -1.7,1.1);
       addBunting(mesh);
     }
-    if (['festivalTent','market','tradeStall','greenMarket','storyPavilion','exchange'].includes(pose.kind)) addBunting(mesh);
-    if (pose.kind === 'market') {
+    if (!industrial && ['festivalTent','market','tradeStall','greenMarket','storyPavilion','exchange'].includes(pose.kind)) addBunting(mesh);
+    if (pose.kind === 'market' && !industrial) {
       if (!eraStructure) {
         structure.scale.y *= .79;
         structure.scale.z *= .78;
@@ -782,7 +846,7 @@ export async function createSettlementView(container, state, village) {
       object('sack',.82,mesh,-1.57,2.01);
       object('barrel',.91,mesh,-2.03,1.61);
     }
-    if (pose.kind === 'storyPavilion') {
+    if (pose.kind === 'storyPavilion' && !industrial) {
       object('flowers',.94,mesh,1.8,1.3);
       object('bench',1.52,mesh,-1.62,1.25);
       object('flagBlue',2.1,mesh,1.8,-1.12);
@@ -823,8 +887,8 @@ export async function createSettlementView(container, state, village) {
     }
     const finish = buildingFinishes[pose.finish];
     const palette = tentPalettes[pose.kind];
-    if (palette) tintTent(structure,palette[(pose.finish ?? 0) % palette.length]);
-    if (finish && !pasture && !lamp && !smith) {
+    if (palette && structure && !industrial) tintTent(structure,palette[(pose.finish ?? 0) % palette.length]);
+    if (finish && !pasture && !lamp && !smith && !industrial) {
       const side = pose.finish % 2 ? -1 : 1;
       const district = districtDressing[pose.sector];
       const accent = district?.props[pose.finish % 3] ?? finish.accent;
@@ -836,12 +900,13 @@ export async function createSettlementView(container, state, village) {
       }
       if (model === 'tent' && !palette) tintTent(structure,finish.tint);
     } else if (pose.level > 1 && !pasture && !lamp && !smith) object('flowers', .66, mesh, -1.52,1.75);
+    const animate = industrial && !industryWaiting.length ? installIndustrialDistrict(pose,mesh,object,village.people,structure) : null;
     setPosition(mesh, pose);
     const wheel = structure?.getObjectByName('building_watermill_wheel_blue');
     const fan = style === 'mill' ? structure?.getObjectByName(eraStructure ? 'Mill_Blades'
       : `building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
-    const waiting = [pendingAsset,eraAsset && 'stonePath',entranceAsset].filter(asset=>asset && !extras.has(asset));
-    return { mesh, structure, crops, level: pose.level, era:pose.era, wheel, fan, light, ore, windows, waiting };
+    const waiting = [pendingAsset,eraAsset && 'stonePath',entranceAsset,...industryWaiting].filter(asset=>asset && !extras.has(asset));
+    return { mesh, structure, crops, level: pose.level, era:pose.era, wheel, fan, light, ore, windows, waiting, animate };
   }
   function syncBuildings() {
     for (const pose of state.buildings) {
@@ -886,7 +951,8 @@ export async function createSettlementView(container, state, village) {
     setPosition(mesh, pose);
     scene.add(mesh);
     const eraAsset = eraModel(pose);
-    if (eraAsset) wantExtra(eraAsset);
+    if (eraAsset && eraAsset!=='industrial/open') wantExtra(eraAsset);
+    if (pose.era===industrialEra) industrialAssets(pose).forEach(wantExtra);
     if(pose.kind==='lanternPost')wantExtra('lanternPost');
     if(pose.kind==='smithYard')wantExtra('anvil');
     const stages = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
@@ -898,7 +964,9 @@ export async function createSettlementView(container, state, village) {
         object('rock',.9,stage,-width*.35,depth*.31);
         object('wood',1.06,stage,width*.33,-depth*.17);
         if (i > 0) object('scaffold',Math.min(width*.7,3.15),stage,width*.16,depth*.28);
-        if (i === 2) object(districtDressing[pose.sector].flag,2.2,stage,-width*.31,-depth*.30);
+        if (i === 2 && pose.era===industrialEra && pose.kind==='joinery' && extras.has('industrial/boiler')) {
+          extraObject('industrial/boiler',1.16,stage,-width*.34,depth*.12,.02);
+        } else if (i === 2) object(districtDressing[pose.sector].flag,2.2,stage,-width*.31,-depth*.30);
         continue;
       }
       if(pose.kind==='smithYard'){
@@ -1119,8 +1187,15 @@ export async function createSettlementView(container, state, village) {
         mesh.position.y-=.18/actor.group.scale.x;mesh.rotation.x=Math.PI/2;
         actor.hand.add(mesh);actor.tools.set('fishBarrel',mesh);
       }
+      if (tool==='woodPlankStack' && !actor.tools.has(tool) && extras.has(tool)) {
+        const plank = assetObject(extras.get(tool),.62/actor.group.scale.x);
+        plank.position.y -= .18/actor.group.scale.x;
+        plank.rotation.x = Math.PI/2;
+        actor.hand.add(plank);
+        actor.tools.set(tool,plank);
+      }
       const shownTool=tool==='sack' && person.role==='farm' && person.placeId===state.cropField
-        && actor.tools.has('carrotHarvest')?'carrotHarvest':tool;
+        && actor.tools.has('carrotHarvest')?'carrotHarvest':tool==='woodPlankStack'&&!actor.tools.has(tool)?'wood':tool;
       for (const [kind, item] of actor.tools) item.visible = shownTool === kind;
       const entry = actor.clips[motion] ?? actor.clips.idle;
       if (entry !== actor.running) {
@@ -1263,7 +1338,7 @@ export async function createSettlementView(container, state, village) {
     if (!candidates.length) return null;
 
     const occluders = [...sceneryOccluders];
-    for (const group of [tree,stump,ore,bridgeDeck,...Array.from(houses.values(),entry=>entry.mesh),
+    for (const group of [railScenery,tree,stump,ore,bridgeDeck,...Array.from(houses.values(),entry=>entry.mesh),
       ...Array.from(projects.values(),entry=>entry.mesh)]) {
       group.traverseVisible(item => { if (item.isMesh) occluders.push(item); });
     }
@@ -1371,7 +1446,7 @@ export async function createSettlementView(container, state, village) {
     const bounds=container.getBoundingClientRect();
     setRay(clientX-bounds.left,clientY-bounds.top);
     const candidates=[...houses].filter(([,entry])=>entry.mesh.visible).map(([id,entry])=>({id,mesh:entry.mesh}));
-    const blockers=[...sceneryOccluders,tree,stump,ore,bridgeDeck,...Array.from(projects.values(),entry=>entry.mesh)];
+    const blockers=[...sceneryOccluders,railScenery,tree,stump,ore,bridgeDeck,...Array.from(projects.values(),entry=>entry.mesh)];
     const hit=pickBuilding(raycast,candidates,blockers);
     if(hit)return hit.id?state.buildings.find(pose=>pose.id===hit.id):null;
     // Fields, yards and late-loaded models have selectable open ground inside

@@ -1,7 +1,7 @@
 import { prepareAsset } from '../view/models.js';
 
 // Keep unused reward models outside the eager settlement startup list.
-const files = import.meta.glob(['../assets/upgrades/*.{glb,gltf}', '../assets/medieval/**/*.glb'], { query:'?url', import:'default' });
+const files = import.meta.glob(['../assets/upgrades/*.{glb,gltf}', '../assets/medieval/**/*.glb', '../assets/industrial/*.glb'], { query:'?url', import:'default' });
 const urls = Object.fromEntries(Object.entries(files).map(([path, load]) =>
   [path.replace(/^.*\/assets\/(?:upgrades\/)?/,'').replace(/\.(glb|gltf)$/, ''), load]));
 
