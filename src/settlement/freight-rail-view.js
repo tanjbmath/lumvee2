@@ -144,7 +144,8 @@ export function createFreightRail(scene, assets, object, cargoModel) {
     cars.forEach(({goods},index)=>{
       goods.clear();
       cargo.filter((_,i)=>i%cars.length===index).forEach((kind,i)=>{
-        object(cargoModel[kind],.47,goods,(i%3-1)*.30,.51,(Math.floor(i/3)-1.5)*.57,.12*(i%3));
+        const column=i%2, row=Math.floor(i/2);
+        object(cargoModel[kind],.59,goods,(column-.5)*.49,.565,(row-2.5)*.4,.13*(column?1:-1));
       });
     });
   }
