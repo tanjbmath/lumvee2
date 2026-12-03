@@ -1,3 +1,4 @@
+import { constructionMaterial } from './construction-material.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
@@ -1022,9 +1023,17 @@ export async function createSettlementView(container, state, village, {showPlaye
       } else {
         object(['projectBase','projectFrame','projectWall'][i], Math.min(size,4.4),stage);
       }
-      object('crate',.82,stage,.36,buildings[pose.kind].depth / 2 + .13);
     }
-    return { mesh, stages };
+    // One payload per project. It replaces the dressing crate rather than
+    // accumulating a prop on every delivery. The builder stops at +0.78 and
+    // deposits it beside the entrance, readable from the default camera
+    // without obscuring the worker's hands or blocking the actual route.
+    const material=constructionMaterial(job),x=.62,z=buildings[pose.kind].depth/2+.25;
+    const delivered=object(material.asset,material.size,mesh,x,z,0,material.angle);
+    const c=Math.cos(pose.angle),s=Math.sin(pose.angle);
+    delivered.position.y=elevation(pose.x+x*c+z*s,pose.z-x*s+z*c)-mesh.position.y;
+    delivered.visible=job.supplied===true;
+    return { mesh, stages, delivered };
   }
 
   const highlights = Object.fromEntries(Object.entries(buildAreas).map(([id, sector]) => {
@@ -1175,6 +1184,11 @@ export async function createSettlementView(container, state, village, {showPlaye
       const entry = projects.get(job.id), progress = job.elapsed / job.duration;
       const stage = Math.min(2, Math.floor(progress * 3));
       entry.stages.forEach((mesh, i) => { mesh.visible = i === stage; });
+      const supplied=job.supplied===true;
+      if(entry.delivered.visible!==supplied){
+        entry.delivered.visible=supplied;
+        shadowDirty=true;
+      }
     }
 
     for (const [id, entry] of houses) {

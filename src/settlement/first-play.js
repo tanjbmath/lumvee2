@@ -1,3 +1,5 @@
+import { marketOpen } from './trade.js';
+
 const outdoorRoles = new Set(['chop', 'mine', 'farm']);
 const nextPhase = new Map([
   ['work', 'pick'], ['till', 'plant'], ['plant', 'water'], ['water', 'grow'], ['harvest', 'leaveField'],
@@ -26,4 +28,20 @@ export function watchFirstTask() {
 export function firstReadyDistrict(districts, isReady, preferred) {
   if (preferred && isReady(preferred)) return preferred;
   return districts.find(isReady) ?? null;
+}
+
+// The flag exists only in new villages. Keep the lesson as the preferred next
+// action; the shipment is an optional bridge, not another tutorial objective.
+export function firstShipmentCart(state, readyDistrict) {
+  if (readyDistrict || state.firstShipmentGuide !== true || firstPlayStage(state) !== 'quiz') return null;
+  const cart = state.trade.cart;
+  return cart && !cart.rail && marketOpen(state) ? cart : null;
+}
+
+export function finishFirstShipmentGuide(state, previousCart) {
+  if (state.firstShipmentGuide === true && previousCart?.phase === 'outbound' && !state.trade.cart) {
+    state.firstShipmentGuide = false;
+    return true;
+  }
+  return false;
 }

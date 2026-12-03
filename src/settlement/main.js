@@ -10,7 +10,7 @@ import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
-import { firstPlayStage, firstReadyDistrict, isGuideWorker, watchFirstTask } from './first-play.js';
+import { finishFirstShipmentGuide, firstPlayStage, firstReadyDistrict, firstShipmentCart, isGuideWorker, watchFirstTask } from './first-play.js';
 import { animalRewards } from './roaming-animals.js';
 import { districtIndustrialProgress, forestProgress, timberworksProgress } from './progression.js';
 import { buildingName, industrialEra, medievalEra } from './building-eras.js';
@@ -18,7 +18,7 @@ import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
   placeStoreItem, settleLesson, startPlotBuilding, stepSettlement, storeBuildSites, upgradeCost } from './simulation.js';
-import { marketCapacity, marketOpen, collectionReady, railServiceOpen, requestCollection } from './trade.js';
+import { cartPosition, marketCapacity, marketOpen, collectionReady, railServiceOpen, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
 import { bindVisits } from './visit-ui.js';
 import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,renameAvatar,restoreAvatar} from './avatar-profile.js';
@@ -41,8 +41,9 @@ const editControls=el('building-edit-controls');
 const markerLayer = el('district-labels');
 const incidentCard = el('town-incident');
 const coach = el('first-play'), coachLabel = el('first-play-label'), coachBeacon = el('first-play-beacon');
+const coachIcon = el('first-play-action').firstElementChild;
 const watchTask = watchFirstTask();
-let coachWorker, coachDistrict, watchedDistrict;
+let coachWorker, coachDistrict, coachCart, watchedDistrict;
 let selected = null, citizen = null, design = false, draft = null, draftIssue = '';
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
 let pendingSave = null;
@@ -952,8 +953,8 @@ async function completeLesson(event) {
   }
 }
 
-function coachWorkerPoint(person) {
-  const p = view.project(person.x,person.z,2.05);
+function coachPoint({ x,z }) {
+  const p = view.project(x,z,2.05);
   return p.visible && p.y > 85 && p.y < world.clientHeight - 65 ? p : null;
 }
 
@@ -962,19 +963,26 @@ function updateFirstPlay() {
   const quiet = !design && !dialog.open && !leavingForFamily && !visits?.visiting;
   coachDistrict = quiet && stage === 'quiz'
     ? firstReadyDistrict(Object.keys(sectors),id => canUpgrade(state,id),watchedDistrict) : null;
+  coachCart = quiet ? firstShipmentCart(state, coachDistrict) : null;
   if (quiet && stage === 'worker' && !citizen && !selected) {
     const workers = village.people.filter(person => isGuideWorker(person) && person.careSlot == null
       && !village.visual(person).hidden);
-    if (!workers.includes(coachWorker) || !coachWorkerPoint(coachWorker)) {
-      const visible = workers.filter(coachWorkerPoint);
+    if (!workers.includes(coachWorker) || !coachPoint(coachWorker)) {
+      const visible = workers.filter(coachPoint);
       coachWorker = visible.find(person => ['work','till','plant','water','harvest'].includes(person.phase))
         ?? visible[0] ?? workers[0];
     }
   } else coachWorker = null;
-  const label = coachDistrict ? 'Try a quiz' : coachWorker ? `Follow ${coachWorker.name}` : '';
+  const label = coachDistrict ? 'Try a quiz' : coachCart ? 'Watch the first shipment'
+    : coachWorker ? `Follow ${coachWorker.name}` : '';
   if (coachLabel.textContent !== label) coachLabel.textContent = label;
+  const icon = coachCart ? 'storage' : 'spark';
+  if (coachIcon.dataset.symbol !== icon) {
+    coachIcon.dataset.symbol = coachBeacon.dataset.symbol = icon;
+    coachIcon.innerHTML = coachBeacon.innerHTML = symbol(icon);
+  }
   coach.hidden = !label;
-  if (coach.hidden || !coachWorker) coachBeacon.hidden = true;
+  if (coach.hidden) coachBeacon.hidden = true;
 }
 
 function updateStats() {
@@ -1081,8 +1089,15 @@ function updateIncident() {
 function viewLabels() {
   visits?.labels();
   positionEditControls();
-  const hint = coachWorker && !citizen && !design && !dialog.open && !coach.hidden
-    && !village.visual(coachWorker).hidden && coachWorkerPoint(coachWorker);
+  let hint;
+  if (!coach.hidden && !design && !dialog.open) {
+    if (coachCart && coachCart === firstShipmentCart(state, coachDistrict)) {
+      const { x,z } = cartPosition(coachCart);
+      hint = coachPoint({ x,z });
+    } else if (coachWorker && !citizen && !village.visual(coachWorker).hidden) {
+      hint = coachPoint(coachWorker);
+    }
+  }
   coachBeacon.hidden = !hint;
   if (hint) coachBeacon.style.transform = `translate3d(${Math.round(hint.x)}px,${Math.round(hint.y)}px,0)`;
   for (const { id,holder,button } of areaMarkers) {
@@ -1192,13 +1207,19 @@ async function start() {
   bind('advisor',openAdvisor);
   bind('first-play-action',event => {
     if (coachDistrict) openLesson(coachDistrict,true);
-    else if (coachWorker && !village.visual(coachWorker).hidden) {
+    else if (coachCart && coachCart === firstShipmentCart(state, coachDistrict)) {
+      const { x,z } = cartPosition(coachCart);
+      clearCitizen(false);
+      if (selected) clearDistrict();
+      view.lookAt(x,z,true);
+    } else if (coachWorker && !village.visual(coachWorker).hidden) {
       chooseCitizen(coachWorker);
       if (event.detail === 0) el('close-citizen').focus();
     }
   });
   bind('first-play-dismiss',() => {
     state.firstPlayGuide = 'done';
+    if (state.firstShipmentGuide === true) state.firstShipmentGuide = false;
     updateStats();
     el('guide').focus();
     void save();
@@ -1282,7 +1303,7 @@ async function start() {
         const beforeTask = citizen?.phase;
         village.step(dt);
         if (firstPlayStage(state) === 'worker' && !root.classList.contains('hud-hidden')
-          && watchTask(citizen,beforeTask,dt) && coachWorkerPoint(citizen)) {
+          && watchTask(citizen,beforeTask,dt) && coachPoint(citizen)) {
           state.firstPlayGuide = 'quiz';
           watchedDistrict = citizen.sector;
           void save();
@@ -1291,7 +1312,9 @@ async function start() {
         const incidentsBefore = state.incidents;
         const activeBefore = incidentsBefore?.active;
         const nextIncidentBefore = incidentsBefore?.nextAt;
+        const cartBefore = state.trade.cart;
         const completed = stepSettlement(state,dt);
+        if (finishFirstShipmentGuide(state, cartBefore)) updateFirstPlay();
         const activeAfter = state.incidents?.active;
         const recoveryGold = activeAfter && activeAfter !== activeBefore ? activeAfter.cost.gold : 0;
         const goldEarned = state.gold - goldBefore + recoveryGold;

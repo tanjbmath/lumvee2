@@ -50,7 +50,7 @@ export function publicScene(state,village,running){
     time:state.time,running:!!running,
     districts:Object.fromEntries(Object.keys(sectors).map(id=>[id,pick(state.districts[id],['activity','level'])])),
     buildings:state.buildings.map(p=>pick(p,poseKeys)),
-    jobs:state.jobs.map(j=>({...pick(j,['id','elapsed','duration','upgrade']),pose:pick(j.pose,poseKeys)})),
+    jobs:state.jobs.map(j=>({...pick(j,['id','elapsed','duration','upgrade','supplied']),pose:pick(j.pose,poseKeys)})),
     discoveries:state.discoveries.filter(s=>typeof s==='string'),
     recruits:{...state.recruits},ownedPlots:[...state.ownedPlots],
     trade:{stock:[...state.trade.stock],staffed:state.trade.staffed,horseUnlocked:state.trade.horseUnlocked,
@@ -77,7 +77,7 @@ export function decodeScene(raw){
     const base=newSettlement();
     const data={...base,time:raw.time,
       districts:Object.fromEntries(Object.keys(sectors).map(id=>[id,{...base.districts[id],activity:raw.districts[id].activity,level:raw.districts[id].level,resource:0}])),
-      gold:0,buildings:raw.buildings.map(p=>pick(p,poseKeys)),jobs:raw.jobs.map(j=>({...pick(j,['id','elapsed','duration','upgrade']),pose:pick(j.pose,poseKeys)})),
+      gold:0,buildings:raw.buildings.map(p=>pick(p,poseKeys)),jobs:raw.jobs.map(j=>({...pick(j,['id','elapsed','duration','upgrade','supplied']),pose:pick(j.pose,poseKeys)})),
       discoveries:raw.discoveries,recruits:raw.recruits,ownedPlots:raw.ownedPlots,
       trade:raw.trade,crops:raw.crops,cropField:raw.cropField,cow:raw.cow,felledAt:raw.felledAt,
       citizens:raw.citizens.map(p=>pick(p,personKeys)),

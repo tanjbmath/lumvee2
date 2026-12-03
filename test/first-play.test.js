@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCitizens } from '../src/settlement/citizens.js';
-import { firstPlayStage, firstReadyDistrict, watchFirstTask } from '../src/settlement/first-play.js';
+import { finishFirstShipmentGuide, firstPlayStage, firstReadyDistrict, firstShipmentCart, watchFirstTask } from '../src/settlement/first-play.js';
+import { advanceTrade, requestCollection, shipmentValue, stockMarket, travelTime } from '../src/settlement/trade.js';
 import { canUpgrade, decodeSettlement, newSettlement, stepSettlement } from '../src/settlement/simulation.js';
 
 test('the first-play guide is optional and does not start in older villages', () => {
@@ -59,4 +60,53 @@ test('the cue waits for normal quiz eligibility and falls back to the first read
   assert.equal(firstReadyDistrict(order,ready,'industry'),'agriculture');
   state.districts.industry.resource = 54;
   assert.equal(firstReadyDistrict(order,ready,'industry'),'industry');
+});
+
+
+test('only a new village with an active first cart in the tutorial can show the shipment cue', () => {
+  const state = newSettlement();
+  assert.equal(state.firstShipmentGuide,true);
+  assert.equal(firstShipmentCart(state),null);
+  for (const item of ['timber','stone','produce']) assert.ok(stockMarket(state,item));
+  assert.ok(requestCollection(state));
+  assert.equal(firstShipmentCart(state),null); // worker is still first
+  state.firstPlayGuide = 'quiz';
+  assert.equal(firstShipmentCart(state),state.trade.cart);
+  assert.equal(firstShipmentCart(state,'industry'),null);
+  state.trade.staffed = false;
+  assert.equal(firstShipmentCart(state),null);
+  state.trade.staffed = true;
+
+  const reloaded = decodeSettlement(JSON.stringify(state));
+  assert.equal(firstShipmentCart(reloaded),reloaded.trade.cart);
+  delete reloaded.firstShipmentGuide;
+  const legacy = decodeSettlement(JSON.stringify(reloaded));
+  assert.equal(firstShipmentCart(legacy),null);
+  state.firstPlayGuide = 'done';
+  assert.equal(firstShipmentCart(state),null);
+});
+
+test('a completed first shipment retires its cue permanently without touching gold or cargo', () => {
+  const state = newSettlement();
+  // The cart can finish even when the player hasn't followed the worker yet.
+  assert.equal(state.firstPlayGuide,'worker');
+  for (const item of ['timber','stone','produce']) assert.ok(stockMarket(state,item));
+  assert.ok(requestCollection(state));
+  const firstCart = state.trade.cart;
+  advanceTrade(state,travelTime(firstCart));
+  assert.equal(finishFirstShipmentGuide(state,firstCart),false);
+  while (firstCart.phase === 'loading') advanceTrade(state,.5);
+  const expectedGold = state.gold + shipmentValue(state,firstCart.cargo);
+  advanceTrade(state,travelTime(firstCart));
+  assert.equal(state.trade.cart,null);
+  assert.equal(state.gold,expectedGold);
+  assert.equal(finishFirstShipmentGuide(state,firstCart),true);
+  assert.equal(state.gold,expectedGold);
+  assert.equal(finishFirstShipmentGuide(state,firstCart),false);
+
+  const reloaded = decodeSettlement(JSON.stringify(state));
+  reloaded.firstPlayGuide = 'quiz';
+  for (const item of ['timber','stone','produce']) assert.ok(stockMarket(reloaded,item));
+  assert.ok(requestCollection(reloaded));
+  assert.equal(firstShipmentCart(reloaded),null);
 });
