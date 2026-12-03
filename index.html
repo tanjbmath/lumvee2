@@ -12,7 +12,9 @@
       <div id="settlement-world" tabindex="0" aria-label="Alderbrook. Drag to pan, select a district icon for details, or tap a citizen to follow them."></div>
       <div class="edge-shade" aria-hidden="true"></div>
       <div id="district-labels" class="district-labels"></div>
-      <div id="activity-effects" class="activity-effects" aria-hidden="true"></div>
+      <div id="activity-effects" class="activity-effects" aria-hidden="true">
+        <span id="first-play-beacon" data-symbol="spark" hidden></span>
+      </div>
       <button id="visit-gateway" class="hud-button visit-gateway hud" title="Visit a friend" aria-label="Visit a friend" data-symbol="arrow" hidden></button>
       <button id="visit-session" class="hud-button visit-session hud" title="Private invitation" aria-label="Private invitation" data-symbol="family" hidden></button>
 
@@ -74,7 +76,10 @@
           <span class="village-time-copy"><strong id="day">Day 1</strong><span id="milestone">First settlement</span></span>
         </button>
         <button id="advisor" class="advisor" type="button" aria-label="Talk to Rowan" title="Talk to Rowan" hidden><span data-symbol="chat"></span><span>Rowan</span></button>
-        <div id="starter-tip" class="starter-tip"><span data-symbol="spark"></span> Tap a district icon or a citizen</div>
+        <div id="first-play" class="first-play" hidden>
+          <button id="first-play-action" type="button"><span data-symbol="spark"></span><span id="first-play-label"></span></button>
+          <button id="first-play-dismiss" type="button" data-symbol="close" aria-label="Skip first-play hints" title="Skip hints"></button>
+        </div>
         <div id="save-label" class="save-label" title="Saved on this device"><span data-symbol="check"></span><span>Local save</span></div>
       </div>
 

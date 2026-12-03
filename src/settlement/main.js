@@ -8,6 +8,7 @@ import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
+import { firstPlayStage, firstReadyDistrict, isGuideWorker, watchFirstTask } from './first-play.js';
 import { animalRewards } from './roaming-animals.js';
 import { districtIndustrialProgress, forestProgress, timberworksProgress } from './progression.js';
 import { buildingName, industrialEra, medievalEra } from './building-eras.js';
@@ -36,6 +37,9 @@ const layoutPanel = el('layout-panel');
 const editControls=el('building-edit-controls');
 const markerLayer = el('district-labels');
 const incidentCard = el('town-incident');
+const coach = el('first-play'), coachLabel = el('first-play-label'), coachBeacon = el('first-play-beacon');
+const watchTask = watchFirstTask();
+let coachWorker, coachDistrict, watchedDistrict;
 let selected = null, citizen = null, design = false, draft = null, draftIssue = '';
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
 let pendingSave = null;
@@ -218,6 +222,7 @@ function clearDistrict() {
 
 function clearCitizen(restore = true) {
   if (!citizen) return;
+  watchTask(null);
   citizen = null;
   citizenInfo.hidden = true;
   view.stopFollowing(restore);
@@ -547,6 +552,7 @@ function setDialog(html, embedded = false) {
   if (!dialog.open) {
     wasDesign = design;
     dialog.showModal();
+    updateFirstPlay();
   }
 }
 
@@ -708,7 +714,7 @@ function openAdvisor() {
   });
 }
 
-function openLesson(sector) {
+function openLesson(sector, firstPlay = false) {
   if (!canUpgrade(state,sector) || design) return;
   const name = sectors[sector].name;
   setDialog(`<h2 id="dialog-title">A challenge for ${name}</h2>
@@ -717,17 +723,17 @@ function openLesson(sector) {
       <button id="words-lesson" type="button" class="primary-btn">${symbol('guide')} Word games</button>
       <button id="arithmetic-lesson" type="button" class="primary-btn">${symbol('plus')} Arithmetic</button>
     </div>`);
-  bind('words-lesson',() => showLesson(sector,'words'));
-  bind('arithmetic-lesson',() => showLesson(sector,'arithmetic'));
+  bind('words-lesson',() => showLesson(sector,'words',firstPlay));
+  bind('arithmetic-lesson',() => showLesson(sector,'arithmetic',firstPlay));
 }
 
-function showLesson(sector, category) {
+function showLesson(sector, category, firstPlay) {
   const activity = chooseLesson(category,state.lessons);
   const { title, url } = launchLesson(activity);
   const frame = document.createElement('iframe');
   frame.title = `MiniSTEP ${title}`;
   frame.allow = 'fullscreen';
-  session = { id: crypto.randomUUID(), sector, activity, frame, settling: false };
+  session = { id: crypto.randomUUID(), sector, activity, frame, settling: false, firstPlay };
   setDialog(`<h2 id="dialog-title">${title}</h2>
     <p class="quiz-status" id="quiz-status" role="status">Connecting to MiniSTEP…</p><div id="lesson-frame"></div>`,true);
   el('lesson-frame').append(frame);
@@ -787,12 +793,44 @@ async function completeLesson(event) {
           progress=forestProgress(state);
           view.lookAt(44.5,-1.15,true);
           notice('Something new is coming to Coppercross. Watch the next shipment!',4800);
-        } else notice('A crew is on the way. Watch what takes shape!', 4800);
+        } else {
+          if (request.firstPlay && job.pose) {
+            clearCitizen(false);
+            clearDistrict();
+            view.lookAt(job.pose.x,job.pose.z,true);
+          }
+          notice('A crew is on the way. Watch what takes shape!', 4800);
+        }
       } else el('quiz-status').textContent = 'The district is busy. Your resources are ready for a future challenge.';
     } catch {
       el('quiz-status').textContent = 'Alderbrook could not settle this challenge. Try again when the village is ready.';
     }
   }
+}
+
+function coachWorkerPoint(person) {
+  const p = view.project(person.x,person.z,2.05);
+  return p.visible && p.y > 85 && p.y < world.clientHeight - 65 ? p : null;
+}
+
+function updateFirstPlay() {
+  const stage = firstPlayStage(state);
+  const quiet = !design && !dialog.open && !leavingForFamily && !visits?.visiting;
+  coachDistrict = quiet && stage === 'quiz'
+    ? firstReadyDistrict(Object.keys(sectors),id => canUpgrade(state,id),watchedDistrict) : null;
+  if (quiet && stage === 'worker' && !citizen && !selected) {
+    const workers = village.people.filter(person => isGuideWorker(person) && person.careSlot == null
+      && !village.visual(person).hidden);
+    if (!workers.includes(coachWorker) || !coachWorkerPoint(coachWorker)) {
+      const visible = workers.filter(coachWorkerPoint);
+      coachWorker = visible.find(person => ['work','till','plant','water','harvest'].includes(person.phase))
+        ?? visible[0] ?? workers[0];
+    }
+  } else coachWorker = null;
+  const label = coachDistrict ? 'Try a quiz' : coachWorker ? `Follow ${coachWorker.name}` : '';
+  if (coachLabel.textContent !== label) coachLabel.textContent = label;
+  coach.hidden = !label;
+  if (coach.hidden || !coachWorker) coachBeacon.hidden = true;
 }
 
 function updateStats() {
@@ -839,8 +877,8 @@ function updateStats() {
   }
   const patients = village.people.filter(person => person.careSlot != null).length;
   if (!design || activeTopic === undefined) activeTopic = adviceTopic(state,patients);
-  el('advisor').hidden = design || !(activeTopic || state.hasSeenGuide || sawTap);
-  el('starter-tip').hidden = state.hasSeenGuide || sawTap || design || progress.projects > 0;
+  updateFirstPlay();
+  el('advisor').hidden = design || !coach.hidden || !(activeTopic || state.hasSeenGuide || sawTap);
   if (design || !selected || districtInfo.hidden) return;
   if (Object.hasOwn(landPlots,selected)) {
     const action = el('plot-action');
@@ -899,6 +937,10 @@ function updateIncident() {
 function viewLabels() {
   visits?.labels();
   positionEditControls();
+  const hint = coachWorker && !citizen && !design && !dialog.open && !coach.hidden
+    && !village.visual(coachWorker).hidden && coachWorkerPoint(coachWorker);
+  coachBeacon.hidden = !hint;
+  if (hint) coachBeacon.style.transform = `translate3d(${Math.round(hint.x)}px,${Math.round(hint.y)}px,0)`;
   for (const { id,holder,button } of areaMarkers) {
     if (button.hidden || (design && (draft || !Object.hasOwn(landPlots,id) || state.ownedPlots.includes(id)))) {
       holder.hidden = true;
@@ -1004,6 +1046,19 @@ async function start() {
   bind('guide',openGuide);
   bind('districts',openDistricts);
   bind('advisor',openAdvisor);
+  bind('first-play-action',event => {
+    if (coachDistrict) openLesson(coachDistrict,true);
+    else if (coachWorker && !village.visual(coachWorker).hidden) {
+      chooseCitizen(coachWorker);
+      if (event.detail === 0) el('close-citizen').focus();
+    }
+  });
+  bind('first-play-dismiss',() => {
+    state.firstPlayGuide = 'done';
+    updateStats();
+    el('guide').focus();
+    void save();
+  });
   bind('incident-focus',() => {
     const incident = activeTownIncident(state);
     if (!incident || incidentCard.hidden) return;
@@ -1080,7 +1135,14 @@ async function start() {
     if (!document.hidden) {
       const moving = !design && !dialog.open && !leavingForFamily && !visits?.visiting;
       if (moving) {
+        const beforeTask = citizen?.phase;
         village.step(dt);
+        if (firstPlayStage(state) === 'worker' && !root.classList.contains('hud-hidden')
+          && watchTask(citizen,beforeTask,dt) && coachWorkerPoint(citizen)) {
+          state.firstPlayGuide = 'quiz';
+          watchedDistrict = citizen.sector;
+          void save();
+        }
         const goldBefore = state.gold;
         const incidentsBefore = state.incidents;
         const activeBefore = incidentsBefore?.active;

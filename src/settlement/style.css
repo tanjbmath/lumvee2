@@ -123,7 +123,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
   position: absolute; left: max(24px,env(safe-area-inset-left)); right: max(24px,env(safe-area-inset-right)); bottom: max(21px,env(safe-area-inset-bottom));
   display: flex; align-items: flex-end; justify-content: space-between; min-height: 49px; pointer-events: none; gap: 9px;
 }
-.village-time, .advisor, .starter-tip, .save-label {
+.village-time, .advisor, .first-play, .save-label {
   display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--trim); border-radius: 11px; box-shadow: var(--shadow);
   background: var(--panel); color: #eee3c6;
 }
@@ -135,16 +135,34 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .village-time-copy > span, .save-label { font-size: .73rem; color: #d6d5a8 }
 .village-time svg { width: 21px; height: 21px }
 .advisor { min-height: 42px; pointer-events: auto; color: #f8d88e; font: 600 1rem var(--display); }
-.advisor svg, .starter-tip svg { width: 18px; height: 18px }
+.advisor svg, .first-play svg { width: 18px; height: 18px }
 .advisor:hover { background: #426449 }
-.starter-tip { font-size: .84rem; padding: 7px 11px; }
-.starter-tip svg { color: var(--gold) }
+.first-play { min-width: 0; padding: 0; gap: 0; border-color: #e8c780; }
+.first-play button {
+  min-height: 44px; display: flex; align-items: center; justify-content: center; background: transparent;
+  border: 0; border-radius: 10px; pointer-events: auto; touch-action: manipulation;
+}
+#first-play-action { min-width: 0; gap: 5px; padding: 4px 8px; color: #ffdf91; font: 600 .94rem/1.1 var(--display); }
+#first-play-action svg { flex: none; }
+#first-play-dismiss { flex: 0 0 44px; padding: 0; color: #e4d2a6; }
+#first-play-dismiss svg { width: 14px; height: 14px; }
+.first-play button:hover { background: #476748; }
+#first-play-beacon {
+  position: absolute; inset: 0 auto auto 0; translate: -50% -50%; display: grid; place-items: center;
+  width: 23px; height: 23px; border-radius: 50%; border: 1px solid #fff3ca; color: #503b1d;
+  background: #f9d583; box-shadow: 0 1px 6px #291c1688;
+}
+#first-play-beacon svg { width: 15px; height: 15px; }
+@media (prefers-reduced-motion: no-preference) {
+  #first-play-beacon svg { animation: guide-glow 2.2s ease-in-out infinite alternate; }
+  @keyframes guide-glow { to { opacity: .62; } }
+}
 .save-label { gap: 6px; background: #283c2cdb; padding: 6px 9px; }
 .save-label svg { width: 14px; height: 14px; color: #b3d18b }
 .save-label.issue { color: #ffdfa1; }
 .reveal-hud { position: absolute; right: max(24px,env(safe-area-inset-right)); top: max(22px,env(safe-area-inset-top)) }
 .hud-hidden .hud, .hud-hidden .district-labels, .hud-hidden .activity-effects { visibility: hidden; pointer-events: none }
-.hud-hidden :is(.district-pin,.district-challenge,.district-storage-full) { pointer-events: none }
+.hud-hidden :is(.district-pin,.district-challenge,.district-storage-full,.first-play button) { pointer-events: none }
 
 .district-info, .citizen-info, .layout-panel {
   position: absolute; left: max(24px,env(safe-area-inset-left)); bottom: max(86px,calc(env(safe-area-inset-bottom) + 66px));
@@ -321,8 +339,8 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
   .village-time strong { font-size: .94rem }
   .village-time-copy > span { font-size: .64rem }
   .village-time svg { width: 19px; height: 19px }
-  .starter-tip { font-size: .69rem; padding: 6px; gap: 4px }
-  .starter-tip svg { width: 15px; height: 15px; flex-shrink: 0 }
+  #first-play-action { font-size: .84rem; padding: 4px 6px; }
+  #first-play-action svg { width: 15px; height: 15px; }
   .save-label { padding: 5px; gap: 3px; font-size: .64rem; text-align: center }
   .district-info, .citizen-info, .layout-panel { left: 10px; bottom: max(72px,calc(env(safe-area-inset-bottom) + 57px)); }
   .reveal-hud { top: max(11px,env(safe-area-inset-top)); right: 10px }
