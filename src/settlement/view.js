@@ -48,7 +48,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village) {
+export async function createSettlementView(container, state, village, preparePreview) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -252,6 +252,11 @@ export async function createSettlementView(container, state, village) {
       .finally(()=>loadingExtras.delete(name));
   }
   const dressMedieval = createMedievalWardrobe(assets,extras,wantExtra);
+  const previewDistrict = preparePreview && await preparePreview({
+    object,loader,loadUpgradeAsset,
+    createWorker:(parent,person)=>makeActor(parent,person,assets),
+    dressWorker:dressMedieval,
+  });
   const renderIncident = createTownIncidentScene(scene,object,index=>makeActor(scene,{
     id:`incident-worker-${index}`, role:index ? 'home' : 'builder', model:index ? 'hero' : 'keeper',
     tint:index ? '#f0c47d' : '#c4dfc4', facing:0,
@@ -680,6 +685,11 @@ export async function createSettlementView(container, state, village) {
     const { model, size, style, width, depth } = buildings[pose.kind];
     const mesh = new THREE.Group();
     group.add(mesh);
+    const previewAnimate = previewDistrict?.mount(pose,mesh);
+    if (previewAnimate) {
+      setPosition(mesh,pose);
+      return { mesh,structure:mesh,level:pose.level,era:pose.era,windows:[],waiting:[],animate:previewAnimate };
+    }
     const crops = style === 'field' ? addField(mesh, pose) : null;
     const orchard = style === 'orchard';
     const pasture=pose.kind==='pasture';

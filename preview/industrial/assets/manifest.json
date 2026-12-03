@@ -1,0 +1,38 @@
+[
+  {
+    "file": "mill.glb",
+    "creator": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "City Kit (Industrial)",
+    "version": "2.0",
+    "source": "https://opengameart.org/content/city-kit-industrial",
+    "originalPath": "Models/GLB format/building-m.glb",
+    "sha256": "1260b8d26b6b62c5cfd33c62aa6e3d7e3cf1aa349d5f26506d2ccda9bce9b3a4",
+    "sourceSha256": "526881cb1851120a60195f76bd4d8c1963653cdda66e4d1d53f085b3395fb8a9",
+    "modifications": "Recolored the atlas to brick, slate and muted copper-green details and embedded it for the preview. Geometry is unchanged."
+  },
+  {
+    "file": "boiler.glb",
+    "creator": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "City Kit (Industrial)",
+    "version": "2.0",
+    "source": "https://opengameart.org/content/city-kit-industrial",
+    "originalPath": "Models/GLB format/detail-tank.glb",
+    "sha256": "64d0bec6da987e8ce77c1ec9c277301606bcdb3266d469e6c2fa9ee95a6e4501",
+    "sourceSha256": "9e955732e4ef9ccff4a4d6967d29d8a7d2f9ed16c903923f2568216d9f0b50d2",
+    "modifications": "Recolored selected palette swatches and embedded the atlas for the preview. Geometry is unchanged."
+  },
+  {
+    "file": "roller.glb",
+    "creator": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "Factory Kit",
+    "version": "3.0",
+    "source": "https://opengameart.org/content/factory-kit",
+    "originalPath": "Models/GLB format/conveyor-bars-high.glb",
+    "sha256": "633fd3754b8c5ffb07a02522dec54650de1ec6a8b575cd4c868cb6c60b98ac52",
+    "sourceSha256": "30c2f49b5c003e592337384d6fc469bea1b520f4cce6e32edf0e2eada22c3c3e",
+    "modifications": "Recolored selected palette swatches and embedded the atlas for the preview. Geometry is unchanged."
+  }
+]

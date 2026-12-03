@@ -1,0 +1,28 @@
+@import '@fontsource/fredoka/latin-600.css';
+@import '@fontsource/nunito/latin-700.css';
+
+:root { color-scheme: dark; font-family: Nunito, system-ui, sans-serif; color: #fff1ce; background: #22362c; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { width: 100%; height: 100dvh; position: relative; overflow: hidden; isolation: isolate; }
+#world, #world canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#world { touch-action: none; cursor: grab; }
+#world.dragging { cursor: grabbing; }
+.preview-title, .controls, #loading {
+  position: absolute; padding: 12px 16px; background: #243a2ff2; border: 1px solid #eac48265;
+  border-radius: 14px; box-shadow: 0 5px 20px #20322270;
+}
+.preview-title { left: max(16px,env(safe-area-inset-left)); top: max(15px,env(safe-area-inset-top)); pointer-events: none; }
+.preview-title span { color: #f1c77d; font-size: .72rem; }
+h1 { margin: 1px 0 0; font: 600 clamp(1.25rem,3vw,1.85rem)/1.1 Fredoka, system-ui, sans-serif; }
+#loading { left: 50%; top: 50%; transform: translate(-50%,-50%); width: max-content; max-width: 90%; }
+.controls { left: 50%; bottom: max(18px,env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 20px); }
+#stage { font-size: .78rem; margin: 0 0 8px; color: #f4dba9; }
+.buttons { display: flex; gap: 6px; }
+button {
+  font: inherit; font-size: clamp(.71rem,2.6vw,.85rem); color: #fff1ce; padding: 6px 10px; min-height: 44px;
+  border: 1px solid #e5c08465; background: #345144; border-radius: 9px; touch-action: manipulation; cursor: pointer;
+}
+button[aria-pressed=true], button:hover { color: #2f3428; background: #f0ca81; }
+button:focus-visible, #world:focus-visible { outline: 3px solid #ffe5a1; outline-offset: 3px; }
