@@ -7,6 +7,7 @@ import { createDucklingVisual } from './duckling-visual.js';
 import {activeTownMoment, fiddlerClearing, fiddlerPose, owlcrestSky} from './town-moments.js';
 import {createFiddlerVisual} from './fiddler-visual.js';
 import {createShootingStarVisual} from './shooting-star-visual.js';
+import {installMedievalSunmeadow,medievalSunmeadowKind,sunmeadowHasMedievalDressing} from './medieval-sunmeadow.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
@@ -730,6 +731,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     return { mesh,structure,level:pose.level,era:pose.era,windows:[],waiting,light,animate };
   }
 
+  let sunmeadowMedieval=sunmeadowHasMedievalDressing(state.buildings);
   function buildingMesh(pose, group = scene) {
     const display = storeLandmark(pose.kind);
     if (display) return storeMesh(pose,display,group);
@@ -739,6 +741,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     const crops = style === 'field' ? addField(mesh, pose) : null;
     const orchard = style === 'orchard';
     const pasture=pose.kind==='pasture';
+    const farmDressing=medievalSunmeadowKind(pose,sunmeadowMedieval);
     const lamp=pose.kind==='lanternPost';
     const smith=pose.kind==='smithYard';
     let light=null, ore=null;
@@ -812,7 +815,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       light.position.copy(mesh.worldToLocal(center));
       mesh.add(light);
     }
-    if(pasture && !industrial){
+    if(pasture && !industrial && !farmDressing){
       object('fence',width,mesh,0,-depth/2,0);
       object('fence',depth,mesh,-width/2,0,0,Math.PI/2);
       object('fence',depth,mesh,width/2,0,0,Math.PI/2);
@@ -820,6 +823,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       object('fence',width*.33,mesh,-width*.33,depth/2,0);
       object('fence',width*.33,mesh,width*.33,depth/2,0);
     }
+    if(farmDressing)installMedievalSunmeadow(pose,mesh,farmDressing,object);
     if (orchard) plantOrchard(mesh,1);
     if (pose.id === 'green' && !industrial) {
       object('crate', .7, mesh, 1.7,1.1);
@@ -918,14 +922,15 @@ export async function createSettlementView(container, state, village, {showPlaye
     const fan = style === 'mill' ? structure?.getObjectByName(eraStructure ? 'Mill_Blades'
       : `building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
     const waiting = [pendingAsset,eraAsset && 'stonePath',entranceAsset,...industryWaiting].filter(asset=>asset && !extras.has(asset));
-    return { mesh, structure, crops, level: pose.level, era:pose.era, wheel, fan, light, ore, windows, waiting, animate };
+    return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate };
   }
   function syncBuildings() {
+    sunmeadowMedieval=sunmeadowHasMedievalDressing(state.buildings);
     for (const pose of state.buildings) {
       let entry = houses.get(pose.id);
       if (!entry) incidentLayout++;
       entry?.waiting.forEach(wantExtra);
-      if (!entry || entry.level !== pose.level || entry.era !== pose.era || entry.waiting.some(asset=>extras.has(asset))) {
+      if (!entry || entry.level !== pose.level || entry.era !== pose.era || entry.farmDressing !== medievalSunmeadowKind(pose,sunmeadowMedieval) || entry.waiting.some(asset=>extras.has(asset))) {
         if (entry) removeOwned(entry.mesh);
         entry = buildingMesh(pose);
         houses.set(pose.id,entry);
