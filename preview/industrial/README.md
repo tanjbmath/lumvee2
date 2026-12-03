@@ -1,7 +1,7 @@
-# Industrial Timberworks preview
+# Alderbrook era comparison
 
-Run `npm run dev` and open `/preview/industrial/`. The Town view places the mill alongside Medieval homes on Alderbrook’s existing map. Mill close-up follows Wren as they feed logs, operate the saw, collect planks, and haul the load. The camera supports the normal pan, zoom, and rotate controls.
+Run `npm run dev` and open `/preview/industrial/`. Select a district, then switch between Medieval and Industrial to compare the same plots. The camera supports the normal pan, zoom, and rotate controls.
 
-The preview starts with its own sample settlement in memory. The sample uses the live district challenge and worker systems with preloaded milestones. It does not read or write player saves.
+The sample uses the live district and worker systems with preloaded milestones. It keeps its own settlement in memory and does not read or write player saves.
 
-The normal production build excludes this demonstration route. The playable Industrial district shares its mill assets. Run `npm run build -- --mode industrial-preview` to include it in a private preview build. The [asset manifest](../../src/assets/industrial/manifest.json) identifies the three recolored CC0 Kenney assets. The world, character rigs, timber, and handcart use the game’s existing artwork.
+Run `npm run build -- --mode industrial-preview` to include the comparison page in a private preview build. The [asset manifest](../../src/assets/industrial/manifest.json) identifies the recolored CC0 Kenney assets. The game reuses its existing terrain, KayKit character rigs, and task props. Open sites use custom brick, iron, and glass structures that preserve the original paths and routines.

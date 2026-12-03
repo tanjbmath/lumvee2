@@ -9,7 +9,7 @@ import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
 import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
 import { animalRewards } from './roaming-animals.js';
-import { forestProgress, timberworksProgress } from './progression.js';
+import { districtIndustrialProgress, forestProgress, timberworksProgress } from './progression.js';
 import { buildingName, industrialEra, medievalEra } from './building-eras.js';
 import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
@@ -664,6 +664,12 @@ function openMilestones() {
   const timberworks = progress.ready ? timberworksProgress(state) : null;
   const goals = list => `<ul class="milestone-goals">${list.map(({label,current,target})=>`
       <li><span>${label}</span><strong>${count(Math.min(current,target))} / ${count(target)}</strong>${current >= target ? symbol('check') : ''}</li>`).join('')}</ul>`;
+  const districtGoals = timberworks?.converted && timberworks.converted===timberworks.sites.length
+    ? Object.keys(sectors).filter(id=>id!=='industry').map(id=>{
+      const {sites,converted,ready}=districtIndustrialProgress(state,id,timberworks);
+      const status = converted ? `${converted} / ${sites.length} rebuilt` : ready ? 'Ready' : 'Preparing';
+      return `<li><span>${sectors[id].name}</span><strong>${status}</strong>${converted===sites.length && converted>0 ? symbol('check') : ''}</li>`;
+    }).join('') : '';
   setDialog(`
     <h2 id="dialog-title">Village milestones</h2>
     <div class="milestone-current">
@@ -675,7 +681,9 @@ function openMilestones() {
       <h3 class="milestone-next">Industrial Timberworks</h3>
       ${timberworks.converted ? `<p>${timberworks.converted} of ${timberworks.sites.length} Timberworks sites rebuilt.</p>`
         : timberworks.ready ? '<p>Timberworks is ready for its next era. Complete a district challenge to begin.</p>'
-          : goals(timberworks.goals)}` : `<h3 class="milestone-next">${progress.next.title}</h3>${goals(progress.goals)}`}`);
+          : goals(timberworks.goals)}
+      ${districtGoals ? '<h3 class="milestone-next">Industrial districts</h3><p>Districts can start Industrial work at level 6 after finishing their Medieval rebuilds.</p><ul class="milestone-goals">'+districtGoals+'</ul>' : ''}
+      ` : `<h3 class="milestone-next">${progress.next.title}</h3>${goals(progress.goals)}`}`);
   fillSymbols(el('dialog-content'));
 }
 
@@ -782,7 +790,8 @@ async function completeLesson(event) {
 function updateStats() {
   updateCitizen();
   const epochLabel = document.querySelector('.epoch-name');
-  const epoch = state.buildings.some(pose=>pose.era===industrialEra) ? 'Industrial Timberworks'
+  const epoch = state.buildings.some(pose=>pose.era===industrialEra && pose.sector!=='industry') ? 'Industrial Epoch'
+    : state.buildings.some(pose=>pose.era===industrialEra) ? 'Industrial Timberworks'
     : state.buildings.some(pose=>pose.era===medievalEra) ? 'Forest & Medieval' : 'Forest Epoch';
   if (epochLabel.textContent!==epoch) epochLabel.textContent=epoch;
   const gold = el('gold'), total = count(state.gold);

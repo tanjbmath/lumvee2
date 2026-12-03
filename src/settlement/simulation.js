@@ -3,7 +3,7 @@ import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, gol
 import { eraModel, hasIndustrialModel, hasMedievalModel, industrialEra, medievalEra } from './building-eras.js';
 import { animalRewards, animalRoutes } from './roaming-animals.js';
 import { placementProblem } from './layout.js';
-import { existingMilestone, forestProgress, timberworksProgress, townshipMilestone } from './progression.js';
+import { districtIndustrialProgress, existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, validTrade } from './trade.js';
 import { recruitSite, validRecruits } from './recruits.js';
 import { developmentWeights, recruitmentChance } from './rarity.js';
@@ -348,9 +348,9 @@ export function settleLesson(state, request, result, random = Math.random) {
   const discount = 0.78 + 0.22 * (1 - clamp(strength, 0, 1));
   const districtBuildings = state.buildings.filter(pose => pose.sector === sector && hasMedievalModel(pose.kind));
   const medievalDistrict = districtBuildings.some(pose => pose.era === medievalEra || pose.era === industrialEra);
-  const industrial = sector === 'industry' ? timberworksProgress(state) : null;
-  if (industrial && (industrial.converted || industrial.ready)) {
-    const target = industrial.converted ? industrial.sites.find(pose=>pose.era!==industrialEra) : industrial.mill;
+  const industrial = districtIndustrialProgress(state,sector);
+  if (industrial.converted || industrial.ready) {
+    const target = industrial.converted ? industrial.sites.find(pose=>pose.era!==industrialEra) : industrial.first;
     if (target) {
       const pose = {...target,era:industrialEra,level:target.level+1};
       return startLessonProject(state,request,pose,true,strength,cost,discount);
@@ -489,7 +489,7 @@ export function settleLesson(state, request, result, random = Math.random) {
     const buildingRoll = mixed ? (roll < improvementStart ? roll : roll - improvementChance) / (1 - improvementChance) : roll;
     let pick = buildingRoll * weighted.reduce((sum, weight) => sum + weight, 0);
     pose = options.find((_, i) => (pick -= weighted[i]) < 0) ?? options.at(-1);
-    if (industrial?.converted && hasIndustrialModel(pose.kind)) pose.era = industrialEra;
+    if (industrial.converted && hasIndustrialModel(pose.kind)) pose.era = industrialEra;
     else if (medievalDistrict && hasMedievalModel(pose.kind)) pose.era = medievalEra;
   } else {
     const spec = sectors[sector];

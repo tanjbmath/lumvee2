@@ -65,6 +65,7 @@ function chimneyPuffs(group) {
 
 export function industrialAssets(pose) {
   const model = eraModel(pose);
+  if (model==='industrial/open') return [];
   return pose.kind === 'joinery'
     ? [model,'industrial/boiler','industrial/roller','woodPlankStack']
     : [model];

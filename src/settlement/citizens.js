@@ -10,6 +10,7 @@ import { sawReward, sawPhases } from './carpentry.js';
 import { fishingReward, fishingPhases, fishingAtBank, fishingWithRod, fishingWithCargo, fishingPlan } from './fishing.js';
 import { buildingName, industrialEra } from './building-eras.js';
 import { millPhases, millPoint, millStations, millTimes } from './industrial-work.js';
+import { industrialService, industrialServicePhases } from './industrial-services.js';
 
 export const roster = [
   { id: 'moss', name: 'Moss', role: 'chop', sector: 'industry', model: 'hero', tint: '#ffe0ac', x: -15, z: -8.3, speed: 2.2 },
@@ -52,7 +53,7 @@ const illnessEligible = new Set(['idle','travel','work','door','rest','social'])
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
   'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
   'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft',
-  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...millPhases, ...fishingPhases, ...patientPhases]);
+  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...millPhases, ...industrialServicePhases, ...fishingPhases, ...patientPhases]);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
@@ -127,6 +128,7 @@ export function createCitizens(state, random = Math.random) {
       && (!barrowPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(barrowReward)))
       && (!sawPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(sawReward) && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery')))
       && (!millPhases.includes(saved?.phase) || (person.id==='wren' && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery'&&p.era===industrialEra)))
+      && (!industrialServicePhases.includes(saved?.phase) || industrialService(state.buildings.find(p=>p.id===saved.placeId)))
       && (!fishingPhases.includes(saved?.phase) || (person.id==='recruit-agriculture' && state.discoveries.includes(fishingReward) && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='granary')));
     const start = hasPlace && validRecord(saved) ? saved : fallback;
     return { ...person, ...start, wellUntil: start.wellUntil ?? state.time + care.grace,
@@ -345,7 +347,7 @@ export function createCitizens(state, random = Math.random) {
           phase(person, 'prepare');
         } else if (role === 'healer') {
           person.placeId = healthClinic.id;
-          phase(person,'careSupplies');
+          phase(person,person.round%2===0 && industrialService(byId(healthClinic.id))?'industrialApproach':'careSupplies');
         } else if (dueForRest(person) || isBuilder) {
           phase(person, 'rest');
         } else if (person.id==='recruit-agriculture' && fishPlan && person.farmTurns===1) {
@@ -365,11 +367,12 @@ export function createCitizens(state, random = Math.random) {
           person.placeId = workplace(person).id;
           phase(person,'travel');
         } else if (role === 'study' || role === 'trade' || role === 'tend') {
-          person.placeId = loops(local,person.round).id;
-          phase(person,role === 'study' ? 'door' : 'travel');
+          const place = loops(local,person.round);
+          person.placeId = place.id;
+          phase(person,role==='study' && industrialService(place) ? 'industrialApproach' : role==='study' ? 'door' : 'travel');
         } else if (role === 'home') {
           person.placeId = t.home.id;
-          phase(person, 'door');
+          phase(person,person.round%2===0 && industrialService(t.home)?'industrialApproach':'door');
         } else if (role === 'play') {
           person.placeId = t.venue.id;
           phase(person, buildings[t.venue.kind].indoor ? 'door' : 'travel');
@@ -411,6 +414,10 @@ export function createCitizens(state, random = Math.random) {
           break;
         }
         if (role === 'trade' || role === 'tend') {
+          if (role==='tend' && industrialService(namedPlace)) {
+            phase(person,'industrialApproach');
+            break;
+          }
           if (role === 'tend' && namedPlace.kind === 'orchard') {
             const [treeX,treeZ] = orchardTrees.at(-1);
             if (move(person,entrance(namedPlace,.78,treeX),dt)) {
@@ -430,7 +437,8 @@ export function createCitizens(state, random = Math.random) {
         let destination = site;
         if (role === 'play') {
           const side = person.id === 'pip' ? -1 : 1;
-          if (venue.id === 'green') destination = { x:sites.fire.x + side*1.5, z:sites.fire.z - .45 };
+          if (venue.era===industrialEra) destination = entrance(venue,1.12,side*1.1);
+          else if (venue.id === 'green') destination = { x:sites.fire.x + side*1.5, z:sites.fire.z - .45 };
           else if (venue.kind === 'storyPavilion') destination = entrance(venue,2.5,side*1.2);
           else if (isPlotShelter(venue)) destination = entrance(venue,1.5,side*1.2);
           else destination = entrance(venue);
@@ -439,7 +447,7 @@ export function createCitizens(state, random = Math.random) {
         if (role === 'farm') phase(person,'farmApproach');
         else {
             const place = venue?.kind === 'storyPavilion' || isPlotShelter(venue) ? entrance(venue) : venue;
-            face(person,role === 'play' ? (venue.id === 'green' ? sites.fire : place) : sites[role]);
+            face(person,role === 'play' ? (venue.id === 'green' && venue.era!==industrialEra ? sites.fire : place) : sites[role]);
           phase(person,role === 'play' ? 'social' : 'work',role === 'play' ? 5.2 : 4.95);
         }
         break;
@@ -591,7 +599,8 @@ export function createCitizens(state, random = Math.random) {
         const point = isBuilder || role === 'trade' ? entrance(target) : delivery(person,t);
         if (move(person,point,dt)) {
           face(person,target);
-          phase(person, 'drop', 0.95);
+          if (role==='trade' && industrialService(namedPlace)) phase(person,'industrialApproach');
+          else phase(person, 'drop', 0.95);
         }
         break;
       }
@@ -677,6 +686,24 @@ export function createCitizens(state, random = Math.random) {
           phase(person,'carePour',3);
         }
         break;
+      case 'industrialApproach':
+      case 'industrialService': {
+        const station=industrialService(namedPlace);
+        if (!station) { finish(person); break; }
+        const {spec,target,facing}=station;
+        const handoff = spec.after==='drop' ? .95 : 0;
+        if (person.phase==='industrialService') {
+          if (ready) phase(person,spec.after,handoff);
+        } else if (!nav.clear(target)) {
+          phase(person,spec.after,handoff);
+        } else if (move(person,target,dt)) {
+          face(person,facing);
+          phase(person,'industrialService',spec.duration);
+        } else if (!person.path) {
+          phase(person,spec.after,handoff);
+        }
+        break;
+      }
       case 'carePour':
         if (ready) phase(person,'door');
         break;
@@ -795,6 +822,9 @@ export function createCitizens(state, random = Math.random) {
         Object.assign(person,patientSeat(person));
       } else if (movedId && movedId === person.placeId && person.phase === 'carePour') {
         phase(person,'careSupplies');
+      } else if (movedId && movedId===person.placeId && industrialServicePhases.includes(person.phase)) {
+        Object.assign(person,nav.project(person));
+        phase(person,'industrialApproach');
       } else if (movedId && millPhases.includes(person.phase)) {
         const mill = byId(person.placeId);
         if (movedId===person.placeId || !millFrontOpen(mill)) {
@@ -811,9 +841,13 @@ export function createCitizens(state, random = Math.random) {
   }
   function visual(person) {
     const { phase: mode, elapsed: time, role } = person;
+    const place = byId(person.placeId);
+    const industrial = place?.era===industrialEra;
+    const service = industrialServicePhases.includes(mode) ? industrialService(place)?.spec : null;
+    const serviceCrate = service?.tool==='crate' && (mode==='industrialApproach' || time<.58);
     const millWorker = role==='joiner' && workplace(person)?.era===industrialEra;
     const feedLog = millWorker && (mode==='travel' || mode==='millFeed' && time<millTimes.feed*.52);
-    const carry = feedLog || (mode==='millPick'&&time>millTimes.pick*.62) || fishingWithCargo(mode,time) || (mode==='sawPick'&&time>.62) || mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
+    const carry = serviceCrate || feedLog || (mode==='millPick'&&time>millTimes.pick*.62) || fishingWithCargo(mode,time) || (mode==='sawPick'&&time>.62) || mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
       || mode === 'leaveField' || (mode === 'drop' && time < 0.55)
       || (['pick','harvest'].includes(mode) && time > 0.62);
     const payload = { chop: 'wood', joiner: 'wood', mine: 'flint', farm: 'sack', builder: 'crate', trade: 'crate' }[role];
@@ -832,6 +866,12 @@ export function createCitizens(state, random = Math.random) {
     if (mode === 'build' || mode === 'craft') { motion = 'hammer'; tool = 'mallet'; }
     if (mode === 'till') { motion = 'till'; tool = 'shovel'; }
     if (mode === 'water' || mode === 'tend') { motion = 'water'; tool = 'bucket'; }
+    if (mode==='water' && industrial) { motion='talk'; tool=null; }
+    if (serviceCrate) tool='crate';
+    if (mode==='industrialService' && service) {
+      motion=service.motion;
+      tool=service.tool==='crate' ? (serviceCrate?'crate':null) : service.tool;
+    }
     if (mode === 'grow') motion = 'talk';
     if (['pick','plant','harvest','drop','sitDown','lieDown'].includes(mode)) motion = mode;
     if (mode === 'exportDrop') motion = 'drop';
@@ -857,6 +897,10 @@ export function createCitizens(state, random = Math.random) {
         motion = time >= 1.65 && time < 3.4 ? (person.id === 'pip' ? 'play' : 'cheer') : 'talk';
         if (role === 'play' && time > 3.4) tool = 'mug';
       }
+      if (industrial && ['story','play'].includes(role)) {
+        motion=time%2.7<.85?'cheer':role==='story'?'talk':'play';
+        tool=null;
+      }
     }
     return { motion, tool, hidden: mode === 'inside' || mode === 'standby', sleeping: mode === 'sleep' && dueForRest(person),
       unwell: person.careSlot != null && mode !== 'careRise', carry };
@@ -870,6 +914,11 @@ export function createCitizens(state, random = Math.random) {
     const district = buildAreas[patientPhases.has(mode) ? 'healthcare' : job?.pose.sector
       ?? (isPlotShelter(place) ? place.sector : person.sector)];
     let activity = actions[mode];
+    if (industrialServicePhases.includes(mode)) {
+      const service=industrialService(place);
+      activity=mode==='industrialService' ? service?.spec.activity : 'Heading to the district work station';
+    }
+    if (mode==='water' && place?.era===industrialEra) activity='Opening the irrigation sluice';
     switch (mode) {
       case 'arrive': activity = 'Arriving in the village'; break;
       case 'travel': activity = outwardTasks[role]; break;
@@ -881,7 +930,8 @@ export function createCitizens(state, random = Math.random) {
       case 'exportDrop': activity = `Unloading ${goods[role]} at Coppercross`; break;
       case 'build': activity = 'Working on a surprise project'; break;
       case 'social':
-        activity = role === 'story' ? 'Telling a story at the pavilion'
+        activity = place?.era===industrialEra ? (role==='story'?'Performing at the bandstand':'Joining the bandstand performance')
+          : role === 'story' ? 'Telling a story at the pavilion'
           : place?.kind === 'storyPavilion' ? 'Listening to a story'
           : isPlotShelter(place) ? `Taking a break at the ${placeName}` : actions.social;
         break;

@@ -6,8 +6,9 @@ import { occupied } from './simulation.js';
 import { createMedievalWardrobe } from './medieval-citizens.js';
 import { createTownIncidentScene } from './town-incident-scene.js';
 import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
-import { eraModel, industrialEra, medievalEra } from './building-eras.js';
+import { eraModel, industrialEra, industrialOpenSite, medievalEra } from './building-eras.js';
 import { industrialAssets, installIndustrialSite } from './industrial-view.js';
+import { coveredSites, installIndustrialDistrict } from './industrial-district-view.js';
 import { assetObject, prepareAsset } from '../view/models.js';
 import { createUpgradeAssetLoader } from './upgrade-assets.js';
 import { carrotModels, cowWorld, cropStage, pastureOf } from './husbandry.js';
@@ -700,6 +701,8 @@ export async function createSettlementView(container, state, village) {
     const smith=pose.kind==='smithYard';
     let light=null, ore=null;
     const industrial = pose.era === industrialEra;
+    const openIndustrial = industrialOpenSite(pose);
+    const replacesStructure = coveredSites.has(openIndustrial);
     const required = industrial ? industrialAssets(pose) : [];
     required.forEach(wantExtra);
     const industryWaiting = required.filter(asset=>!extras.has(asset));
@@ -712,11 +715,12 @@ export async function createSettlementView(container, state, village) {
       setPosition(mesh,pose);
       return {mesh,...mill,level:pose.level,era:pose.era,windows:[],waiting:[]};
     }
-    const eraAsset = industryWaiting.length ? eraModel({...pose,era:medievalEra}) : eraModel(pose);
-    const pendingAsset = eraAsset ?? (lamp ? 'lanternPost' : smith ? 'anvil' : null);
+    const eraAsset = openIndustrial ? null
+      : industryWaiting.length ? eraModel({...pose,era:medievalEra}) : eraModel(pose);
+    const pendingAsset = eraAsset ?? (lamp && !industrial ? 'lanternPost' : smith ? 'anvil' : null);
     if(pendingAsset)wantExtra(pendingAsset);
     const eraStructure = eraAsset && eraAsset !== 'stonePath' && extras.get(eraAsset);
-    const entranceAsset = eraAsset && pose.kind === 'studyTower' ? 'medieval/Door' : null;
+    const entranceAsset = eraAsset && pose.kind === 'studyTower' && (!industrial || industryWaiting.length) ? 'medieval/Door' : null;
     if (entranceAsset) wantExtra(entranceAsset);
     let structure = null, windows = [];
     if (eraStructure) {
@@ -728,7 +732,7 @@ export async function createSettlementView(container, state, village) {
         const front = eraStructure.size.z * structure.scale.x * .44;
         extraObject(entranceAsset,1.22,mesh,0,front,.04);
       }
-    } else if (!crops && !orchard && !pasture && !lamp && !smith) {
+    } else if (!replacesStructure && !crops && !orchard && !pasture && !lamp && !smith) {
       structure = object(model,size,mesh);
     }
     if (eraAsset) {
@@ -757,7 +761,7 @@ export async function createSettlementView(container, state, village) {
       object('wood',.58,mesh,1.05,-.65);
       object('flagYellow',1.48,mesh,-1.2,-1.1);
     }
-    if(lamp && extras.has('lanternPost')){
+    if(lamp && !industrial && extras.has('lanternPost')){
       const post=extraObject('lanternPost',size,mesh);
       mesh.updateMatrixWorld(true);
       const shade=post.getObjectByName('post_lantern_lantern');
@@ -766,7 +770,7 @@ export async function createSettlementView(container, state, village) {
       light.position.copy(mesh.worldToLocal(center));
       mesh.add(light);
     }
-    if(pasture){
+    if(pasture && !industrial){
       object('fence',width,mesh,0,-depth/2,0);
       object('fence',depth,mesh,-width/2,0,0,Math.PI/2);
       object('fence',depth,mesh,width/2,0,0,Math.PI/2);
@@ -775,13 +779,13 @@ export async function createSettlementView(container, state, village) {
       object('fence',width*.33,mesh,width*.33,depth/2,0);
     }
     if (orchard) plantOrchard(mesh,1);
-    if (pose.id === 'green') {
+    if (pose.id === 'green' && !industrial) {
       object('crate', .7, mesh, 1.7,1.1);
       object('flowers', .9, mesh, -1.7,1.1);
       addBunting(mesh);
     }
-    if (['festivalTent','market','tradeStall','greenMarket','storyPavilion','exchange'].includes(pose.kind)) addBunting(mesh);
-    if (pose.kind === 'market') {
+    if (!industrial && ['festivalTent','market','tradeStall','greenMarket','storyPavilion','exchange'].includes(pose.kind)) addBunting(mesh);
+    if (pose.kind === 'market' && !industrial) {
       if (!eraStructure) {
         structure.scale.y *= .79;
         structure.scale.z *= .78;
@@ -812,7 +816,7 @@ export async function createSettlementView(container, state, village) {
       object('sack',.82,mesh,-1.57,2.01);
       object('barrel',.91,mesh,-2.03,1.61);
     }
-    if (pose.kind === 'storyPavilion') {
+    if (pose.kind === 'storyPavilion' && !industrial) {
       object('flowers',.94,mesh,1.8,1.3);
       object('bench',1.52,mesh,-1.62,1.25);
       object('flagBlue',2.1,mesh,1.8,-1.12);
@@ -853,8 +857,8 @@ export async function createSettlementView(container, state, village) {
     }
     const finish = buildingFinishes[pose.finish];
     const palette = tentPalettes[pose.kind];
-    if (palette) tintTent(structure,palette[(pose.finish ?? 0) % palette.length]);
-    if (finish && !pasture && !lamp && !smith) {
+    if (palette && structure && !industrial) tintTent(structure,palette[(pose.finish ?? 0) % palette.length]);
+    if (finish && !pasture && !lamp && !smith && !industrial) {
       const side = pose.finish % 2 ? -1 : 1;
       const district = districtDressing[pose.sector];
       const accent = district?.props[pose.finish % 3] ?? finish.accent;
@@ -866,12 +870,13 @@ export async function createSettlementView(container, state, village) {
       }
       if (model === 'tent' && !palette) tintTent(structure,finish.tint);
     } else if (pose.level > 1 && !pasture && !lamp && !smith) object('flowers', .66, mesh, -1.52,1.75);
+    const animate = industrial && !industryWaiting.length ? installIndustrialDistrict(pose,mesh,object,village.people,structure) : null;
     setPosition(mesh, pose);
     const wheel = structure?.getObjectByName('building_watermill_wheel_blue');
     const fan = style === 'mill' ? structure?.getObjectByName(eraStructure ? 'Mill_Blades'
       : `building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
     const waiting = [pendingAsset,eraAsset && 'stonePath',entranceAsset,...industryWaiting].filter(asset=>asset && !extras.has(asset));
-    return { mesh, structure, crops, level: pose.level, era:pose.era, wheel, fan, light, ore, windows, waiting };
+    return { mesh, structure, crops, level: pose.level, era:pose.era, wheel, fan, light, ore, windows, waiting, animate };
   }
   function syncBuildings() {
     for (const pose of state.buildings) {
@@ -916,7 +921,7 @@ export async function createSettlementView(container, state, village) {
     setPosition(mesh, pose);
     scene.add(mesh);
     const eraAsset = eraModel(pose);
-    if (eraAsset) wantExtra(eraAsset);
+    if (eraAsset && eraAsset!=='industrial/open') wantExtra(eraAsset);
     if (pose.era===industrialEra) industrialAssets(pose).forEach(wantExtra);
     if(pose.kind==='lanternPost')wantExtra('lanternPost');
     if(pose.kind==='smithYard')wantExtra('anvil');
