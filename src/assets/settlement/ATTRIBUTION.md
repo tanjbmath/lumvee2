@@ -17,3 +17,7 @@ Alderbrook reuses the existing [Forest Epoch models](../forest/ATTRIBUTION.md) a
 The map, lighting and water effects are authored in the settlement renderer. The interface uses the existing self-hosted Fredoka and Nunito fonts under the SIL Open Font License 1.1.
 
 The WebP pictures in `store/` are renders of the existing Trailkeepers’ Waystone, Sunmeadow Waterwheel and Moonbell Hall builds.
+
+## Audio
+
+- Duck visitor: [Cartoon - Duck Quack](https://freesound.org/people/Breviceps/sounds/445960/) by Breviceps (2018), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Converted to mono, filtered, faded, normalized, and packed as 12 kHz companded PCM in `src/settlement/duck-quack.js`. Other settlement work and event cues are synthesized in code.

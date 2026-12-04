@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMomentCue,createWorldSounds,screenSound,soundNames,soundSamples} from '../src/settlement/world-sounds.js';
 
-test('all workshop sounds are original short, bounded one-shots',()=>{
+test('all world cues are deterministic, short, bounded one-shots',()=>{
   const waveforms=soundNames.map(kind=>{
     const samples=soundSamples(kind);
     assert.ok(samples.length<10000,kind);
@@ -67,4 +67,11 @@ test('a town event or freight arrival plays once, and can retry only within its 
   assert.equal(cue(next,.8,.75,tryPlay),false,'never play a late cue');
   assert.equal(cue(next,.1,.75,tryPlay),true);
   assert.equal(attempts,3);
+});
+
+test('duck sample stays short and keeps its duration when resampled',()=>{
+  const normal=soundSamples('duck',22050), high=soundSamples('duck',48000);
+  assert.ok(normal.length/22050>.35 && normal.length/22050<.42);
+  assert.ok(Math.abs(normal.length/22050-high.length/48000)<.0001);
+  assert.ok(Math.max(...high)<.6 && Math.min(...high)>-.6);
 });

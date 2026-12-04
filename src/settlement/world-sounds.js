@@ -1,4 +1,6 @@
-// Original, deterministic one-shots. No recordings, loops or network fetches.
+import { duckQuack } from './duck-quack.js';
+
+// Deterministic one-shots. No loops or network fetches.
 const sounds=Object.freeze({
   chop:[.16,175,530,25,.48,.5],
   mine:[.18,520,1340,23,.59,.26],
@@ -10,7 +12,7 @@ const sounds=Object.freeze({
   crate:[.18,108,302,26,.55,.18],
   wagon:[.36,454,878,9,.19,.42],
   train:[.38,370,494,8,.10,.30],
-  duck:[.38,380,720,8,.18,.37],
+  duck:null, // Embedded recorded one-shot; see duck-quack.js.
   gift:[.42,784,1319,8,.18,.50],
   kite:[.38,0,0,6,.98,.26],
   pollinator:[.38,132,262,9,.18,.24],
@@ -19,6 +21,7 @@ const sounds=Object.freeze({
 export const soundNames=Object.freeze(Object.keys(sounds));
 export function soundSamples(kind,rate=22050){
   if(!Object.hasOwn(sounds,kind))return null;
+  if(kind==='duck')return duckQuack(rate);
   const [length,body,accent,decay,grit,damping]=sounds[kind];
   const samples=new Float32Array(Math.round(length*rate));
   let rng=0x5c011+soundNames.indexOf(kind)*433, low=0, slow=0;
@@ -33,12 +36,7 @@ export function soundSamples(kind,rate=22050){
     const edge=2*Math.PI*t;
     let tone=body?(Math.sin(body*edge)*.67+Math.sin(accent*edge)*.30*Math.exp(-t*18)):0;
     let shape=1;
-    if(kind==='duck'){
-      const q=t<.16?t:t-.18;
-      shape=q>=0&&q<.14?Math.min(1,q/.010)*Math.exp(-q*10):0;
-      const bend=2*Math.PI*(q*345-260*q*q);
-      tone=(Math.sin(bend)+.55*Math.sin(bend*2)+.32*Math.sin(bend*3))*.48;
-    }else if(kind==='gift'||kind==='prism'){
+    if(kind==='gift'||kind==='prism'){
       const hop=kind==='gift'?.092:.13, q=t-hop;
       tone=.38*Math.sin(body*edge)*Math.exp(-14*t)+(q>0?
         .54*Math.min(1,q/.008)*Math.sin(accent*2*Math.PI*q)*Math.exp(-12*q):0);
