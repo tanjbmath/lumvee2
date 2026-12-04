@@ -21,7 +21,10 @@ const size = audit ? 448 : product ? 224 : 704;
 const walk = params.get('pose')==='walk';
 const time = Math.min(2,Math.max(0,Number(params.get('time'))||.08));
 const back = params.has('view') ? params.get('view')==='back' : product?.slot==='accessory';
-const look = product ? {...avatarDefaults,[product.slot]:id} : params.get('look')==='harvest' ? {
+const tops=['parcel-post-jacket','moonwatch-poncho','parade-waistcoat'];
+const bottoms=['puddle-waders','patch-pocket-shorts','trail-guard-trousers'];
+const pair=Number(params.get('pair'))-1;
+const look=Number.isInteger(pair)&&tops[pair]?{...avatarDefaults,outfit:tops[pair],bottom:bottoms[pair],accessory:'no-cape',headwear:'canvas-cap'}:product ? {...avatarDefaults, ...(['outfit','bottom'].includes(product.slot)?{accessory:'no-cape',headwear:'canvas-cap'}:{}),[product.slot]:id} : params.get('look')==='harvest' ? {
   ...avatarDefaults,headwear:'ember-brim',outfit:'honey-tunic',bottom:'moss-trousers',
   accessory:'harvest-cape',handheld:'trail-mug',emblem:'oak-leaf',
 } : params.get('look')==='chief' ? avatarDefaults : {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {assetObject} from '../view/models.js';
 import {bindAvatarGrip} from './avatar-grip.js';
+import {dressTailoring,isTailoredBottom,isTailoredTop,tailorMesh} from './tailoring.js';
 import {makeNovelHat,makeFieldApron,makeLantern} from './wardrobe-models.js';
 import {elevation} from './landscape.js';
 import {bridgeLane,settlementBounds} from './definitions.js';
@@ -20,10 +21,10 @@ function badgeShape(kind){
   path.closePath();return new THREE.ShapeGeometry(path);
 }
 
-function plate(parent,x,y,z,color,emblem,flipped=false){
+function plate(parent,x,y,z,color,emblem,flipped=false,scale=1){
   const crest=new THREE.Group();
   crest.name=flipped?'avatar-crest-back':'avatar-crest-front';parent.add(crest);
-  crest.position.set(x,y,z);
+  crest.position.set(x,y,z);crest.scale.setScalar(scale);
   crest.rotation.y=flipped?Math.PI:0;
   const base=new THREE.Mesh(new THREE.CylinderGeometry(.112,.108,.036,18),matte('#bd8643'));
   base.rotation.x=Math.PI/2;
@@ -89,6 +90,7 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
     node.frustumCulled=false;
     if(/_Cape/i.test(node.name)){
       node.visible=cape;
+      if(!cape)return;
       node.material=matte(back.color);
       if(back.shape==='petal'){
         node.scale.set(1.15,.59,1.08);
@@ -118,10 +120,12 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
         node.scale.fromArray(hat.scale);
         node.position.y+=hat.lift;
       }
-      node.material=wardrobeDye(node.material,piece.color);
+      if(piece!==bottom || !isTailoredBottom(bottom.shape))node.material=wardrobeDye(node.material,piece.color);
+      tailorMesh(node,top.shape,bottom.shape);
       node.userData.avatarMaterial=true;
     }
   });
+  dressTailoring(body,top.shape,bottom.shape);
   if(novelHat) {
     const topper=makeNovelHat(hat.shape);
     topper.position.copy(novelHat.position);
@@ -150,7 +154,8 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
   const scarf=ribbon(group,top);
   // The crest remains distinct on phone screens without a floating name tag.
   const apronWorn=top.shape==='apron';
-  plate(group,apronWorn ? .14 : .10,height*.345,apronWorn ? .306 : .266,emblem.color,cosmetics.emblem);
+  const fitted=isTailoredTop(top.shape);
+  plate(group,fitted?.183:apronWorn?.14:.10,height*(fitted?.36:.345),fitted?.258:apronWorn?.306:.266,emblem.color,cosmetics.emblem,false,fitted?.68:1);
   const socket=body.getObjectByName('handslotr')??body.getObjectByName('handslot.r');
   const heldAsset=prop.model==='wardrobeLantern' ? makeLantern() : assets[prop.model];
   const grip=bindAvatarGrip(group,socket,heldAsset,prop.model,prop.size);
