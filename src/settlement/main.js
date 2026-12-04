@@ -1,3 +1,4 @@
+import { spaceLandmarks, spaceLandmarkKinds } from './space-landmarks.js';
 import {createWorldSounds} from './world-sounds.js';
 import { modernDiscoveries } from './modern-discoveries.js';
 import './style.css';
@@ -852,6 +853,9 @@ function openMilestones() {
     ${space.length ? `<ul class="milestone-goals">${space.map(([id,d])=>
       `<li><span>${sectors[id].name}</span><strong>${d.converted} / ${d.sites.length} rebuilt</strong></li>`).join('')}</ul>`
       : goals(toSpace.goals)}` : '';
+  const spaceLandmarkGoals=space.length ? `<h3 class="milestone-next">Space discoveries</h3>
+    <p>Keep building and learning to uncover two optional landmarks in each district. They aren’t needed to advance.</p>
+    ${goals([{label:'Rare Space landmarks built',current:state.buildings.filter(p=>Object.hasOwn(spaceLandmarks,p.kind)).length,target:spaceLandmarkKinds.length}])}` : '';
   const civicProjects=Object.keys(modernDiscoveries);
   const civicCount=state.buildings.filter(pose=>Object.hasOwn(modernDiscoveries,pose.kind)).length;
   const civicGoals=state.buildings.some(pose=>isModernOrLater(pose.era)) ? `
@@ -874,6 +878,7 @@ function openMilestones() {
       ${modernGoals}
       ${civicGoals}
       ${spaceGoals}
+      ${spaceLandmarkGoals}
       ` : `<h3 class="milestone-next">${progress.next.title}</h3>${goals(progress.goals)}`}`);
   fillSymbols(el('dialog-content'));
 }
@@ -1517,6 +1522,9 @@ async function start() {
           const name = buildingName(first.pose);
           let message = completed.length > 1 ? 'The crews have finished their projects!'
             : first.upgrade ? `${name} has been improved!` : `${name} is ready!`;
+          if (completed.length===1 && Object.hasOwn(spaceLandmarks,first.pose.kind)){
+            message=`Rare discovery: ${name}!`;
+          }
           if (completed.some(job=>job.pose.id==='coppercross-market' && job.pose.era===industrialEra)) {
             message='Coppercross rail freight is ready for the next shipment.';
           }

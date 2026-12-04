@@ -1,3 +1,4 @@
+import { spaceLandmarks } from './space-landmarks.js';
 import { spaceSites } from './space-catalog.js';
 import { buildings, expansionBuildings, goldStore, healthClinic, sectors, startingBuildings } from './definitions.js';
 
@@ -62,8 +63,10 @@ const districtByKind = Object.fromEntries([
 ]);
 export const modernSite = pose => pose?.era===modernEra && hasModernModel(pose.kind)
   && districtByKind[pose.kind]===pose.sector && !pose.id?.startsWith('store-') ? pose.kind : undefined;
+export const spaceLandmark = pose => pose?.era===spaceEra && Object.hasOwn(spaceLandmarks,pose.kind)
+  && spaceLandmarks[pose.kind].sector===pose.sector && !pose.id?.startsWith('store-') ? pose.kind : undefined;
 export const modernSiteOrLater = pose => spaceSite(pose) ?? modernSite(pose);
-export const buildingName = pose => spaceSites[spaceSite(pose)]?.name || modernNames[modernSite(pose)]
+export const buildingName = pose => spaceSites[spaceSite(pose)]?.name || spaceLandmarks[spaceLandmark(pose)]?.name || modernNames[modernSite(pose)]
   || (pose?.era===industrialEra && industrialNames[pose.kind]) || buildings[pose?.kind]?.name;
 
 // The scene model can change while the site's kind, doors and simulation
@@ -87,7 +90,7 @@ const medievalModels = {
 export const hasMedievalModel = kind => Object.hasOwn(medievalModels,kind);
 export function eraModel(pose) {
   if (pose.id?.startsWith('store-') || Object.hasOwn(goldStore,pose.kind)) return null;
-  if (spaceSite(pose)) return `space/${pose.kind}`;
+  if (spaceSite(pose) || spaceLandmark(pose)) return `space/${pose.kind}`;
   const modern = modernSite(pose);
   if (modern) return `modern/${modern}`;
   if (pose.era === industrialEra && hasIndustrialModel(pose.kind) && districtByKind[pose.kind]===pose.sector) {

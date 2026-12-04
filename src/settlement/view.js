@@ -22,7 +22,7 @@ import { occupied } from './simulation.js';
 import { createMedievalWardrobe } from './medieval-citizens.js';
 import { createTownIncidentScene } from './town-incident-scene.js';
 import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
-import { eraModel, industrialEra, industrialOpenSite, medievalEra, modernEra, modernSite, spaceSite } from './building-eras.js';
+import { eraModel, industrialEra, industrialOpenSite, medievalEra, modernEra, modernSite, spaceSite, spaceLandmark } from './building-eras.js';
 import { industrialAssets, installIndustrialSite } from './industrial-view.js';
 import { coveredSites, installIndustrialDistrict } from './industrial-district-view.js';
 import { createFreightRail, railAssets } from './freight-rail-view.js';
@@ -336,7 +336,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       .catch(error=>{spaceRetry=performance.now()+15000;console.warn('Space district models unavailable:',error);})
       .finally(()=>{loadingSpaceArt=null;});
   }
-  if(state.buildings.some(spaceSite)){
+  if(state.buildings.some(p=>spaceSite(p)||spaceLandmark(p))){
     wantSpaceArt();
     await loadingSpaceArt;
   }
@@ -786,7 +786,8 @@ export async function createSettlementView(container, state, village, {showPlaye
     const mesh = new THREE.Group();
     group.add(mesh);
     const crops = style === 'field' ? addField(mesh, pose) : null;
-    if(spaceSite(pose) && spaceArt){
+    const isSpace=spaceSite(pose)||spaceLandmark(pose);
+    if(isSpace && spaceArt){
       const work=installDistrictStation(pose,mesh,village.people,village.visual,true);
       const modelMotion=spaceArt.installSpaceBuilding(pose,mesh);
       if (pose.kind==='orchard') plantOrchard(mesh,1);
@@ -798,9 +799,9 @@ export async function createSettlementView(container, state, village, {showPlaye
       }
       if(pose.kind==='smithYard')ore=object('flint',.28,mesh,0,0,.32);
       setPosition(mesh,pose);
-      return {mesh,crops,animate:dt=>{modelMotion(dt);work(dt);},light,ore,level:pose.level,era:pose.era,windows:[],waiting:[]};
+      return {mesh,crops,animate:dt=>{modelMotion(reduceMotion.matches?0:dt);work(dt);},light,ore,level:pose.level,era:pose.era,windows:[],waiting:[]};
     }
-    const pendingSpace=!!spaceSite(pose);
+    const pendingSpace=!!isSpace;
     if(pendingSpace)wantSpaceArt();
     if(modernSite(pose) || pendingSpace){
       let animate=installModernDistrict(pose,mesh,object,village.people,village.visual);
@@ -1056,8 +1057,9 @@ export async function createSettlementView(container, state, village, {showPlaye
     setPosition(mesh, pose);
     scene.add(mesh);
     const eraAsset = eraModel(pose);
-    if (eraAsset && eraAsset!=='industrial/open' && pose.era!==modernEra && !spaceSite(pose)) wantExtra(eraAsset);
-    if(spaceSite(pose))wantSpaceArt();
+    const isSpace=spaceSite(pose)||spaceLandmark(pose);
+    if (eraAsset && eraAsset!=='industrial/open' && pose.era!==modernEra && !isSpace) wantExtra(eraAsset);
+    if(isSpace)wantSpaceArt();
     if (pose.era===industrialEra) industrialAssets(pose).forEach(wantExtra);
     if(pose.kind==='lanternPost')wantExtra('lanternPost');
     if(pose.kind==='smithYard')wantExtra('anvil');
@@ -1070,7 +1072,7 @@ export async function createSettlementView(container, state, village, {showPlaye
         object('rock',.9,stage,-width*.35,depth*.31);
         object('wood',1.06,stage,width*.33,-depth*.17);
         if (i > 0) object('scaffold',Math.min(width*.7,3.15),stage,width*.16,depth*.28);
-        if (i === 2 && spaceSite(pose)) {
+        if (i === 2 && isSpace) {
           object('crate',.85,stage,-width*.29,depth*.22);
           object('projectFrame',Math.min(width*.54,2.65),stage,-width*.12,-depth*.15);
         } else if (i === 2 && pose.era===industrialEra && pose.kind==='joinery' && extras.has('industrial/boiler')) {
@@ -1760,7 +1762,8 @@ export async function createSettlementView(container, state, village, {showPlaye
   function lookAt(x,z,detail) {
     if(followed===duck||followed===fiddler)stopFollowing(false);
     target.set(x,0,z);
-    if (detail) span = compact() ? 23 : 26;
+    if (Number.isFinite(detail)) span = clamp(detail,5,79);
+    else if (detail) span = compact() ? 23 : 26;
     projectViewport();
   }
   function lookToOwlcrest(){

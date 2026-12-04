@@ -1,3 +1,5 @@
+import { spaceLandmarks } from '../space-landmarks.js';
+import { drawSpaceLandmark } from './landmarks.js';
 import { flagships, spaceSites } from '../space-catalog.js';
 import * as THREE from 'three';
 import { buildings } from '../definitions.js';
@@ -172,17 +174,20 @@ function garden(k,model,animated){
 const models={school:observatory,cabin:habitat,nursery:waterLoop,workshop:roverWorkshop,field:growArches,tradeStall:cargoPort,clinic:care,camp:garden};
 
 export function installSpaceBuilding(pose,group){
-  if(!Object.hasOwn(spaceSites,pose.kind)||spaceSites[pose.kind].sector!==pose.sector)return null;
+  const landmark=Object.hasOwn(spaceLandmarks,pose.kind);
+  const specSite=landmark?spaceLandmarks[pose.kind]:spaceSites[pose.kind];
+  if(!specSite||specSite.sector!==pose.sector)return null;
   const spec=buildings[pose.kind], root=new THREE.Group(), staticModel=new THREE.Group(), animations=[];
-  root.name=spaceSites[pose.kind].name;
+  root.name=specSite.name;
   // The kit was authored at a .26 floor datum. Lower it into the terrain
   // rather than putting each building on a full-plot pedestal. The open
   // growing arches already use terrain level.
-  root.position.y = pose.kind==='field'?0:-.28*Math.min(spec.width,spec.depth)/5.15;
+  root.position.y = landmark || pose.kind==='field' ? 0 :-.28*Math.min(spec.width,spec.depth)/5.15;
   root.scale.set(spec.width/6,Math.min(spec.width,spec.depth)/5.15,spec.depth/6);
   group.add(root);
   const parts=kit(staticModel);
-  if(Object.hasOwn(models,pose.kind))models[pose.kind](parts,staticModel,animations);
+  if(landmark)drawSpaceLandmark(pose.kind,parts,staticModel,animations,{kit,c,solar,planter,windows});
+  else if(Object.hasOwn(models,pose.kind))models[pose.kind](parts,staticModel,animations);
   else drawSpaceSupport(pose.kind,parts,{c,solar,planter,windows});
   for(const [pivot] of animations){
     pivot.removeFromParent();
@@ -193,7 +198,7 @@ export function installSpaceBuilding(pose,group){
     animations.find(row=>row[0]===pivot)[0]=axis;
   }
   bakeModernArt(staticModel,root);
-  return dt=>animations.forEach(([axis,speed])=>{axis.rotation.y+=Math.max(0,dt)*speed;});
+  return dt=>animations.forEach(([pivot,speed,axis='y'])=>{pivot.rotation[axis]+=Math.max(0,dt)*speed;});
 }
 
 export function installSpaceFlagship(pose,group){

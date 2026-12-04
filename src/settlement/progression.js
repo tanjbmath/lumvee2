@@ -1,3 +1,4 @@
+import { spaceLandmarks, spaceLandmarksByDistrict } from './space-landmarks.js';
 import { sectors, startingBuildings } from './definitions.js';
 import { hasIndustrialModel, hasMedievalModel, hasModernModel, hasSpaceModel, industrialEra, isIndustrialOrLater, isModernOrLater, medievalEra, modernEra, spaceEra, spaceSite } from './building-eras.js';
 import { modernDiscoveries, modernDiscoveryKind } from './modern-discoveries.js';
@@ -141,6 +142,20 @@ export function districtSpaceProgress(state,sector,town=townSpaceProgress(state)
   const localReady=sites.length>0 && (converted>0 || town.ready && sites.every(p=>isModernOrLater(p.era)));
   return {sites,converted,localReady,ready:localReady && eraEntry(state,sector,spaceEra).allowed,
     first:(converted ? undefined : remaining.find(p=>p.kind===anchor)) ?? remaining[0]};
+}
+
+export const spaceLandmarkMilestones=Object.freeze({
+  1:{eligible:12,guaranteed:24}, 2:{eligible:24,guaranteed:38},
+});
+
+export function spaceLandmarkProgress(state,sector,local=districtSpaceProgress(state,sector)) {
+  if(local.first || new Set(local.sites.filter(spaceSite).map(p=>p.kind)).size<3)return [];
+  const townTypes=new Set(state.buildings.filter(spaceSite).map(p=>p.kind)).size;
+  const taken=new Set([...state.buildings.map(p=>p.kind),...state.jobs.map(j=>j.pose.kind)]);
+  return (spaceLandmarksByDistrict[sector]??[]).flatMap(kind=>{
+    const {tier}=spaceLandmarks[kind],{eligible,guaranteed}=spaceLandmarkMilestones[tier];
+    return townTypes>=eligible&&!taken.has(kind) ? [{kind,tier,guaranteed:townTypes>=guaranteed}] : [];
+  });
 }
 
 // Count distinct ordinary upgrades, not repeats, cosmetic purchases or a

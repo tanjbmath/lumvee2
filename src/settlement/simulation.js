@@ -1,9 +1,10 @@
+import { spaceLandmarks, spaceLandmarkKinds, spaceLandmarkChance } from './space-landmarks.js';
 import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, goldStore, healthClinic, isPlotShelter,
   landPlots, sectors, startingBuildings, tuning } from './definitions.js';
 import { eraModel, hasIndustrialModel, hasMedievalModel, hasModernModel, hasSpaceModel, industrialEra, medievalEra, modernEra, spaceEra } from './building-eras.js';
 import { animalRewards, animalRoutes } from './roaming-animals.js';
 import { placementProblem } from './layout.js';
-import { districtIndustrialProgress, districtMedievalProgress, districtModernProgress, districtSpaceProgress, modernDiscoveryProgress, existingMilestone, forestProgress, townshipMilestone } from './progression.js';
+import { districtIndustrialProgress, districtMedievalProgress, districtModernProgress, districtSpaceProgress, spaceLandmarkProgress, modernDiscoveryProgress, existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, railServiceOpen, validTrade } from './trade.js';
 import { recruitSite, validRecruits } from './recruits.js';
 import { modernDiscoveries, modernDiscoveryChance } from './modern-discoveries.js';
@@ -52,6 +53,7 @@ export function decodeSettlement(raw) {
   const validArea = item => {
     const landmark = goldStore[item.kind];
     if (landmark) return item.id === storeId(item.kind) && (owned.includes(item.sector) || (landmark.legacySector && item.sector === landmark.legacySector));
+    if (Object.hasOwn(spaceLandmarks,item.kind))return item.sector===spaceLandmarks[item.kind].sector && item.era===spaceEra;
     const discovery=modernDiscoveries[item.kind];
     if (discovery && Object.hasOwn(modernDiscoveries,item.kind))return item.sector===discovery.sector && item.era===modernEra;
     if (item.kind==='lanternPost') return item.sector==='residential';
@@ -83,7 +85,7 @@ export function decodeSettlement(raw) {
     || new Set(state.buildings.map(building => building.id)).size !== state.buildings.length
     || state.buildings.filter(pose=>pose.kind==='lanternPost').length>1
     || state.buildings.filter(pose=>pose.kind==='smithYard').length>1
-    || Object.keys(modernDiscoveries).some(kind=>state.buildings.filter(p=>p.kind===kind).length>1)
+    || [...Object.keys(modernDiscoveries),...spaceLandmarkKinds].some(kind=>state.buildings.filter(p=>p.kind===kind).length>1)
     || (version >= 7 && !validRecruits(state,state.recruits))
     || !validFarmExtras(state)
     || !Array.isArray(state.jobs) || !state.jobs.every(job => {
@@ -92,7 +94,7 @@ export function decodeSettlement(raw) {
         || typeof job.upgrade !== 'boolean'
         || (job.supplied !== undefined && typeof job.supplied !== 'boolean')) return false;
       const target = state.buildings.find(building => building.id === job.pose.id);
-      if(Object.hasOwn(modernDiscoveries,job.pose.kind)
+      if((Object.hasOwn(modernDiscoveries,job.pose.kind) || Object.hasOwn(spaceLandmarks,job.pose.kind))
         && (job.upgrade || state.buildings.some(p=>p.kind===job.pose.kind)))return false;
       return job.upgrade ? target?.kind === job.pose.kind && target.sector === job.pose.sector : !target;
     })
@@ -297,7 +299,7 @@ function developmentOptions(state, sector) {
     .map(kind=>placement(kind,kind === mature ? [...extraPlots,...plots] : [...plots,...extraPlots])).filter(Boolean);
 }
 
-function findPlacement(item,preferred,placements,ownedPlots,angle=0) {
+function findPlacement(item,preferred,placements,ownedPlots,angle=0,spacing=1.6) {
   const pose = (x,z) => ({...item,x,z,angle,level:1});
   const fits = (x,z) => !placementProblem(pose(x,z),placements,ownedPlots);
   for (const [x,z] of preferred) {
@@ -305,8 +307,8 @@ function findPlacement(item,preferred,placements,ownedPlots,angle=0) {
   }
   const area = buildAreas[item.sector];
   const [left,right,top,bottom] = area.buildBounds ?? area.bounds;
-  for (let z = bottom - 2; z > top + 1; z -= 1.6) {
-    for (let x = left + 2; x < right - 1; x += 1.6) {
+  for (let z = bottom - 2; z > top + 1; z -= spacing) {
+    for (let x = left + 2; x < right - 1; x += spacing) {
       if (fits(x,z)) return pose(x,z);
     }
   }
@@ -394,6 +396,24 @@ export function settleLesson(state, request, result, random = Math.random) {
     // A crowded district retains its normal rewards. These projects are
     // optional, and no ordinary upgrade is consumed unless a plot fits.
     if(spot)return startLessonProject(state,request,spot,false,strength,cost,discount);
+  }
+
+  // At most one roll per normal quiz. If it succeeds, try the rarer
+  // candidate first, then any other candidate eligible for the same roll.
+  const rare=spaceLandmarkProgress(state,sector,space);
+  if(rare.length){
+    const roll=rare.every(candidate=>candidate.guaranteed)?0:random();
+    const {plots,extraPlots}=sectors[sector], preferred=[...extraPlots,...plots];
+    const placements=occupied(state);
+    for(const candidate of [...rare].sort((a,b)=>b.tier-a.tier)){
+      if(!candidate.guaranteed && roll>=spaceLandmarkChance(result,candidate.tier))continue;
+      const draft={id:`building-${state.nextId}`,kind:candidate.kind,sector,era:spaceEra};
+      const spot=findPlacement(draft,preferred,placements,state.ownedPlots)
+        ?? findPlacement(draft,preferred,placements,state.ownedPlots,Math.PI/2)
+        ?? findPlacement(draft,[],placements,state.ownedPlots,0,.64)
+        ?? findPlacement(draft,[],placements,state.ownedPlots,Math.PI/2,.64);
+      if(spot)return startLessonProject(state,request,spot,false,strength,cost,discount);
+    }
   }
 
   const options = developmentOptions(state, sector);
