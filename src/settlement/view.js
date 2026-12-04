@@ -1,3 +1,5 @@
+import {activeTownShow,showGroundClear} from './town-shows.js';
+import {createTownShowVisual} from './town-show-art.js';
 import {createMomentCue,screenSound} from './world-sounds.js';
 import {installModernDistrict,installDistrictStation} from './modern-district-view.js';
 import {plotRoads,plotRoadScenery} from './plot-roads.js';
@@ -70,7 +72,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound}={}) {
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,showReview=false}={}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1339,6 +1341,50 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
   }
 
+  let showVisual=null, showKey=null, showLayout=-1;
+  function showPerformer(index,spec){
+    const {group,mixer,clips}=makeActor(scene,{
+      id:'town-show-'+index,role:'play',model:index?'keeper':'hero',
+      tint:index?'#fff0dc':'#d9f4e2',facing:0,
+    },assets);
+    group.scale.multiplyScalar(.85);
+    group.traverse(m=>{if(m.isMesh)m.castShadow=false;});
+    const activity=spec.scene==='parade'?clips.walk:spec.scene==='play'?clips.play:
+      spec.scene==='stage'?clips.cheer:spec.scene==='quiet'||spec.scene==='picnic'?clips.sit:clips.talk;
+    let playing;
+    return {
+      visible(value){group.visible=value;},
+      draw(x,y,z,angle,age,steady,revealed){
+        group.visible=revealed;
+        if(!revealed)return;
+        group.position.set(x,y,z);
+        group.rotation.y=angle;
+        const active=steady||index===1&&spec.scene!=='parade'&&spec.scene!=='quiet'
+          ||(spec.scene==='play'&&age%4>1.65)?clips.idle:activity;
+        if(active!==playing){playing?.stop();active.play();playing=active;}
+        const speed=active===clips.walk?1.24:1;
+        mixer.setTime(steady?.45:age*speed+index*.37);
+      },
+      dispose(){mixer.stopAllAction();mixer.uncacheRoot(group);group.removeFromParent();
+        group.traverse(m=>{if(m.userData.ownsMaterial)m.material.dispose();});},
+    };
+  }
+  function syncTownShow(){
+    if(!showPlayerAvatar)return;
+    const event=activeTownShow(state), key=event?event.id+':'+event.startedAt:null;
+    if(key!==showKey||showLayout!==incidentLayout){
+      const clear=event&&showGroundClear(state,event);
+      if(!clear||key!==showKey){showVisual?.dispose();showVisual=null;}
+      if(clear&&!showVisual)showVisual=createTownShowVisual(scene,event,elevation,showPerformer,!showReview);
+      showKey=key;showLayout=incidentLayout;
+    }
+    if(showVisual&&event){
+      projection.set(event.x,elevation(event.x,event.z)+1,event.z).project(camera);
+      showVisual.draw(state.time-event.startedAt,reduceMotion.matches,
+        Math.abs(projection.x)<1.55&&Math.abs(projection.y)<1.55);
+    }
+  }
+
   const followMarker = new THREE.Mesh(new THREE.RingGeometry(.49,.58,32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color:'#ffe092', side:THREE.DoubleSide }));
   followMarker.visible = false;
@@ -1454,6 +1500,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     syncDuckling(dt);
     syncTownMoment(dt);
     syncModernEvent(dt);
+    syncTownShow();
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
     while (people.length < village.people.length) {
