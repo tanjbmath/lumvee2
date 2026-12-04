@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import {avatarDefaults,avatarGoods,avatarLook,chooseAvatarGood,readAvatarLook,renameAvatar,restoreAvatar} from '../src/settlement/avatar-profile.js';
+import {avatarDefaults,avatarGoods,avatarLook,chooseAvatarGood,meetChieftain,readAvatarLook,renameAvatar,restoreAvatar} from '../src/settlement/avatar-profile.js';
 import {createPlayerWalker} from '../src/settlement/avatar-walker.js';
 import {decodeSettlement,newSettlement,occupied} from '../src/settlement/simulation.js';
 import {makeNavigation} from '../src/settlement/layout.js';
@@ -104,4 +104,34 @@ test('the visible envoy walks through all eight districts on collision-safe grou
  }
  assert.deepEqual([...seen].sort(),Object.keys(sectors).sort());
  assert.equal(JSON.stringify(state),previous);
+});
+
+
+test('the chieftain introduction is private, only happens once, and leaves naming optional',()=>{
+ const s=newSettlement();
+ const before=s.gold;
+ assert.equal(meetChieftain(s),true);
+ assert.equal(s.avatar.name,'');
+ assert.equal(meetChieftain(s),false);
+ const reloaded=decodeSettlement(JSON.stringify(s));
+ assert.equal(meetChieftain(reloaded),false);
+ assert.equal(renameAvatar(reloaded,'Potluck'),true);
+ assert.equal(reloaded.gold,before);
+ assert.equal(reloaded.avatar.name,'Potluck');
+ assert.equal(Object.hasOwn(avatarLook(reloaded.avatar),'introSeen'),false);
+ assert.equal(readAvatarLook({...avatarLook(reloaded.avatar),introSeen:true}),null);
+});
+
+test('untouched old starter clothes get the free chieftain look, chosen gear and names survive',()=>{
+ const old={...avatarDefaults,headwear:'canvas-cap',accessory:'envoy-satchel'};
+ const restored=restoreAvatar({name:'Fern',owned:[...Object.values(old),'duck-cap'],equipped:old});
+ assert.deepEqual(restored.equipped,avatarDefaults);
+ assert.ok(restored.owned.includes('duck-cap'));
+ assert.ok(restored.owned.includes('canvas-cap'));
+ assert.equal(restored.name,'Fern');
+ assert.equal(meetChieftain({avatar:restored}),false);
+ const tailored={...old,headwear:'duck-cap',accessory:'no-cape'};
+ const chosen=restoreAvatar({owned:Object.values(tailored),equipped:tailored});
+ assert.deepEqual(chosen.equipped,tailored);
+ assert.ok(chosen.owned.includes('soup-crown') && chosen.owned.includes('chief-cape'));
 });

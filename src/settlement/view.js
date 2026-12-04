@@ -1151,7 +1151,7 @@ export async function createSettlementView(container, state, village, {showPlaye
 
   const people = village.people.map(person => makeActor(scene, person, assets));
   const playerWalk=showPlayerAvatar?createPlayerWalker(state):null;
-  const guest={id:'visiting-envoy',name:'Visiting citizen',avatarKind:'visitor',x:0,z:0,facing:0,moving:false};
+  const guest={id:'visiting-envoy',name:'Visiting chieftain',avatarKind:'visitor',x:0,z:0,facing:0,moving:false};
   let playerActor=null,playerStyle='',guestActor=null,guestStyle='';
   const styleKey=look=>[look.outfit,look.accessory,look.emblem].join(':');
   function setVisitorAvatar(raw){

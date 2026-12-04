@@ -1,10 +1,11 @@
 // Player fashion is personal and cosmetic. Only these IDs cross a visit link.
 export const avatarDefaults = Object.freeze({
-  headwear:'canvas-cap', outfit:'trail-blue', bottom:'field-trousers',
-  accessory:'envoy-satchel', handheld:'empty-hands', emblem:'trail-star',
+  headwear:'soup-crown', outfit:'trail-blue', bottom:'field-trousers',
+  accessory:'chief-cape', handheld:'empty-hands', emblem:'trail-star',
 });
 
 export const avatarGoods = Object.freeze({
+  'soup-crown': {slot:'headwear',name:'Soup-Crown',price:0,shape:'soup',effect:'A copper soup pot with a wooden spoon, held at a very official angle.'},
   'canvas-cap': {slot:'headwear',name:'Canvas Cap',price:0,color:'#98734b',scale:[.86,.79,.86],lift:.12,effect:'A canvas cap with a compact brim.'},
   'orchard-hat': {slot:'headwear',name:'Orchard Hat',price:2800,color:'#718750',scale:[1,.72,1],lift:.08,effect:'A wide green brim for sunny walks.'},
   'moonpoint-hat': {slot:'headwear',name:'Moonpoint Hat',price:7800,color:'#674598',scale:[.89,1.02,.89],lift:.04,effect:'A tall plum-colored hat for stargazing.'},
@@ -25,6 +26,7 @@ export const avatarGoods = Object.freeze({
   'heather-trousers': {slot:'bottom',name:'Heather Trousers',price:5600,color:'#805075',effect:'Heather-purple trousers and matching boots.'},
   'moss-trousers': {slot:'bottom',name:'Moss Trousers',price:3600,color:'#657f38',effect:'Moss-green trousers and hiking boots.'},
   'cranberry-trousers': {slot:'bottom',name:'Cranberry Trousers',price:6800,color:'#9b3e41',effect:'Berry-red trousers and matching boots.'},
+  'chief-cape': {slot:'accessory',name:'Chieftain’s Cape',price:0,cape:true,color:'#a53f4c',effect:'A berry-red cape for making the rounds.'},
   'no-cape': {slot:'accessory',name:'No Cape or Pack',price:0,effect:'Keep your shoulders clear.'},
   'envoy-satchel': {slot:'accessory',name:'Messenger Satchel',price:0,color:'#a96d3d',effect:'A small messenger pouch at your back.'},
   'wayfinder-cape': {slot:'accessory',name:'Wayfinder Cape',cape:true,price:2600,color:'#306f72',effect:'A short teal cape that moves as you walk.'},
@@ -45,7 +47,8 @@ export const avatarGoods = Object.freeze({
 
 const slots=Object.keys(avatarDefaults);
 const legacySlots=['outfit','accessory','emblem'];
-const starter=Object.values(avatarDefaults);
+const starter=Object.keys(avatarGoods).filter(id=>avatarGoods[id].price===0);
+const previousDefaults={...avatarDefaults,headwear:'canvas-cap',accessory:'envoy-satchel'};
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const good = id => typeof id === 'string' && Object.hasOwn(avatarGoods,id) ? avatarGoods[id] : null;
 
@@ -68,26 +71,38 @@ export function normalizeAvatarName(value) {
 export function renameAvatar(state,value){
   const name=normalizeAvatarName(value);
   if(name===null)return false;
-  state.avatar={...restoreAvatar(state.avatar),name};
+  state.avatar={...restoreAvatar(state.avatar),name,introSeen:true};
   return true;
 }
 
 export function newAvatar(){
-  return {name:'',owned:[...starter],equipped:{...avatarDefaults}};
+  return {name:'',introSeen:false,owned:[...starter],equipped:{...avatarDefaults}};
 }
 
 export function restoreAvatar(raw){
   const base=newAvatar();
   if(!record(raw))return base;
   base.name=normalizeAvatarName(raw.name)??'';
+  base.introSeen=raw.introSeen===true || Boolean(base.name);
+  // Refresh only untouched old starter outfits, never a chosen or paid outfit.
+  const oldStarter=Array.isArray(raw.owned) && !raw.owned.includes('soup-crown')
+    && record(raw.equipped) && slots.every(slot=>raw.equipped[slot]===previousDefaults[slot]);
   const owned=new Set(starter);
   if(Array.isArray(raw.owned)) for(const id of raw.owned.slice(0,64)) if(good(id)) owned.add(id);
   base.owned=[...owned];
+  if(oldStarter)return base;
   for(const slot of slots){
     const id=record(raw.equipped) && raw.equipped[slot];
     if(good(id)?.slot===slot && owned.has(id))base.equipped[slot]=id;
   }
   return base;
+}
+
+export function meetChieftain(state){
+  const avatar=restoreAvatar(state.avatar);
+  if(avatar.introSeen || avatar.name)return false;
+  state.avatar={...avatar,introSeen:true};
+  return true;
 }
 
 // Never send unlocks, name, account ID or a save with the cosmetic look.

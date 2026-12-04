@@ -126,7 +126,7 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
     const topper=makeNovelHat(hat.shape);
     topper.position.copy(novelHat.position);
     topper.position.y+=.09;
-    topper.quaternion.copy(novelHat.quaternion);
+    topper.quaternion.premultiply(novelHat.quaternion);
     novelHat.parent.add(topper);
   }
   if(top.shape==='apron'){

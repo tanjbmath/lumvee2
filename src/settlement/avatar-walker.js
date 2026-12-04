@@ -3,7 +3,7 @@ import {entrance,makeNavigation} from './layout.js';
 import {plotWalkName,plotWalkStations} from './plot-walk.js';
 import {avatarLook} from './avatar-profile.js';
 
-// A town envoy has a purpose at each district but never occupies a work slot
+// The town chieftain has a purpose at each district but never occupies a work slot
 // or contributes production. This is transient and is not part of a save.
 const visits=Object.freeze([
   ['residential','Greeting neighbours'],['entertainment','Stopping by the village green'],
@@ -15,7 +15,7 @@ const finish = (state,id) => state.buildings.find(pose=>pose.sector===id&&buildi
 const layoutSignature=state=>JSON.stringify([state.ownedPlots,state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle]),state.jobs.map(j=>[j.id,j.pose.x,j.pose.z])]);
 
 export function createPlayerWalker(state,{profile={},routePlan=null,beforeWalk=1.4}={}){
-  const person={id:'player-envoy',name:'Your citizen',avatarKind:'player',facing:.28,x:4.2,z:-1.3,moving:false,sector:'residential',activity:'Setting out around the village',...profile};
+  const person={id:'player-envoy',name:'Your chieftain',avatarKind:'player',facing:.28,x:4.2,z:-1.3,moving:false,sector:'residential',activity:'Setting out around the village',...profile};
   let map=null,revision='',refresh=0,route=[],stops=[],stopIndex=0,pause=beforeWalk;
   const layout=()=>{
     const key=layoutSignature(state);
