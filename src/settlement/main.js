@@ -1126,7 +1126,7 @@ async function claimSanta(){
     view.santaGiftVisual();
     updateStats();
     notice(`Santa left a pouch. +${count(result.gold)} Gold!`);
-    chime([523,659,784]);
+    if(!worldSounds.play('gift'))chime([523,659,784]);
   }catch{
     notice('That gift could not be saved.');
   }finally{santaPending=false;}

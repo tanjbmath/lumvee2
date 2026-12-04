@@ -1,11 +1,11 @@
-import {screenSound} from './world-sounds.js';
+import {createMomentCue,screenSound} from './world-sounds.js';
 import {installModernDistrict} from './modern-district-view.js';
 import {plotRoads,plotRoadScenery} from './plot-roads.js';
 import {installEraRoads,pavingScene} from './era-roads.js';
 import {meteorFlights} from './town-event-cycle.js';
 import {activeModernTownEvent,modernEventGroundClear} from './modern-town-events.js';
 import {createModernTownEventVisual} from './modern-town-event-visual.js';
-import { constructionMaterial } from './construction-material.js';
+import { constructionMaterial, constructionReleaseTime } from './construction-material.js';
 import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
 import { createSantaVisual } from './santa-visual.js';
 import { activeDucklingVisit, ducklingRoute, ducklingPose } from './duckling-visit.js';
@@ -40,7 +40,7 @@ import { pickBuilding, insideFootprint, footprintAnchor } from './design-control
 import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, freightRail, isPlotShelter, landPlots, orchardTrees,
   settlementBounds, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, onFreightRightOfWay, randomSource } from './landscape.js';
-import { cartPosition, freightYard, marketOpen, horseMotion, horsePosition, railServiceOpen } from './trade.js';
+import { cartPosition, trainPosition, freightYard, marketOpen, horseMotion, horsePosition, railServiceOpen } from './trade.js';
 
 import {createPlayerWalker} from './avatar-walker.js';
 import {makeAvatarVisual, visitorPose} from './avatar-visual.js';
@@ -232,6 +232,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     shadowDirty = true;
   }
 
+  const freightCue=createMomentCue();
   function renderTrade(dt) {
     const { stock,cart } = state.trade;
     const railOpen = railServiceOpen(state) || Boolean(cart?.rail);
@@ -251,6 +252,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
     const crew = railway?.render(cart,state.time,operating);
     syncCargo(marketGoods,stock,false);
+    if(dt&&operating&&cart?.phase==='loading'&&!cart.cargo.length){
+      const point=cart.rail?trainPosition(cart):cartPosition(cart);
+      freightCue(cart,cart.elapsed,.74,()=>worldSound(cart.rail?'train':'wagon',point.x,point.z));
+    }
     cartGroup.visible = Boolean(cart && !cart.rail);
     carter.group.visible = cartGroup.visible || Boolean(crew);
     if(state.trade.horseUnlocked && (!railOpen || cart?.horse)) wantExtra('horse');
@@ -1212,7 +1217,8 @@ export async function createSettlementView(container, state, village, {showPlaye
 
   let duckActor=null, duckRoute=null, duckStarted=null, duckLayout='', duckReunitedAt=null, nextDuckLayout=0;
   const duck={id:'lost-duckling',avatarKind:'duckling',x:0,z:0,moving:false,reunited:false};
-  function syncDuckling(){
+  const duckCue=createMomentCue();
+  function syncDuckling(dt){
     if(!showPlayerAvatar)return;
     const visit=activeDucklingVisit(state), id=visit?.startedAt??null;
     if(id===null||duckStarted!==id){
@@ -1235,6 +1241,8 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
     duckActor??={...createDucklingVisual(scene),person:duck,height:1.13};
     Object.assign(duck,pose.child,{reunited:pose.reunited});
+    if(dt&&!pose.reunited&&visit.helpedAt==null)
+      duckCue(id,state.time-id,7,()=>worldSound('duck',duck.x,duck.z));
     if(pose.reunited&&duckReunitedAt==null)duckReunitedAt=state.time;
     duckActor.draw(pose,state.time,reduceMotion.matches,duckReunitedAt!=null&&state.time-duckReunitedAt<1.1);
   }
@@ -1277,7 +1285,9 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
 
   let modernEventVisual=null,modernEventKey=null,modernEventLayout=-1;
-  function syncModernEvent(){
+  const modernCue=createMomentCue();
+  const modernCueKind={kites:'kite',pollinators:'pollinator',prisms:'prism'};
+  function syncModernEvent(dt){
     if(!showPlayerAvatar)return;
     const event=activeModernTownEvent(state);
     const nextKey=event?event.kind+':'+event.startedAt:null;
@@ -1287,7 +1297,11 @@ export async function createSettlementView(container, state, village, {showPlaye
       if(clear&&!modernEventVisual)modernEventVisual=createModernTownEventVisual(scene,event,elevation);
       modernEventKey=nextKey;modernEventLayout=incidentLayout;
     }
-    if(event)modernEventVisual?.draw(state.time-event.startedAt,reduceMotion.matches);
+    if(event&&modernEventVisual){
+      const age=state.time-event.startedAt;
+      modernEventVisual.draw(age,reduceMotion.matches);
+      if(dt)modernCue(nextKey,age-1,7,()=>worldSound(modernCueKind[event.kind],event.x,event.z));
+    }
   }
 
   const followMarker = new THREE.Mesh(new THREE.RingGeometry(.49,.58,32).rotateX(-Math.PI / 2),
@@ -1347,11 +1361,11 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   const soundPoint = new THREE.Vector3();
   function worldSound(kind,x,z){
-    if(!onWorldSound)return;
+    if(!onWorldSound)return false;
     soundPoint.set(x,elevation(x,z)+.7,z).project(camera);
-    if(soundPoint.z<-1||soundPoint.z>1)return;
+    if(soundPoint.z<-1||soundPoint.z>1)return false;
     const mix=screenSound(soundPoint.x,soundPoint.y,span);
-    if(mix)onWorldSound(kind,mix);
+    return Boolean(mix&&onWorldSound(kind,mix));
   }
   function syncRoadCrew(dt){
     const task=roads.step(dt,reduceMotion.matches)??roadTask;
@@ -1402,9 +1416,9 @@ export async function createSettlementView(container, state, village, {showPlaye
     syncRoadCrew(dt);
     syncPlayerAvatar();
     syncSanta(dt);
-    syncDuckling();
+    syncDuckling(dt);
     syncTownMoment(dt);
-    syncModernEvent();
+    syncModernEvent(dt);
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
     while (people.length < village.people.length) {
@@ -1525,6 +1539,7 @@ export async function createSettlementView(container, state, village, {showPlaye
         if(dt&&beat>0&&!lastEffect.has(key)){
           const tip=carpentry.group.getWorldPosition(new THREE.Vector3());tip.y+=.11;
           particles.emit(tip,'#e2b97e',4);
+          worldSound('saw',tip.x,tip.z);
         }
       }
       if(barrow?.group.visible && person.id==='wren' && barrowMoving.includes(person.phase)){
@@ -1532,6 +1547,11 @@ export async function createSettlementView(container, state, village, {showPlaye
           barrow.handles[i].getWorldPosition(gripTarget);
           gripArm(actor.grips[i].slot,actor.grips[i].joints,gripTarget);
         }
+      }
+      if((person.phase==='drop'||person.phase==='exportDrop')&&person.elapsed>=constructionReleaseTime){
+        const key=`${person.id}-delivery-${person.phase}-${person.round}`;
+        effects.add(key);
+        if(dt&&!lastEffect.has(key)&&person.elapsed<constructionReleaseTime+.25)worldSound('crate',person.x,person.z);
       }
       if (['chop','mine','hammer','till','water'].includes(motion)) {
         const impact = Math.floor((person.elapsed + .64) / 1.35);

@@ -7,6 +7,14 @@ const sounds=Object.freeze({
   water:[.37,0,0,7.5,.70,.18],
   saw:[.15,0,0,15,.57,.28],
   paving:[.15,141,398,29,.58,.38],
+  crate:[.18,108,302,26,.55,.18],
+  wagon:[.36,454,878,9,.19,.42],
+  train:[.38,370,494,8,.10,.30],
+  duck:[.38,380,720,8,.18,.37],
+  gift:[.42,784,1319,8,.18,.50],
+  kite:[.38,0,0,6,.98,.26],
+  pollinator:[.38,132,262,9,.18,.24],
+  prism:[.41,740,1245,9,.13,.44],
 });
 export const soundNames=Object.freeze(Object.keys(sounds));
 export function soundSamples(kind,rate=22050){
@@ -23,10 +31,27 @@ export function soundSamples(kind,rate=22050){
     const air=kind==='water'?(low-slow)*(.73+.27*Math.sin(t*100)):kind==='saw'?
       (low-slow)*(.75+.25*Math.sin(t*219)):low;
     const edge=2*Math.PI*t;
-    const tone=body?(Math.sin(body*edge)*.67+Math.sin(accent*edge)*.30*Math.exp(-t*18)):0;
+    let tone=body?(Math.sin(body*edge)*.67+Math.sin(accent*edge)*.30*Math.exp(-t*18)):0;
+    let shape=1;
+    if(kind==='duck'){
+      const q=t<.16?t:t-.18;
+      shape=q>=0&&q<.14?Math.min(1,q/.010)*Math.exp(-q*10):0;
+      const bend=2*Math.PI*(q*345-260*q*q);
+      tone=(Math.sin(bend)+.55*Math.sin(bend*2)+.32*Math.sin(bend*3))*.48;
+    }else if(kind==='gift'||kind==='prism'){
+      const hop=kind==='gift'?.092:.13, q=t-hop;
+      tone=.38*Math.sin(body*edge)*Math.exp(-14*t)+(q>0?
+        .54*Math.min(1,q/.008)*Math.sin(accent*2*Math.PI*q)*Math.exp(-12*q):0);
+    }else if(kind==='train'){
+      shape=Math.min(1,t/.045)*(.72+.28*Math.sin(t*22));
+    }else if(kind==='kite'){
+      shape=Math.min(1,t/.09)*(.64+.36*Math.sin(t*49)**2);
+    }else if(kind==='pollinator'){
+      shape=Math.min(1,t/.08)*(.53+.47*Math.sin(t*43)**2);
+    }
     const rise=Math.min(1,t/(kind==='water'?.034:kind==='saw'?.015:.003));
     const tail=Math.min(1,(length-t)/.02);
-    samples[i]=(air*grit+tone*(1-grit))*rise*tail*Math.exp(-decay*t);
+    samples[i]=(air*grit+tone*(1-grit))*shape*rise*tail*Math.exp(-decay*t);
   }
   return samples;
 }
@@ -35,6 +60,18 @@ export function screenSound(x,y,span){
   if(![x,y,span].every(Number.isFinite)||Math.abs(x)>1||Math.abs(y)>1)return null;
   return {volume:(1-.52*Math.max(Math.abs(x),Math.abs(y)))*
     Math.max(.25,Math.min(1,(68-span)/32)),pan:x*.72};
+}
+
+// A moment can sound once, inside a limited window. If the camera or
+// mixer refuses it, retry while the moment is still playing nearby.
+export function createMomentCue(){
+  let played=null;
+  return (id,age,window,play)=>{
+    if(id==null||id===played||!Number.isFinite(age)||age<0||age>=window)return false;
+    if(!play())return false;
+    played=id;
+    return true;
+  };
 }
 
 export function createWorldSounds(getContext,enabled){

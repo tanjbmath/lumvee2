@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorldSounds,screenSound,soundNames,soundSamples} from '../src/settlement/world-sounds.js';
+import {createMomentCue,createWorldSounds,screenSound,soundNames,soundSamples} from '../src/settlement/world-sounds.js';
 
 test('all workshop sounds are original short, bounded one-shots',()=>{
   const waveforms=soundNames.map(kind=>{
@@ -54,4 +54,17 @@ test('mute, browser gesture, crowd limits, and control stop are respected',()=>{
   mixer.stop();
   assert.ok(voices.every(voice=>voice.stopped));
   assert.equal(mixer.play('mine'),false);
+});
+
+test('a town event or freight arrival plays once, and can retry only within its cue window',()=>{
+  const cue=createMomentCue(), first={}, next={};
+  let attempts=0;
+  const tryPlay=()=>{attempts++;return attempts>1;};
+  assert.equal(cue(first,-.2,.75,tryPlay),false);
+  assert.equal(cue(first,.03,.75,tryPlay),false,'offscreen or rate-limited cue may retry');
+  assert.equal(cue(first,.35,.75,tryPlay),true);
+  assert.equal(cue(first,.5,.75,tryPlay),false,'no repeat for the same wagon or event');
+  assert.equal(cue(next,.8,.75,tryPlay),false,'never play a late cue');
+  assert.equal(cue(next,.1,.75,tryPlay),true);
+  assert.equal(attempts,3);
 });
