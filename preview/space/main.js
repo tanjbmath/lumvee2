@@ -35,7 +35,7 @@ function show(id){
   if(p){
     const landmark=rare&&Object.hasOwn(spaceLandmarks,id);
     view.lookAt(p.x,p.z-.15,landmark?5.4:true);
-    const behindTrees=['butterflyDome','pollinatorCarousel'].includes(id);
+    const behindTrees=['butterflyDome','pollinatorCarousel','cloudcatcher'].includes(id);
     if(landmark)view.orbit(behindTrees?-485:-22,behindTrees?82:20);
     else {view.orbit(-33,-22);view.zoom(.49);}
   }
