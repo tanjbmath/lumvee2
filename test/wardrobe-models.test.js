@@ -6,7 +6,7 @@ import {avatarGoods,chooseAvatarGood,avatarLook} from '../src/settlement/avatar-
 import {newSettlement,decodeSettlement} from '../src/settlement/simulation.js';
 
 test('original wardrobe pieces use fitted lightweight mesh geometry',()=>{
-  const hats=['mushroom','ducky','teacup'].map(makeNovelHat);
+  const hats=['mushroom','ducky','teacup','soup'].map(makeNovelHat);
   const parts=[...hats,makeFieldApron(),makeLantern().scene];
   for(const part of parts){
     assert.ok(part.children.length>5);
@@ -19,7 +19,7 @@ test('original wardrobe pieces use fitted lightweight mesh geometry',()=>{
     assert.ok(triangles<6500,`${part.name} should stay mobile-friendly: ${triangles}`);
   }
   const sizes=hats.map(hat=>new THREE.Box3().setFromObject(hat).getSize(new THREE.Vector3()).toArray().map(x=>x.toFixed(2)).join('/'));
-  assert.equal(new Set(sizes).size,3);
+  assert.equal(new Set(sizes).size,4);
   assert.equal(makeNovelHat('unknown'),null);
 });
 

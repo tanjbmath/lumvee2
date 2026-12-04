@@ -24,7 +24,7 @@ const back = params.has('view') ? params.get('view')==='back' : product?.slot===
 const look = product ? {...avatarDefaults,[product.slot]:id} : params.get('look')==='harvest' ? {
   ...avatarDefaults,headwear:'ember-brim',outfit:'honey-tunic',bottom:'moss-trousers',
   accessory:'harvest-cape',handheld:'trail-mug',emblem:'oak-leaf',
-} : {
+} : params.get('look')==='chief' ? avatarDefaults : {
   ...avatarDefaults,headwear:'glacier-cap',outfit:'storm-tunic',bottom:'cranberry-trousers',
   accessory:'starfall-cape',handheld:'story-journal',emblem:'moon',
 };

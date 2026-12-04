@@ -28,7 +28,7 @@ import { acceptSantaGift, activeSantaVisit } from './santa-visit.js';
 import { activeDucklingVisit, helpDuckling } from './duckling-visit.js';
 import {activeTownMoment, inviteTownMoment, owlcrestSky} from './town-moments.js';
 import {shootingStarFact} from './shooting-star-facts.js';
-import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,renameAvatar,restoreAvatar} from './avatar-profile.js';
+import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,meetChieftain,renameAvatar,restoreAvatar} from './avatar-profile.js';
 
 const el = id => document.getElementById(id);
 const bind = (id, callback) => el(id).addEventListener('click', callback);
@@ -263,7 +263,7 @@ function updateCitizen() {
   if (!citizen) return;
   const here=sectors[sectorAt(citizen.x,citizen.z)]??{name:'Alderbrook',icon:'spark',color:'#e3ba65'};
   const { occupation,district,activity } = citizen.avatarKind
-    ? {occupation:citizen.avatarKind==='player'?'Town envoy':'Visitor',district:here,activity:citizen.activity??(citizen.moving?'Exploring the village':'Looking around')}
+    ? {occupation:citizen.avatarKind==='player'?'Chieftain':'Visiting chieftain',district:here,activity:citizen.activity??(citizen.moving?'Exploring the village':'Looking around')}
     : village.details(citizen);
   const subtitle = `${occupation} · ${district.name}`;
   if (el('citizen-role').textContent !== subtitle) {
@@ -638,11 +638,11 @@ function openAvatarStore() {
     ${goldTabs('avatar')}
     <div class="avatar-store-top">
       <span class="store-balance">${symbol('coin')} ${count(state.gold)} Gold</span>
-      <button class="text-btn" id="locate-avatar" type="button">${symbol('family')} Find my citizen</button>
+      <button class="text-btn" id="locate-avatar" type="button">${symbol('family')} Find my chieftain</button>
     </div>
     <div class="avatar-name-row"><strong id="avatar-display-name" dir="auto"></strong>
       <button class="text-btn" id="rename-avatar" type="button">Rename</button></div>
-    <p class="store-perk-note">Dress your town envoy. They’ll wear your choices when visiting a friend, too.</p>
+    <p class="store-perk-note">Dress your chieftain. They’ll wear your choices when visiting a friend, too.</p>
     <nav class="wardrobe-parts" aria-label="Wardrobe categories">${Object.entries(wardrobeSections).map(([slot,name])=>
       `<button type="button" data-wardrobe-part="${slot}" aria-pressed="${slot===wardrobeSlot}">${name}</button>`).join('')}</nav>
     <section class="avatar-wardrobe" aria-label="${wardrobeSections[wardrobeSlot]}"><div>${rows(wardrobeSlot)}</div></section>`);
@@ -655,7 +655,7 @@ function openAvatarStore() {
     });
   }
   bindGoldTabs();
-  el('avatar-display-name').textContent=profile.name||'Your citizen';
+  el('avatar-display-name').textContent=profile.name||'Your chieftain';
   bind('rename-avatar',()=>{if(!avatarPurchasePending)openAvatarRename(profile.name);});
   bind('locate-avatar',()=>{
     if(avatarPurchasePending)return;
@@ -666,44 +666,48 @@ function openAvatarStore() {
   }
 }
 
-function openAvatarRename(current){
+function openAvatarRename(current,{intro=false}={}){
   setDialog(`
-    <button class="text-btn store-back" id="rename-back" type="button">Back to My citizen</button>
-    <h2 id="dialog-title">Rename your citizen</h2>
+    ${intro ? '' : '<button class="text-btn store-back" id="rename-back" type="button">Back to My citizen</button>'}
+    <h2 id="dialog-title">${intro?'Meet your chieftain':'Rename your chieftain'}</h2>
+    ${intro ? '<p>Oh, you found me! Can you give me a name?</p>' : ''}
     <form id="avatar-rename-form" class="avatar-rename-form">
-      <label for="avatar-name-input">Citizen name</label>
-      <input id="avatar-name-input" maxlength="48" dir="auto" autocomplete="off" placeholder="Your citizen" aria-describedby="avatar-name-help">
-      <small id="avatar-name-help">Up to 24 characters. Leave it blank to use the default name.</small>
-      <button class="text-btn" type="submit">Save name</button>
+      <label for="avatar-name-input">${intro?'My name':'Chieftain name'}</label>
+      <input id="avatar-name-input" maxlength="48" dir="auto" autocomplete="off" placeholder="Your chieftain" aria-describedby="avatar-name-help"${intro?' required':''}>
+      <small id="avatar-name-help">${intro?'Up to 24 characters. You can change it later in My citizen.':'Up to 24 characters. Leave it blank to use the default name.'}</small>
+      <button class="primary-btn" type="submit">Save name</button>
+      ${intro ? '<button class="text-btn" id="chief-name-later" type="button">Name me later</button>' : ''}
     </form>`);
   const form=el('avatar-rename-form'),input=el('avatar-name-input');
-  const back=()=>{openAvatarStore();el('rename-avatar').focus();};
-  bind('rename-back',()=>{if(!avatarPurchasePending)back();});
+  const back=()=>{if(intro){dialog.close();return;}openAvatarStore();el('rename-avatar').focus();};
+  if(intro)bind('chief-name-later',()=>{if(!avatarPurchasePending)back();});
+  else bind('rename-back',()=>{if(!avatarPurchasePending)back();});
   input.value=current;
-  input.focus();
+  if(!intro)input.focus();
   input.addEventListener('input',()=>input.setCustomValidity(''));
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(avatarPurchasePending)return;
     const name=normalizeAvatarName(input.value);
-    if(name===null){
+    if(name===null || (intro && !name)){
       input.setCustomValidity('Use up to 24 characters: letters, numbers, spaces, apostrophes or hyphens.');
       input.reportValidity();
       return;
     }
     if(name===(state.avatar.name||'')){back();return;}
     avatarPurchasePending=true;
-    form.querySelector('button').disabled=true;
+    const submit=form.querySelector('button[type="submit"]');
+    submit.disabled=true;
     try {
       await storage.transact(village.snapshot,()=>renameAvatar(state,name));
       if(citizen?.avatarKind==='player')el('citizen-name').textContent=name||citizen.name;
-      notice('Citizen name saved.');
+      notice(intro?'Your chieftain has a name!':'Chieftain name saved.');
       if(dialog.open&&form.isConnected)back();
     } catch {
       notice('That name couldn’t be saved.');
     } finally {
       avatarPurchasePending=false;
-      form.querySelector('button').disabled=false;
+      submit.disabled=false;
     }
   });
 }
@@ -1351,6 +1355,10 @@ async function start() {
         if(person.avatarKind==='duckling'){guideDuckling();return;}
         if(person.avatarKind==='fiddler'){actOnTownMoment('fiddler');return;}
         chooseCitizen(person);
+        if(person.avatarKind==='player' && meetChieftain(state)){
+          openAvatarRename('',{intro:true});
+          void save();
+        }
         return;
       }
       const point = view.groundPoint(x,y);

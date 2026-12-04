@@ -30,9 +30,31 @@ function kit(name) {
 }
 
 export function makeNovelHat(shape){
-  if(!['mushroom','ducky','teacup'].includes(shape))return null;
+  if(!['mushroom','ducky','teacup','soup'].includes(shape))return null;
   const {group,ball,ring,donut,lathe}=kit('custom-wardrobe-hat');
-  if(shape==='mushroom'){
+  if(shape==='soup'){
+    const copper='#b96336', bronze='#873f2a', brass='#eab66b', enamel='#24565d';
+    // An upside-down cookpot with a rolled brim, enamel stripe and a wooden
+    // spoon that reads clearly as the chief walks past a tiny camera.
+    lathe(copper,[[0,.14],[.59,.14],[.67,.18],[.68,.30],[.64,.59],[.57,.66],[.36,.70],[0,.70]]);
+    lathe(bronze,[[.60,.14],[.73,.14],[.76,.18],[.75,.25],[.67,.28],[.60,.23]]);
+    lathe(enamel,[[.641,.28],[.683,.29],[.676,.38],[.636,.38]]);
+    lathe(brass,[[.634,.58],[.644,.60],[.610,.657],[.585,.665]]);
+    for(const x of [-.685,.685]){
+      const handle=donut(bronze,x,.44,.015,.17,.045);
+      handle.rotation.y=Math.PI/2;
+      handle.scale.y=.79;
+      ball(brass,x,.43,.147,.075,.073,.057);
+    }
+    const spoon=ring('#905636',.275,.63,.31,.042,.82,.046);
+    spoon.rotation.z=-.50;
+    const bowl=ball('#d9a267',.49,1.02,.31,.155,.225,.075);bowl.rotation.z=-.50;
+    const inner=ball('#e7b879',.491,1.023,.364,.110,.164,.035);inner.rotation.z=-.50;
+    for(const a of [-.52,0,.52]){
+      ball(brass,Math.sin(a)*.674,.338,Math.cos(a)*.674,.040,.041,.030);
+    }
+    group.rotation.z=-.12;
+  }else if(shape==='mushroom'){
     ring('#d9b893',0,.01,0,.58,.27,.54);
     const cap='#af435b', edge='#78324e';
     lathe(edge,[[0,.12],[.51,.12],[.77,.16],[.87,.25],[.83,.34],[0,.34]]);
