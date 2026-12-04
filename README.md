@@ -70,31 +70,8 @@ npm test
 npm run build
 ```
 
-`src/settlement/` contains the simulation, citizen schedules, navigation, layout, MiniSTEP bridge and Three.js presentation. The [settlement asset manifest](src/assets/settlement/ATTRIBUTION.md) documents the KayKit artwork. The production build includes both entry points. GitHub Actions builds and tests pull requests and publishes pushes to `main`.
+`src/settlement/` contains the simulation, citizen schedules, navigation, layout, MiniSTEP bridge and Three.js presentation. The [settlement asset manifest](src/assets/settlement/ATTRIBUTION.md) documents the KayKit artwork. The production build serves Alderbrook, the Family Lodge and private village visits. GitHub Actions builds and tests pull requests and publishes pushes to `main`.
 
-## Forest Expedition archive
+## Retired mode
 
-The earlier adventure is still available in Rowan’s guide or at [Forest Expedition](https://tanjbmath.github.io/lumvee2/expedition.html). The archive uses the original browser save. Use WASD or the arrow keys to move, E to interact, Space to attack, Shift to dodge and I to open the satchel. Touch devices have a joystick and action buttons.
-
-## Forest progression
-
-1. Speak to Rowan at Embercamp. Chop lumber trees in Alder Grove and mine flint-bearing rocks in Flint Ridge. Approach the resource and interact to perform a short tool animation. Each completed action yields two units; gather four lumber and four flint. Each habitat has three harvestable sites. Moving cancels an unfinished action.
-2. Craft a class-specific equipment upgrade and bridge brace at the workbench. Repair Alder Crossing to reach Mossward.
-3. Recover two rune chips from any two of the three sentries. Their attack wind-ups introduce the dodge timing used by the Warden.
-4. Defeat the Moss Warden and climb Pinebreak Pass to Heartwood Beacon. Lighting the beacon opens the Eastbank Footbridge back to camp. Continue up to Snowcap Lookout to find another trail cache.
-
-Trail caches offer optional healing salves and gold. Rowan and the far-bank waystone restore health for free, and being knocked out preserves earned supplies and completed objectives. There are no respawn waits or random drops on the quest route. Game progression stays in the current browser and resumes from a safe location. The expedition is single-player. Cloud profiles and cooperative sessions are future integrations.
-
-## Classes and guild training
-
-Choose Scout, Guardian or Mage for free when you first start. Scouts move and dodge faster, Guardians have more health and stronger melee strikes, and Mages trade health for range. Visit Embercamp Guild when you want to change classes. The guild charges 30 gold and 12 fresh Knowledge Points. Every request starts at zero. Complete MiniSTEP rounds from the active request to earn points, then confirm the change at the guild. Previously banked points and completed requests cannot pay for a new request.
-
-Guild training opens the [published MiniSTEP quiz embed](https://ministep.web.app/lumvee-quiz.html) from `tanjbmath/kids` only when a player selects an activity. The game checks the embed’s origin, frame, completion and tier before crediting the local request. The embed does not link accounts or write to MiniSTEP student progress. This browser-based receipt is for the local expedition. Cloud-backed progression would need an authoritative completion service before using it for shared rewards.
-
-`src/forest/` holds the authored map, scenery and progression rules. `src/game/play.js` runs the simulation and `src/view/` renders the world and interface. The [art manifest](src/assets/forest/ATTRIBUTION.md) records the locally bundled KayKit artwork.
-
-Run `npm test` for progression and map collision checks. Run `npm run build` for the static production bundle.
-
-## Forest homestead (Phase 2A)
-
-After crafting the initial trail gear, visit the green-banner homestead southeast of Embercamp (green square on the trail map). Interact to choose a building, then drag its 3D preview anywhere within the homestead boundary, adjust the rotation slider, and confirm with the tick when the footprint is green. A red footprint blocks confirmation. Up to six structures can be built, and existing buildings can be moved or rotated for free. Cancel leaves the previous layout and materials unchanged. The construction signpost is only for building cottages/workshops and rearranging existing structures. Walk up to the cottage and interact to restore health. Approach the workshop and interact to craft and place fences or decorative crates. Building functions follow their current positions after relocation. Building costs use the existing wood and flint inventory without consuming the quest supplies twice. Once initial gear is crafted, harvested trees and rocks replenish after 30 seconds; regeneration waits until the player clears the footprint. Existing one-time quest drops and story progression are unchanged. Homestead progress is part of the existing browser save; older expedition saves open with an empty homestead; fixed-plot homestead saves retain existing buildings and positions. No cloud or multiplayer changes are included.
+Forest Expedition is no longer playable in this release. Old bookmarks open Alderbrook instead. Existing expedition browser saves are left untouched and are separate from village saves. The [last expedition documentation](https://github.com/tanjbmath/lumvee2/blob/3a700d1f708ecd04f1e6e813db4c526062c12083/README.md#forest-expedition-archive) remains in repository history.
