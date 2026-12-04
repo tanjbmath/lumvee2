@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildings } from '../../src/settlement/definitions.js';
+import { supportSites, drawSpaceSupport } from './support.js';
 import { bakeModernArt } from '../../src/settlement/modern-art/batch.js';
 
 export const flagships=Object.freeze({
@@ -14,6 +15,8 @@ export const flagships=Object.freeze({
 });
 const c={cream:'#f0e9cf',pearl:'#e6e9de',ink:'#324857',rim:'#738c8a',blue:'#426d8d',
   sea:'#72b5ac',green:'#85b18f',amber:'#f2b776',coral:'#d87e60',yellow:'#f0cf80',leaf:'#6d9f77'};
+
+export const spaceSites=Object.freeze({...flagships,...Object.fromEntries(Object.entries(supportSites).map(([kind,[sector,name,purpose]])=>[kind,{sector,name,purpose}]))});
 
 function kit(parent){
   const mats=new Map();
@@ -183,13 +186,15 @@ function garden(k,model,animated){
 
 const models={school:observatory,cabin:habitat,nursery:waterLoop,workshop:roverWorkshop,field:growArches,tradeStall:cargoPort,clinic:care,camp:garden};
 
-export function installSpaceFlagship(pose,group){
-  if(!Object.hasOwn(models,pose.kind)||flagships[pose.kind].sector!==pose.sector)return null;
+export function installSpaceBuilding(pose,group){
+  if(!Object.hasOwn(spaceSites,pose.kind)||spaceSites[pose.kind].sector!==pose.sector)return null;
   const spec=buildings[pose.kind], root=new THREE.Group(), staticModel=new THREE.Group(), animations=[];
-  root.name=flagships[pose.kind].name;
+  root.name=spaceSites[pose.kind].name;
   root.scale.set(spec.width/6,Math.min(spec.width,spec.depth)/5.15,spec.depth/6);
   group.add(root);
-  models[pose.kind](kit(staticModel),staticModel,animations);
+  const parts=kit(staticModel);
+  if(Object.hasOwn(models,pose.kind))models[pose.kind](parts,staticModel,animations);
+  else drawSpaceSupport(pose.kind,parts,{c,plinth,solar,planter,windows});
   for(const [pivot] of animations){
     pivot.removeFromParent();
     const baked=new THREE.Group();bakeModernArt(pivot,baked);
@@ -200,4 +205,8 @@ export function installSpaceFlagship(pose,group){
   }
   bakeModernArt(staticModel,root);
   return dt=>animations.forEach(([axis,speed])=>{axis.rotation.y+=Math.max(0,dt)*speed;});
+}
+
+export function installSpaceFlagship(pose,group){
+  return Object.hasOwn(flagships,pose.kind)?installSpaceBuilding(pose,group):null;
 }

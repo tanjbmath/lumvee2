@@ -3,38 +3,43 @@ import { createSettlementView } from '../../src/settlement/view.js';
 import { createCitizens } from '../../src/settlement/citizens.js';
 import { sectors } from '../../src/settlement/definitions.js';
 import { bindWorldInput } from '../../src/settlement/input.js';
-import { flagships, installSpaceFlagship } from './models.js';
+import { flagships, installSpaceFlagship, installSpaceBuilding, spaceSites } from './models.js';
 
 const params=new URLSearchParams(location.search), capture=params.has('capture'), modern=params.get('mode')==='modern';
 if(capture)document.documentElement.dataset.capture='';
+const starterOnly=params.get('mode')==='flagships';
 const world=document.querySelector('#world'), pins=document.querySelector('#pins');
 const state=snapshot('modern'), village=createCitizens(state,()=>.27), painted=new Set();
 const view=await createSettlementView(world,state,village,{
   showPlayerAvatar:!capture,
   previewBuilding:modern?undefined:(pose,root)=>{
-    const draw=installSpaceFlagship(pose,root);
+    const draw=(starterOnly?installSpaceFlagship:installSpaceBuilding)(pose,root);
     if(draw)painted.add(pose.kind);
     return draw;
   },
 });
 const selector=document.querySelector('#district');
 selector.add(new Option('Whole town','town'));
-for(const [id,{sector,name}] of Object.entries(flagships))selector.add(new Option(`${sectors[sector].name} · ${name}`,id));
-let focus=Object.hasOwn(flagships,params.get('site'))?params.get('site'):'town',paused=capture;
+for(const [id,sector] of Object.entries(sectors))selector.add(new Option(sector.name+' · all sites','district:'+id));
+for(const [id,{sector,name}] of Object.entries(spaceSites))selector.add(new Option(`${sectors[sector].name} · ${name}`,id));
+const validFocus=v=>typeof v==='string'&&(Object.hasOwn(spaceSites,v)||(v.startsWith('district:')&&Object.hasOwn(sectors,v.slice(9))));
+let focus=validFocus(params.get('site'))?params.get('site'):'town',paused=capture;
 selector.value=focus;
 const pinPositions={workshop:[-15.4,-11],cabin:[16,-10],field:[-14,15],camp:[16,15],
   school:[14,-41],tradeStall:[45,-14],nursery:[44,16],clinic:[17,39]};
 function show(id){
   focus=id;view.resetCamera();pins.replaceChildren();
+  const district=id.startsWith('district:')?sectors[id.slice(9)]:null;
   const p=state.buildings.find(p=>p.kind===id);
-  document.querySelector('h1').textContent=p?(modern?sectors[p.sector].name+' · Modern':flagships[id].name)
-    :modern?'Modern Alderbrook':'Space Era · Alderbrook';
-  document.querySelector('#caption p').textContent=p?(modern?'The existing town, before the conversion':flagships[id].purpose)
-    :modern?'Existing Modern town for comparison':'Eight flagship concepts in the same town';
+  document.querySelector('h1').textContent=p?(modern?sectors[p.sector].name+' · Modern':spaceSites[id].name)
+    :district?district.name+' · '+(modern?'Modern':'Space Era'):modern?'Modern Alderbrook':'Space Era · Alderbrook';
+  document.querySelector('#caption p').textContent=p?(modern?'The existing town, before the conversion':spaceSites[id].purpose)
+    :modern?'Existing Modern town for comparison':district?'Upgrades on the existing '+district.name+' plots':starterOnly?'Eight flagships in the same town':'48 futuristic rebuilds across eight districts';
   if(p){view.lookAt(p.x,p.z-.15,true);view.orbit(-33,-22);view.zoom(.49);}
+  else if(district){const poses=state.buildings.filter(b=>b.sector===id.slice(9)), xs=poses.map(p=>p.x),zs=poses.map(p=>p.z);view.lookAt((Math.min(...xs)+Math.max(...xs))/2,(Math.min(...zs)+Math.max(...zs))/2,true);view.zoom(.83);}
   else{view.lookAt(14,-1.7,false);view.zoom(1.81);}
   view.render(.13);
-  if(!p&&!modern)for(const [kind,[x,z]] of Object.entries(pinPositions)){
+  if(!p&&!modern&&!district)for(const [kind,[x,z]] of Object.entries(pinPositions)){
     const q=view.project(x,z,.55),tag=document.createElement('span');tag.className='pin';tag.textContent=sectors[flagships[kind].sector].name;
     tag.style.left=q.x+'px';tag.style.top=q.y+'px';pins.append(tag);
   }
