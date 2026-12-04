@@ -4,7 +4,7 @@ import * as T from 'three';
 import { spacePreviewLesson, finishPreviewJob, spaceSnapshot } from '../preview/space/fixture.js';
 import { createCitizens } from '../src/settlement/citizens.js';
 import { buildingName, spaceLandmark, spaceSite } from '../src/settlement/building-eras.js';
-import { placementProblem } from '../src/settlement/layout.js';
+import { landmarkRoadClear, placementProblem } from '../src/settlement/layout.js';
 import { districtSpaceProgress, spaceLandmarkProgress, townSpaceProgress } from '../src/settlement/progression.js';
 import { decodeSettlement } from '../src/settlement/simulation.js';
 import { spaceLandmarkChance, spaceLandmarkKinds, spaceLandmarks, spaceLandmarksByDistrict } from '../src/settlement/space-landmarks.js';
@@ -14,6 +14,7 @@ import { sectors } from '../src/settlement/definitions.js';
 
 test('each district has two optional landmarks; difficulty and mastery improve the chance without requiring Hard',()=>{
   assert.equal(spaceLandmarkKinds.length,16);
+  assert.equal(placementProblem({id:'test-cloud',kind:'cloudcatcher',sector:'environment',x:39.2,z:5.4,angle:0},[]),'Keep the landmark clear of the road.');
   assert.deepEqual(Object.keys(spaceLandmarksByDistrict).sort(),Object.keys(sectors).sort());
   for(const kinds of Object.values(spaceLandmarksByDistrict))assert.equal(kinds.length,2);
   const earlier=spaceSnapshot('modern');
@@ -34,6 +35,7 @@ test('a fully developed Space town can build all 16 with ordinary Easy quizzes, 
   assert.equal(townSpaceProgress(state).goals[0].current,48);
   for(const p of rare){
     assert.equal(placementProblem(p,state.buildings,state.ownedPlots),'',p.kind);
+    assert.ok(landmarkRoadClear(p,state.ownedPlots),p.kind);
     assert.equal(buildingName(p),spaceLandmarks[p.kind].name);
   }
   for(const sector of Object.keys(sectors)){
