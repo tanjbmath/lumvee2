@@ -23,3 +23,5 @@ The WebP pictures in `store/` are renders of the existing Trailkeepers’ Waysto
 - Duck visitor: [Cartoon - Duck Quack](https://freesound.org/people/Breviceps/sounds/445960/) by Breviceps (2018), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Converted to mono, filtered, faded, normalized, and packed as 12 kHz companded PCM in `src/settlement/duck-quack.js`. Other settlement work and event cues are synthesized in code.
 
 The original Soup-Crown geometry is authored in `wardrobe-models.js`. The free chieftain cape uses the existing KayKit rigged cape with an original berry-red finish. Store pictures are renders of the actual equipped pieces.
+
+The Parcel Post Jacket, Moonwatch Poncho, Parade Waistcoat, Puddle Waders, Patch-Pocket Shorts, and Trail-Guard Trousers are original designs in `tailoring.js`. Their shape fits use the existing KayKit citizen mesh and bones. Gold Store thumbnails are renders of the actual equipped garments.
