@@ -35,7 +35,7 @@ export async function previewTour(mode,params){
   if(!walkingOnPlot()||Math.hypot(person.x-mid.x,person.z-mid.z)>=.6)throw Error('The route did not reach the purchased plot');
   const view=await createSettlementView(document.querySelector('#world'),state,village,{showPlayerAvatar:false});
   const start={x:person.x,z:person.z};
-  view.lookAt(start.x,start.z+.25,true);view.orbit(avatar?115:-49,-42);view.zoom(.34);
+  view.lookAt(start.x,start.z+.25,true);view.orbit(avatar?-140:-49,avatar?14:-42);view.zoom(.34);
   document.querySelector('h1').textContent=avatar?'My Citizen explores Fern Glade':'Moss takes a break in Bridgewood';
   document.querySelector('p').textContent=avatar?'An owned plot on the usual town tour':'A short stroll along the new lane';
   document.querySelector('#replay').href='?scene='+mode;
