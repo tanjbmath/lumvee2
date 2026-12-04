@@ -1,6 +1,6 @@
 # Space Era: full ordinary-site visual preview
 
-Run `npm ci` and `npm run dev`, then open `/preview/space/`. The standalone visual study uses the real Alderbrook renderer, playable map, Modern fixture, roadways and citizen routes. The eight flagships and 40 additional site treatments replace facade art only in this preview. The Space town includes all 48 ordinary sites; `?mode=flagships` shows just the original eight against the Modern map. Use the district picker and Modern comparison to review existing footprints. The production entry point does not import this catalog; there is no save migration, new currency, quiz or deployment.
+Run `npm ci` and `npm run dev`, then open `/preview/space/`. The standalone visual study uses the real Alderbrook renderer, playable map, Modern fixture, roadways and citizen routes. The eight flagships and 40 additional site treatments replace facade art only in this preview. The Space town includes all 48 ordinary sites; `?mode=flagships` shows just the original eight against the Modern map. Use the district picker and Modern comparison to review existing footprints. The production entry point does not import this catalog; there is no save migration, new currency, quiz or deployment. Ordinary buildings meet the existing terrain; no site-wide display bases are used. Small platforms remain only as part of the architecture or a working area, such as the cargo loading deck, observatory entrance terrace, and raised survey lookout.
 
 ## Proposed play sequence
 

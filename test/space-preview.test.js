@@ -35,6 +35,8 @@ test('the expanded Space preview replaces all 48 ordinary Modern footprints with
     const bounds=new THREE.Box3().setFromObject(root), size=bounds.getSize(new THREE.Vector3());
     const spec=buildings[pose.kind];
     assert.ok(size.x<=spec.width+1e-4 && size.z<=spec.depth+1e-4,`${pose.kind}: ${size.toArray()}`);
+    assert.ok(bounds.min.y>=-.085 && bounds.min.y<=.012,`${pose.kind} does not meet grade: ${bounds.min.y}`);
+    assert.ok(size.x<spec.width*.9 || size.z<spec.depth*.9,`${pose.kind} has no margins for natural ground`);
     let draws=0, total=0, key=[];
     root.traverse(o=>{if(o.isMesh){
       const p=o.geometry.getAttribute('position');draws++;total+=p.count;

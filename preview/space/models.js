@@ -48,15 +48,8 @@ function kit(parent){
   return {m,bevel,box,round,dome,ball,arc,horizontal,bar};
 }
 
-function plinth(k,color=c.rim){
-  k.bevel(0,.10,0,5.48,.20,5.42,c.ink,.30);k.bevel(0,.218,0,5.33,.08,5.28,color,.28);
-  for(const x of [-1.85,1.85])for(const z of [-2.36,2.36])k.bevel(x,.263,z,.50,.035,.18,c.yellow);
-  for(const x of [-2.43,2.43])for(const z of [-1.76,1.76]){
-    k.round(x,.36,z,.10,.25,c.ink);k.ball(x,.49,z,.083,c.cream);
-  }
-}
-function solar(k,x,y,z,w=1.65){
-  k.round(x,y-.35,z,.12,.70,c.rim);k.bevel(x,y,z,w,.12,.87,c.ink,.10);
+function solar(k,x,y,z,w=1.65,poleLength=.70){
+  k.round(x,y-poleLength/2,z,.12,poleLength,c.rim);k.bevel(x,y,z,w,.12,.87,c.ink,.10);
   for(let i=0;i<4;i++)for(let j=0;j<2;j++)k.bevel(x+(i-1.5)*w*.225,y+.075,z+(j-.5)*.38,w*.206,.036,.33,i%2?c.blue:'#5984a1');
 }
 function planter(k,x,z){
@@ -68,7 +61,6 @@ function windows(k,x,z,y,n,spread,color=c.blue){
 }
 
 function observatory(k,model,animated){
-  plinth(k,'#8b9a9e');
   k.round(0,.69,-.35,1.72,.89,c.cream);k.round(0,1.23,-.35,1.67,.25,c.ink);
   k.dome(0,1.35,-.35,1.60,1.46,c.blue);
   for(const a of [-.65,.65]){
@@ -76,18 +68,19 @@ function observatory(k,model,animated){
     stripe.rotation.set(0,a,0);
   }
   k.bevel(0,.61,1.42,1.42,.68,.77,c.pearl,.24);k.bevel(0,.57,1.83,.58,.59,.10,c.ink,.14);
-  k.bevel(0,.30,2.09,1.24,.13,.65,c.rim);
+  // A low entrance terrace meets the observatory door, not the whole plot.
+  k.bevel(0,.31,2.02,1.62,.10,.78,c.rim);
+  k.bevel(0,.286,2.46,1.34,.045,.23,c.pearl);
   k.round(.86,2.45,-.85,.21,.30,c.ink);
   const swivel=new THREE.Group();swivel.position.set(.86,2.61,-.85);model.add(swivel);
   const s=kit(swivel);
   s.bar([0,0,0],[0,.43,.11],.10,c.cream);
   const dish=s.dome(0,.46,.11,.55,.24,c.cream);dish.rotation.x=1.09;
   s.bar([0,.48,.14],[0,.77,.62],.04,c.ink);s.ball(0,.77,.62,.09,c.amber);
-  solar(k,-1.88,.75,-1.53,1.18);planter(k,-1.66,1.81);planter(k,1.66,1.81);
+  solar(k,-1.88,.75,-1.53,1.18,.49);planter(k,-1.66,1.81);planter(k,1.66,1.81);
   animated.push([swivel,.24]);
 }
 function habitat(k){
-  plinth(k,'#9aa994');
   for(const [x,z,h] of [[-.92,-.55,2.95],[.84,-.8,2.30],[.22,.93,1.47]]){
     k.bevel(x,(h+.26)/2,z,1.68,h-.26,1.55,c.pearl,.35);
     for(let y=.69;y<h-.10;y+=.53){k.bevel(x,y+.23,z,1.73,.06,1.60,c.sea,.22);windows(k,x,z+.78,y,3,.43);}
@@ -95,10 +88,9 @@ function habitat(k){
     for(const dx of [-.43,.37])k.ball(x+dx,h+.41,z-.18,.26,c.green);
   }
   for(const x of [-1.63,1.69])planter(k,x,1.83);
-  k.bevel(.21,.49,1.74,.64,.45,.08,c.blue);
+  k.bevel(.21,.50,1.74,.64,.49,.08,c.blue);
 }
 function waterLoop(k){
-  plinth(k,'#96aa92');
   for(const [x,z,r] of [[-1.03,-.46,.96],[.95,.06,1.04]]){
     k.round(x,.55,z,r,.53,c.pearl);k.round(x,.85,z,r,.11,c.ink);
     k.dome(x,.91,z,r*.94,r*.89,c.sea);
@@ -115,7 +107,6 @@ function waterLoop(k){
   k.bar([.95,.72,1.07],[.95,.72,1.40],.10,c.blue);
 }
 function roverWorkshop(k){
-  plinth(k,'#8e9a96');
   k.bevel(0,1.14,-.68,4.23,1.79,2.91,c.pearl,.36);
   k.bevel(0,2.09,-.72,4.29,.22,3.01,c.coral,.31);
   k.bevel(0,.97,.82,2.28,1.38,.10,c.ink,.19);
@@ -128,7 +119,7 @@ function roverWorkshop(k){
 }
 function growArches(k){
   // Keep the actual crop rows and access lane exposed.
-  for(const x of [-2.49,2.49])k.bevel(x,.16,0,.39,.26,5.24,c.pearl,.12);
+  for(const x of [-2.49,2.49])k.bevel(x,.135,0,.39,.27,5.24,c.pearl,.12);
   for(const z of [-1.97,-.67,.73,2.1]){
     const arch=k.arc(0,.40,z,2.42,.103,c.pearl,Math.PI);arch.scale.y=.64;
     for(const x of [-2.42,2.42])k.round(x,.285,z,.12,.43,c.sea);
@@ -141,21 +132,24 @@ function growArches(k){
   for(const x of [-2.29,2.29])k.bevel(x,.36,2.21,.38,.15,.44,c.amber,.09);
 }
 function cargoPort(k){
-  plinth(k,'#a6ab9a');
   k.bevel(-.85,.93,-.63,2.76,1.35,2.43,c.pearl,.34);
   k.bevel(-.85,1.67,-.63,2.89,.18,2.47,c.blue,.30);
   windows(k,-.85,.607,1.19,4,.49,c.ink);
-  for(const x of [.12,1.83])k.round(x,.84,1.58,.14,1.28,c.ink);
+  // Keep one raised loading deck under the cargo shelter, with street-side steps.
+  k.bevel(.96,.37,1.53,2.84,.24,1.45,c.rim,.13);
+  k.bevel(.96,.336,2.32,1.14,.14,.22,c.pearl);
+  k.bevel(.96,.294,2.49,1.24,.060,.18,c.pearl);
+  for(const x of [.12,1.83])k.round(x,1.01,1.58,.14,1.07,c.ink);
   k.bevel(.97,1.53,1.59,2.82,.21,1.15,c.amber,.20);
   for(const [x,z,a] of [[.48,1.52,c.sea],[1.30,1.56,c.coral],[-1.46,1.58,c.amber]]){
-    k.bevel(x,.51,z,.69,.48,.57,a,.09);
-    for(const q of [-.24,.24])k.bevel(x+q,.53,z+.29,.045,.49,.038,c.ink);
+    const lift=x>0?.22:0;
+    k.bevel(x,.51+lift,z,.69,.48,.57,a,.09);
+    for(const q of [-.24,.24])k.bevel(x+q,.53+lift,z+.29,.045,.49,.038,c.ink);
   }
   k.round(1.5,.92,-1.27,.80,1.35,c.pearl);k.dome(1.5,1.60,-1.27,.81,.55,c.sea);
   k.round(1.5,2.25,-1.27,.06,.25,c.ink);k.ball(1.5,2.43,-1.27,.10,c.amber);
 }
 function care(k){
-  plinth(k,'#9faea7');
   k.bevel(0,1.03,-.47,3.88,1.55,2.96,c.pearl,.43);
   for(const x of [-1.15,1.15])k.dome(x,1.76,-.68,1.08,.52,c.sea);
   k.bevel(0,1.85,-.67,3.77,.12,2.30,c.sea,.40);
@@ -165,7 +159,7 @@ function care(k){
   for(const x of [-1.53,1.53]){windows(k,x,1.02,.95,2,.44);planter(k,x,1.94);}
 }
 function garden(k,model,animated){
-  plinth(k,'#9bad91');
+  // The rotating sculpture stands in a basin; the garden is otherwise open ground.
   k.round(0,.39,-.46,1.89,.22,c.pearl);
   k.horizontal(0,.55,-.46,1.49,.065,c.blue);
   k.round(0,.77,-.50,.29,.63,c.ink);
@@ -190,11 +184,15 @@ export function installSpaceBuilding(pose,group){
   if(!Object.hasOwn(spaceSites,pose.kind)||spaceSites[pose.kind].sector!==pose.sector)return null;
   const spec=buildings[pose.kind], root=new THREE.Group(), staticModel=new THREE.Group(), animations=[];
   root.name=spaceSites[pose.kind].name;
+  // The kit was authored at a .26 floor datum. Lower it into the terrain
+  // rather than putting each building on a full-plot pedestal. The open
+  // growing arches already use terrain level.
+  root.position.y = pose.kind==='field'?0:-.28*Math.min(spec.width,spec.depth)/5.15;
   root.scale.set(spec.width/6,Math.min(spec.width,spec.depth)/5.15,spec.depth/6);
   group.add(root);
   const parts=kit(staticModel);
   if(Object.hasOwn(models,pose.kind))models[pose.kind](parts,staticModel,animations);
-  else drawSpaceSupport(pose.kind,parts,{c,plinth,solar,planter,windows});
+  else drawSpaceSupport(pose.kind,parts,{c,solar,planter,windows});
   for(const [pivot] of animations){
     pivot.removeFromParent();
     const baked=new THREE.Group();bakeModernArt(pivot,baked);
