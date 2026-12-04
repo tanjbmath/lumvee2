@@ -1,3 +1,4 @@
+import {plotWalkStations} from './plot-walk.js';
 import { newSettlement, decodeSettlement } from './simulation.js';
 import { validRecord } from './citizens.js';
 import { buildings, sectors, landPlots, settlementBounds } from './definitions.js';
@@ -56,7 +57,15 @@ export function publicScene(state,village,running){
     trade:{stock:[...state.trade.stock],staffed:state.trade.staffed,horseUnlocked:state.trade.horseUnlocked,
       cart:state.trade.cart?pick(state.trade.cart,['phase','elapsed','capacity','order','cargo','horse','rail']):null},
     crops:state.crops,cropField:state.cropField,cow:state.cow?pick(state.cow,cowKeys):null,felledAt:state.felledAt,
-    citizens:village.people.map(p=>Object.fromEntries(personKeys.map(k=>[k,p[k]??null]))),
+    citizens:village.people.map(p=>{
+      const record=Object.fromEntries(personKeys.map(k=>[k,p[k]??null]));
+      // Legacy peers can render the walk without knowing the new local phases.
+      if(['strollStart','strollLane','strollLook'].includes(p.phase)){
+        record.phase=p.moving?'travel':'idle';
+        record.placeId=null;
+      }
+      return record;
+    }),
   });
 }
 const pointOK=p=>p&&finite(p.x,settlementBounds.left-20,settlementBounds.right+30)&&finite(p.z,settlementBounds.top-20,settlementBounds.bottom+20);
@@ -129,7 +138,11 @@ export function createVisitWalk(state,arrival){
   if(!start)return ()=>null;
   const goals=Object.values(sectors).map(s=>({x:s.badge[0],z:s.badge[1]}));
   const first=arrival.seed%goals.length;
-  const stops=[...goals.slice(first),...goals.slice(0,first),start];
+  const plotStops=state.ownedPlots.flatMap(id=>{
+    const station=plotWalkStations(nav,id);
+    return !station?[]:station.enter?[{...station.enter,through:true},station.view]:[station.view];
+  });
+  const stops=[...goals.slice(first),...goals.slice(0,first),...plotStops,start];
   const legs=[];
   let point=start,clock=0;
   const walkingSpeed=2.45;
@@ -144,7 +157,7 @@ export function createVisitWalk(state,arrival){
       legs.push({from:point,to,facing,clock,duration});
       point=to;clock+=duration;walked=true;
     }
-    if(walked&&target!==start){
+    if(walked&&target!==start&&!target.through){
       const duration=1.25,facing=legs.at(-1).facing;
       legs.push({from:point,to:point,facing,clock,duration,pause:true});
       clock+=duration;

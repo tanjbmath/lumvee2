@@ -1,3 +1,4 @@
+import {plotWalkName,plotWalkStations} from './plot-walk.js';
 import { constructionMaterial, constructionReleaseTime, releaseConstructionMaterial } from './construction-material.js';
 import { buildings, buildAreas, distance, freightRail, healthClinic, isPlotShelter, orchardTrees, tuning, workSites as sites } from './definitions.js';
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
@@ -51,11 +52,13 @@ export const animations = {
 
 const care = tuning.healthcare;
 const patientPhases = new Set(['careSit','careStand','careTravel','careRest','careRise']);
-const illnessEligible = new Set(['idle','travel','work','door','rest','social']);
+const strollPhases = new Set(['strollStart','strollLane','strollLook']);
+const strollTurns = {moss:1,juniper:2,ash:3};
+const illnessEligible = new Set(['idle','travel','work','door','rest','social',...strollPhases]);
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
   'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
   'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft',
-  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...millPhases, ...industrialServicePhases, ...modernWorkPhases, ...fishingPhases, ...patientPhases]);
+  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...millPhases, ...industrialServicePhases, ...modernWorkPhases, ...fishingPhases, ...patientPhases, ...strollPhases]);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
@@ -111,7 +114,12 @@ export function validRecord(record) {
 
 export function createCitizens(state, random = Math.random) {
   let nav = makeNavigation(occupied(state),state.ownedPlots);
-  let millFrontages = new WeakMap();
+  let millFrontages = new WeakMap(), walkStations=new Map();
+  const walkStation=id=>{
+    if(!state.ownedPlots.includes(id))return null;
+    if(!walkStations.has(id))walkStations.set(id,plotWalkStations(nav,id));
+    return walkStations.get(id);
+  };
   function millFrontOpen(pose) {
     if (!millFrontages.has(pose)) {
       millFrontages.set(pose,nav.lineClear(millPoint(pose,millStations.feed),millPoint(pose,millStations.output))
@@ -127,6 +135,7 @@ export function createCitizens(state, random = Math.random) {
   function citizenFrom(person, fallback) {
     const saved = Array.isArray(state.citizens) && state.citizens.find(record => record?.id === person.id);
     const hasPlace = (!interiorPhases.has(saved?.phase) || state.buildings.some(pose => pose.id === saved.placeId))
+      && (!strollPhases.has(saved?.phase) || (Object.hasOwn(strollTurns,person.id) && state.ownedPlots.includes(saved.placeId)))
       && (!barrowPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(barrowReward)))
       && (!sawPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(sawReward) && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery')))
       && (!millPhases.includes(saved?.phase) || (person.id==='wren' && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery'&&isIndustrialOrLater(p.era))))
@@ -337,6 +346,27 @@ export function createCitizens(state, random = Math.random) {
       default: phase(person,station.spec.after,station.spec.after==='drop'?.95:0);
     }
   }
+  function beginStroll(person){
+    if(!Object.hasOwn(strollTurns,person.id) || person.round%6!==strollTurns[person.id]
+      || dueForRest(person) || !state.ownedPlots.length
+      || people.some(p=>strollPhases.has(p.phase)))return false;
+    const options=state.ownedPlots.map(id=>[id,walkStation(id)])
+      .filter(([,station])=>station?.enter)
+      .sort((a,b)=>distance(person,a[1].enter)-distance(person,b[1].enter));
+    for(const [id,station] of options){
+      if(distance(person,station.enter)>42)break;
+      const path=nav.route(person,station.enter);
+      if(!path)continue;
+      let length=0,previous=person;
+      for(const point of path){length+=distance(previous,point);previous=point;}
+      if(length>48)continue;
+      person.placeId=id;phase(person,'strollStart');
+      person.path=path;
+      return true;
+    }
+    return false;
+  }
+
   function stepPerson(person, dt) {
     const t = table(person), { role } = person;
     const project = role === 'builder' ? activeProject(person) : null;
@@ -387,6 +417,8 @@ export function createCitizens(state, random = Math.random) {
           if (!(person.round%2===0 && startModernWork(person,byId(healthClinic.id)))) {
             phase(person,person.round%2===0 && industrialService(byId(healthClinic.id))?'industrialApproach':'careSupplies');
           }
+        } else if (beginStroll(person)) {
+          break;
         } else if (dueForRest(person) || isBuilder) {
           phase(person, 'rest');
         } else if (person.id==='recruit-agriculture' && fishPlan && person.farmTurns===1) {
@@ -810,6 +842,29 @@ export function createCitizens(state, random = Math.random) {
           else finish(person);
         }
         break;
+      case 'strollStart':
+      case 'strollLane':
+      case 'strollLook': {
+        // An available builder stops sightseeing as soon as a job needs them.
+        if(isBuilder && project){
+          person.placeId=null;person.projectId=project.id;phase(person,'prepare');break;
+        }
+        const station=walkStation(person.placeId);
+        if(!station?.enter || person.elapsed>32){finish(person);break;}
+        if(person.phase==='strollLook'){
+          if(ready)finish(person);
+          break;
+        }
+        const target=person.phase==='strollStart'?station.enter:station.view;
+        if(move(person,target,dt)){
+          if(person.phase==='strollStart')phase(person,'strollLane');
+          else {
+            person.facing+=.8;
+            phase(person,'strollLook',2.8);
+          }
+        }else if(!person.path)finish(person);
+        break;
+      }
       case 'rest':
         if (isBuilder && project) { finish(person); break; }
         if (move(person, pausePoint(person), dt)) phase(person, isLying(person) && dueForRest(person) ? 'lieDown' : 'sitDown', 0.9);
@@ -859,6 +914,7 @@ export function createCitizens(state, random = Math.random) {
   function rebuild(movedId) {
     nav = makeNavigation(occupied(state),state.ownedPlots);
     millFrontages = new WeakMap();
+    walkStations = new Map();
     bonuses = townBonuses(state);
     barrowPlan=getBarrowPlan();
     fishPlan=getFishingPlan();
@@ -937,7 +993,7 @@ export function createCitizens(state, random = Math.random) {
       || (['pick','harvest'].includes(mode) && time > 0.62);
     const project = role==='builder' && carry ? state.jobs.find(job=>job.id===person.projectId) : null;
     const payload = { chop: 'wood', joiner: 'wood', mine: 'flint', farm: 'sack', builder: project ? constructionMaterial(project).asset : 'crate', trade: 'crate' }[role];
-    let motion = person.moving ? (role === 'builder' && !carry ? 'run' : 'walk') : 'idle';
+    let motion = person.moving ? (role === 'builder' && !carry && !strollPhases.has(mode) ? 'run' : 'walk') : 'idle';
     let tool = carry ? (millWorker && !feedLog ? 'woodPlankStack' : payload) : null;
     if (mode === 'work') { motion = role; tool = role === 'chop' ? 'tool' : 'pickaxe'; }
     if(fishingWithRod.includes(mode)){motion='fish';tool='fishingRod';}
@@ -975,6 +1031,7 @@ export function createCitizens(state, random = Math.random) {
     if(mode==='smithDrop')motion='drop';
     if (mode === 'feedTravel') tool='sack';
     if (mode === 'feedCow') {motion='drop';tool=time<.55?'sack':null;}
+    if(mode==='strollLook'&&time>.55&&time<1.45)motion='talk';
     if (mode === 'social') {
       if (isPlotShelter(byId(person.placeId))) {
         motion = 'sit';
@@ -1006,7 +1063,7 @@ export function createCitizens(state, random = Math.random) {
     const millwright = role==='joiner' && isIndustrialOrLater(workplace(person)?.era);
     const job = person.projectId && state.jobs.find(entry => entry.id === person.projectId);
     const district = buildAreas[patientPhases.has(mode) ? 'healthcare' : job?.pose.sector
-      ?? (isPlotShelter(place) ? place.sector : person.sector)];
+      ?? (strollPhases.has(mode)?person.placeId:isPlotShelter(place) ? place.sector : person.sector)];
     let activity = actions[mode];
     if (industrialServicePhases.includes(mode)) {
       const service=industrialService(place);
@@ -1020,6 +1077,9 @@ export function createCitizens(state, random = Math.random) {
     }
     if (mode==='water' && isIndustrialOrLater(place?.era)) activity='Opening the irrigation sluice';
     switch (mode) {
+      case 'strollStart':
+      case 'strollLane': activity=`Taking a walk through ${plotWalkName(person.placeId)}`; break;
+      case 'strollLook': activity=`Enjoying the view in ${plotWalkName(person.placeId)}`; break;
       case 'arrive': activity = 'Arriving in the village'; break;
       case 'travel': activity = outwardTasks[role]; break;
       case 'work': activity = role === 'chop' ? 'Chopping timber' : 'Mining stone'; break;

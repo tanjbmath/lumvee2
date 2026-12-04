@@ -4,13 +4,18 @@ import {createSettlementView} from '../../src/settlement/view.js';
 import {snapshot} from '../modern/fixture.js';
 
 const params=new URLSearchParams(location.search);
+const scene=params.get('scene');
+if(scene==='avatar'||scene==='stroll'){
+  const {previewTour}=await import('./tour.js');
+  await previewTour(scene,params);
+}else{
 const era=params.get('scene')==='era', capture=params.has('capture');
 const state=era?snapshot('paving'):newSettlement();
 state.gold=100000;state.time=80;
 const village=createCitizens(state,()=>.27);
 const view=await createSettlementView(document.querySelector('#world'),state,village);
 document.querySelector('h1').textContent=era?'Sunmeadow road upgrade':'Bridgewood access road';
-document.querySelector('nav a:last-child').href=era?'?scene=era':'?scene=land';
+document.querySelector('#replay').href=era?'?scene=era':'?scene=land';
 if(capture)document.body.classList.add('capture');
 view.resetCamera();
 if(era){view.lookAt(-12,1.3,true);view.orbit(-40,-30);view.zoom(.60);}
@@ -40,4 +45,6 @@ if(capture){
     if(seconds<7.7)requestAnimationFrame(frame);
   });
   window.roadworkReady=true;
+}
+
 }
