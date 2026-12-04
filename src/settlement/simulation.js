@@ -3,9 +3,10 @@ import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, gol
 import { eraModel, hasIndustrialModel, hasMedievalModel, hasModernModel, industrialEra, isIndustrialOrLater, medievalEra, modernEra } from './building-eras.js';
 import { animalRewards, animalRoutes } from './roaming-animals.js';
 import { placementProblem } from './layout.js';
-import { districtIndustrialProgress, districtModernProgress, existingMilestone, forestProgress, townshipMilestone } from './progression.js';
+import { districtIndustrialProgress, districtModernProgress, modernDiscoveryProgress, existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, railServiceOpen, validTrade } from './trade.js';
 import { recruitSite, validRecruits } from './recruits.js';
+import { modernDiscoveries, modernDiscoveryChance } from './modern-discoveries.js';
 import { developmentWeights, recruitmentChance } from './rarity.js';
 import { newCow, pastureOf, stepCow, validFarmExtras } from './husbandry.js';
 import { barrowReward, planBarrow } from './logistics.js';
@@ -16,6 +17,7 @@ import { placedStorePerks } from './store-effects.js';
 import { restoreSantaVisit } from './santa-visit.js';
 import { restoreDucklingVisit } from './duckling-visit.js';
 import { restoreTownMoment } from './town-moments.js';
+import { restoreModernTownEvent } from './modern-town-events.js';
 import { advanceTownEventCycle, restoreTownEventCycle } from './town-event-cycle.js';
 
 import { newAvatar, restoreAvatar } from './avatar-profile.js';
@@ -37,7 +39,7 @@ export function newSettlement() {
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
-    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, avatar:newAvatar(),
+    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, modernTownEvent:null, avatar:newAvatar(),
   };
 }
 
@@ -50,6 +52,8 @@ export function decodeSettlement(raw) {
   const validArea = item => {
     const landmark = goldStore[item.kind];
     if (landmark) return item.id === storeId(item.kind) && (owned.includes(item.sector) || (landmark.legacySector && item.sector === landmark.legacySector));
+    const discovery=modernDiscoveries[item.kind];
+    if (discovery && Object.hasOwn(modernDiscoveries,item.kind))return item.sector===discovery.sector && item.era===modernEra;
     if (item.kind==='lanternPost') return item.sector==='residential';
     if (item.kind==='smithYard') return item.sector==='industry';
     if (Object.hasOwn(sectors,item.sector)) return buildings[item.kind].price == null;
@@ -79,6 +83,7 @@ export function decodeSettlement(raw) {
     || new Set(state.buildings.map(building => building.id)).size !== state.buildings.length
     || state.buildings.filter(pose=>pose.kind==='lanternPost').length>1
     || state.buildings.filter(pose=>pose.kind==='smithYard').length>1
+    || Object.keys(modernDiscoveries).some(kind=>state.buildings.filter(p=>p.kind===kind).length>1)
     || (version >= 7 && !validRecruits(state,state.recruits))
     || !validFarmExtras(state)
     || !Array.isArray(state.jobs) || !state.jobs.every(job => {
@@ -87,6 +92,8 @@ export function decodeSettlement(raw) {
         || typeof job.upgrade !== 'boolean'
         || (job.supplied !== undefined && typeof job.supplied !== 'boolean')) return false;
       const target = state.buildings.find(building => building.id === job.pose.id);
+      if(Object.hasOwn(modernDiscoveries,job.pose.kind)
+        && (job.upgrade || state.buildings.some(p=>p.kind===job.pose.kind)))return false;
       return job.upgrade ? target?.kind === job.pose.kind && target.sector === job.pose.sector : !target;
     })
     || new Set(state.jobs.map(job=>job.id)).size !== state.jobs.length
@@ -122,6 +129,7 @@ export function decodeSettlement(raw) {
   state.ducklingVisit = restoreDucklingVisit(state.ducklingVisit,state.time);
   state.townMoment = restoreTownMoment(state.townMoment,state.time);
   state.townEventCycle = restoreTownEventCycle(state.townEventCycle,state.time);
+  state.modernTownEvent = restoreModernTownEvent(state.modernTownEvent,state.time);
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
     state.forestMilestoneFloor = existingMilestone(state);
   }
@@ -386,6 +394,18 @@ export function settleLesson(state, request, result, random = Math.random) {
       const pose = { ...next, era:medievalEra, level:next.level + 1 };
       return startLessonProject(state,request,pose,true,strength,cost,discount);
     }
+  }
+
+  const discovery=modernDiscoveryProgress(state,sector,modern);
+  if(discovery && (discovery.guaranteed || random()<modernDiscoveryChance(result))){
+    const build={id:`building-${state.nextId}`,kind:discovery.kind,sector,era:modernEra};
+    const {plots,extraPlots}=sectors[sector];
+    const preferred=[...extraPlots,...plots],placements=occupied(state);
+    const spot=findPlacement(build,preferred,placements,state.ownedPlots)
+      ?? findPlacement(build,preferred,placements,state.ownedPlots,Math.PI/2);
+    // A crowded district retains its normal rewards. These projects are
+    // optional, and no ordinary upgrade is consumed unless a plot fits.
+    if(spot)return startLessonProject(state,request,spot,false,strength,cost,discount);
   }
 
   const options = developmentOptions(state, sector);

@@ -1,6 +1,7 @@
 import { sectors, startingBuildings } from './definitions.js';
 import { hasIndustrialModel, hasMedievalModel, hasModernModel, isIndustrialOrLater, medievalEra, modernEra } from './building-eras.js';
 import { sawReward } from './carpentry.js';
+import { modernDiscoveryKind } from './modern-discoveries.js';
 import { barrowReward } from './logistics.js';
 
 const districtIds = Object.keys(sectors);
@@ -95,6 +96,21 @@ export function districtModernProgress(state,sector) {
     {label:'District sites rebuilt for the Industrial era',current:industrialCount,target:industry.length},
   ];
   return {sites,converted,ready:met(goals),first:sites.find(pose=>pose.era!==modernEra),goals};
+}
+
+// Count distinct ordinary upgrades, not repeats, cosmetic purchases or a
+// lucky early discovery. A steady player gets a guaranteed local reveal.
+export function modernDiscoveryProgress(state,sector,local=districtModernProgress(state,sector)) {
+  const kind=modernDiscoveryKind[sector];
+  if(!kind || local.first || !local.converted || state.buildings.some(p=>p.kind===kind)
+    || state.jobs.some(job=>job.pose.kind===kind))return null;
+  const localTypes=new Set(local.sites.filter(p=>p.era===modernEra).map(p=>p.kind));
+  if(localTypes.size<3)return null;
+  const modernSites=state.buildings.filter(p=>p.era===modernEra && hasIndustrialModel(p.kind));
+  const districts=new Set(modernSites.map(p=>p.sector));
+  const townTypes=new Set(modernSites.map(p=>p.kind));
+  if(districts.size<4 || townTypes.size<16)return null;
+  return {kind,guaranteed:townTypes.size>=24 && localTypes.has(sectors[sector].mature) && localTypes.size>=5};
 }
 
 export function existingMilestone(state) {

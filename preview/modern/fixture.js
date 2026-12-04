@@ -1,3 +1,4 @@
+import {modernDiscoveryKind} from '../../src/settlement/modern-discoveries.js';
 import {decodeSettlement,newSettlement,settleLesson,stepSettlement} from '../../src/settlement/simulation.js';
 import {industrialEra,medievalEra,modernEra,hasMedievalModel} from '../../src/settlement/building-eras.js';
 import {districtModernProgress} from '../../src/settlement/progression.js';
@@ -99,6 +100,27 @@ export function snapshot(mode) {
     state.trade.cart.phase='loading';
     state.trade.cart.order=state.trade.stock.length;
     state.trade.cart.elapsed=.5;
+  }
+  return decodeSettlement(JSON.stringify(state));
+}
+
+export function discoverySnapshot(){
+  const state=snapshot('modern');
+  // Only the isolated test town relocates these plots to exhibit all four
+  // discoveries at once. Real player layouts are never rearranged.
+  for (const [kind,x,z,angle] of [
+    ["forge",-16.25,-22.4,3.14159],
+    ["brassForge",-17.55,-15.25,-1.5708],
+    ["mine",-11.05,-16.55,1.5708],
+    ["sawmill",-5.2,-6.15,1.5708],
+    ["joinery",-9.1,-23.7,0.15],
+    ["smithYard",-5.2,-17.85,0],
+  ]) Object.assign(state.buildings.find(p=>p.kind===kind),{x,z,angle});
+  for(const [sector,kind] of Object.entries(modernDiscoveryKind)){
+    state.gold=30000;state.districts[sector].resource=2500;
+    const job=settleLesson(state,{id:'discovery-demo-'+sector,sector,activity:'arithmetic-practice'},{score:65,difficulty:'easy'},()=>.999);
+    if(job?.pose.kind!==kind)throw Error('Preview did not build '+kind);
+    job.supplied=true;job.elapsed=job.duration;stepSettlement(state,0);
   }
   return decodeSettlement(JSON.stringify(state));
 }

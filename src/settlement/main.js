@@ -1,3 +1,4 @@
+import { modernDiscoveries } from './modern-discoveries.js';
 import './style.css';
 import '../toy-ui.css';
 import './alderbrook-ui.css';
@@ -836,6 +837,12 @@ function openMilestones() {
     }).join('') : '';
   const modern = Object.keys(sectors).map(id=>[id,districtModernProgress(state,id)])
     .filter(([,district])=>district.ready||district.converted>0);
+  const civicProjects=Object.keys(modernDiscoveries);
+  const civicCount=state.buildings.filter(pose=>Object.hasOwn(modernDiscoveries,pose.kind)).length;
+  const civicGoals=state.buildings.some(pose=>pose.era===modernEra) ? `
+    <h3 class="milestone-next">Civic discoveries</h3>
+    <p>As more districts modernise, their usual challenges can uncover special projects. A mature town can discover them without a lucky roll if there’s room to build.</p>
+    ${goals([{label:'Special projects built',current:civicCount,target:civicProjects.length}])}`:'';
   const modernGoals = modern.length ? `<h3 class="milestone-next">Modern districts</h3>
     <p>Finish a district’s Industrial rebuilds, then take its usual challenge. Roads upgrade with the district.</p>
     <ul class="milestone-goals">${modern.map(([id,district])=>`
@@ -856,6 +863,7 @@ function openMilestones() {
           : goals(timberworks.goals)}
       ${districtGoals ? '<h3 class="milestone-next">Industrial districts</h3><p>Districts can start Industrial work at level 6 after finishing their Medieval rebuilds.</p><ul class="milestone-goals">'+districtGoals+'</ul>' : ''}
       ${modernGoals}
+      ${civicGoals}
       ` : `<h3 class="milestone-next">${progress.next.title}</h3>${goals(progress.goals)}`}`);
   fillSymbols(el('dialog-content'));
 }

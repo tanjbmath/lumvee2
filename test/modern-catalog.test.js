@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildings,sectors,startingBuildings,expansionBuildings,healthClinic,goldStore } from '../src/settlement/definitions.js';
 import { eraModel, hasIndustrialModel, hasModernModel, modernEra, modernSite, buildingName } from '../src/settlement/building-eras.js';
+import { modernDiscoveries } from '../src/settlement/modern-discoveries.js';
 import { installModernDistrict } from '../src/settlement/modern-district-view.js';
 
-test('all 48 district types, and only those types, resolve to unique Modern models',()=>{
+test('all 48 ordinary district types resolve to unique Modern models',()=>{
   const districts=[...startingBuildings,...expansionBuildings,healthClinic,
     ...Object.entries(sectors).flatMap(([sector,{developments,mature}])=>[...developments,mature].map(kind=>({kind,sector}))),
     ...[['smithYard','industry'],['lanternPost','residential'],['pasture','agriculture']].map(([kind,sector])=>({kind,sector}))];
   const types=new Map(districts.map(p=>[p.kind,p]));
   assert.equal(types.size,48);
-  assert.deepEqual(Object.keys(buildings).filter(hasModernModel).sort(),Object.keys(buildings).filter(hasIndustrialModel).sort());
+  assert.deepEqual(Object.keys(buildings).filter(k=>hasModernModel(k)&&!Object.hasOwn(modernDiscoveries,k)).sort(),Object.keys(buildings).filter(hasIndustrialModel).sort());
   const silhouettes=new Set(), names=new Set();
   let triangles=0,draws=0;
   for(const [kind,{sector}] of types){

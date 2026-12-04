@@ -4,6 +4,7 @@ import { modernSite } from './building-eras.js';
 import { modernWorkStation } from './modern-work.js';
 import { modernStationArt } from './modern-art/stations.js';
 import { supportDistrict } from './modern-art/support.js';
+import { installModernLandmark } from './modern-art/landmarks.js';
 import { civic } from './modern-art/civic.js';
 import { publicSites } from './modern-art/public.js';
 import { sunmeadow, workyard } from './modern-art/workyard.js';
@@ -86,6 +87,8 @@ export function installModernDistrict(pose, group, _object, people, visual) {
   const site = modernSite(pose);
   if (!site) return null;
   const { width, depth } = buildings[site];
+  const landmark = installModernLandmark(site, group, width, depth);
+  if (landmark) return landmark;
   const model = new THREE.Group();
   const placed = workyard(site, model, width, depth) || civic(site, model, width, depth)
     || publicSites(site, model, width, depth) || sunmeadow(site, model)

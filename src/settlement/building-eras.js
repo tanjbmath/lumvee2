@@ -1,5 +1,6 @@
 import { buildings, expansionBuildings, goldStore, healthClinic, sectors, startingBuildings } from './definitions.js';
 
+import { modernDiscoveries } from './modern-discoveries.js';
 import { modernSupport } from './modern-catalog.js';
 
 export const medievalEra = 'medieval';
@@ -9,6 +10,7 @@ export const isIndustrialOrLater = era => era===industrialEra || era===modernEra
 
 // Preserve the original anchor names and use the authored catalogue for supporting sites.
 const modernNames = {
+  ...Object.fromEntries(Object.entries(modernDiscoveries).map(([kind,{name}])=>[kind,name])),
   ...Object.fromEntries(Object.entries(modernSupport).map(([kind,[name]])=>[kind,name])),
   workshop:'Timberworks Repair Workshop', cabin:'Hearthside Roof Garden Homes',
   field:'Sunmeadow Drip Field', secondField:'Sunmeadow Grow House',
@@ -47,6 +49,7 @@ const industrialNames = {
 export const hasIndustrialModel = kind => Object.hasOwn(industrialModels,kind) || Object.hasOwn(industrialOpenSites,kind);
 export const industrialOpenSite = pose => pose.era === industrialEra ? industrialOpenSites[pose.kind] : undefined;
 const districtByKind = Object.fromEntries([
+  ...Object.entries(modernDiscoveries).map(([kind,{sector}])=>[kind,sector]),
   ...Object.entries(sectors).flatMap(([sector,{developments,mature}])=>[...developments,mature].map(kind=>[kind,sector])),
   ...[...startingBuildings,...expansionBuildings,healthClinic].map(({kind,sector})=>[kind,sector]),
   ['secondField','agriculture'], ['pasture','agriculture'], ['lanternPost','residential'], ['smithYard','industry'],

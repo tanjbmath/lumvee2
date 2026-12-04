@@ -1,6 +1,8 @@
 import {installModernDistrict} from './modern-district-view.js';
 import {installEraRoads,pavingScene} from './era-roads.js';
 import {meteorFlights} from './town-event-cycle.js';
+import {activeModernTownEvent,modernEventGroundClear} from './modern-town-events.js';
+import {createModernTownEventVisual} from './modern-town-event-visual.js';
 import { constructionMaterial } from './construction-material.js';
 import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
 import { createSantaVisual } from './santa-visual.js';
@@ -1252,6 +1254,20 @@ export async function createSettlementView(container, state, village, {showPlaye
     fiddleActor.draw(dt,Math.abs(projection.x)<1.3&&Math.abs(projection.y)<1.3,state.time,reduceMotion.matches,age);
   }
 
+  let modernEventVisual=null,modernEventKey=null,modernEventLayout=-1;
+  function syncModernEvent(){
+    if(!showPlayerAvatar)return;
+    const event=activeModernTownEvent(state);
+    const nextKey=event?event.kind+':'+event.startedAt:null;
+    if(nextKey!==modernEventKey||modernEventLayout!==incidentLayout){
+      const clear=event&&modernEventGroundClear(state,event);
+      if(!clear||nextKey!==modernEventKey){modernEventVisual?.dispose();modernEventVisual=null;}
+      if(clear&&!modernEventVisual)modernEventVisual=createModernTownEventVisual(scene,event,elevation);
+      modernEventKey=nextKey;modernEventLayout=incidentLayout;
+    }
+    if(event)modernEventVisual?.draw(state.time-event.startedAt,reduceMotion.matches);
+  }
+
   const followMarker = new THREE.Mesh(new THREE.RingGeometry(.49,.58,32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color:'#ffe092', side:THREE.DoubleSide }));
   followMarker.visible = false;
@@ -1331,6 +1347,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     syncSanta(dt);
     syncDuckling();
     syncTownMoment(dt);
+    syncModernEvent();
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
     while (people.length < village.people.length) {
