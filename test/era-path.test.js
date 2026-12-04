@@ -3,6 +3,7 @@ import test from 'node:test';
 import { newSettlement, settleLesson, stepSettlement, decodeSettlement } from '../src/settlement/simulation.js';
 import { eraEntry, eraPath, districtEnteredEra, districtEras, districtMedievalProgress, districtIndustrialProgress, districtModernProgress, forestProgress } from '../src/settlement/progression.js';
 import { rowanPath, rowanPathLine } from '../src/settlement/rowan-path.js';
+import { sectors } from '../src/settlement/definitions.js';
 import { snapshot } from '../preview/modern/fixture.js';
 
 const challenge=(state,sector)=>{
@@ -20,8 +21,8 @@ test('the first completed site opens the branch, not a quiz or a queued project'
   assert.ok(forestProgress(s).ready);
   assert.equal(rowanPath(s)?.sector,'education');
   assert.match(rowanPathLine(rowanPath(s,'industry'),'en'),/Hearthside/);
-  assert.match(rowanPathLine(rowanPath(s,'healthcare'),'ms'),/Hearthside dan Sunmeadow/);
-  assert.match(rowanPathLine(rowanPath(s,'entertainment'),'zh'),/Sunmeadow或Coppercross/);
+  assert.match(rowanPathLine(rowanPath(s,'healthcare'),'ms'),/Hearthside \(Perumahan\) dan Sunmeadow \(Pertanian\)/);
+  assert.match(rowanPathLine(rowanPath(s,'entertainment'),'zh'),/Sunmeadow（农业）或Coppercross（贸易）/);
   assert.notEqual(challenge(s,'industry').pose.era,'medieval','a locked district can still improve at its current era');
   finish(s,s.jobs[0]);
   const school=challenge(s,'education');
@@ -75,4 +76,15 @@ test('a festival can follow either food or trade, without requiring both',()=>{
     assert.ok(eraEntry(s,'entertainment','modern').allowed);
     assert.equal(eraEntry(s,'healthcare','modern').allowed,false);
   }
+});
+
+
+test('every Rowan era hint labels the district and its role without renaming districts',()=>{
+  const english=['Education','Housing','Environment','Industry','Farming','Trade','Healthcare','Recreation'];
+  for(const [i,sector] of Object.keys(eraPath).entries()){
+    const hint={sector,era:'modern',missing:[]};
+    assert.ok(rowanPathLine(hint,'en').includes(`${sectors[sector].name} (${english[i]})`));
+  }
+  const hint={sector:'industry',era:'modern',missing:[['residential']]};
+  assert.equal(rowanPathLine(hint,'en'),'Before Timberworks (Industry) can go Modern, finish a Modern rebuild in Hearthside (Housing).');
 });
