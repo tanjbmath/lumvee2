@@ -59,9 +59,14 @@ test('the industrial quiz preserves placement and finishes the district in order
   assert.deepEqual(repair.pose,{...originalShop,era:modernEra,level:shop.level+2});
   complete(restored,repair);
   assert.ok(incidentChance(restored,'fire')<fireRisk);
+  const joineryModern = commission(restored,'modern-joinery');
+  assert.equal(joineryModern.upgrade,true);
+  assert.equal(joineryModern.pose.kind,'joinery');
+  assert.equal(joineryModern.pose.era,modernEra);
+  complete(restored,joineryModern);
   const later = commission(restored,'new-industry');
   assert.equal(later.upgrade,false);
-  assert.equal(later.pose.era,industrialEra);
+  assert.equal(later.pose.era,modernEra);
   assert.ok(eraModel(later.pose));
   assert.deepEqual(restored.buildings.filter(pose=>pose.sector!=='industry'),neighbors);
 });

@@ -1,13 +1,15 @@
 import { buildings, expansionBuildings, goldStore, healthClinic, sectors, startingBuildings } from './definitions.js';
 
+import { modernSupport } from './modern-catalog.js';
+
 export const medievalEra = 'medieval';
 export const industrialEra = 'industrial';
 export const modernEra = 'modern';
 export const isIndustrialOrLater = era => era===industrialEra || era===modernEra;
 
-// Only sites with finished Modern art enter this rollout. The rest keep their
-// existing Industrial art and their original district rules.
+// Preserve the original anchor names and use the authored catalogue for supporting sites.
 const modernNames = {
+  ...Object.fromEntries(Object.entries(modernSupport).map(([kind,[name]])=>[kind,name])),
   workshop:'Timberworks Repair Workshop', cabin:'Hearthside Roof Garden Homes',
   field:'Sunmeadow Drip Field', secondField:'Sunmeadow Grow House',
   farmWell:'Sunmeadow Water Station', camp:'Lantern Green Community Stage',

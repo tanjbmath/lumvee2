@@ -746,9 +746,28 @@ export async function createSettlementView(container, state, village, {showPlaye
     group.add(mesh);
     const crops = style === 'field' ? addField(mesh, pose) : null;
     if(modernSite(pose)){
-      const animate=installModernDistrict(pose,mesh,object,village.people,village.visual);
+      let animate=installModernDistrict(pose,mesh,object,village.people,village.visual);
+      const waiting=pose.kind==='joinery'
+        ? ['industrial/roller','woodPlankStack'].filter(asset=>!extras.has(asset)) : [];
+      waiting.forEach(wantExtra);
+      if (pose.kind==='joinery' && !waiting.length) {
+        const machinery=installIndustrialSite(pose,mesh,{
+          extras,object,modern:true,
+          workerAtMill:id=>village.people.find(person=>person.id==='wren' && person.placeId===id),
+          frontOpen:village.millFrontOpen,dust:point=>particles.emit(point,'#e8bb76',4),
+        });
+        animate=machinery.animate;
+      }
+      if (pose.kind==='orchard') plantOrchard(mesh,1);
+      let light=null, ore=null;
+      if (pose.kind==='lanternPost') {
+        light=new THREE.PointLight('#ffe2a3',0,6,2);
+        light.position.set(0,1.77,.38);
+        mesh.add(light);
+      }
+      if (pose.kind==='smithYard') ore=object('flint',.28,mesh,0,0,.51);
       setPosition(mesh,pose);
-      return {mesh,crops,animate,level:pose.level,era:pose.era,windows:[],waiting:[]};
+      return {mesh,crops,animate,light,ore,level:pose.level,era:pose.era,windows:[],waiting};
     }
     const orchard = style === 'orchard';
     const pasture=pose.kind==='pasture';

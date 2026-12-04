@@ -86,7 +86,9 @@ export function districtModernProgress(state,sector) {
   const order = modernSiteOrder[sector] ?? [];
   const industry = state.buildings.filter(pose=>pose.sector===sector && hasIndustrialModel(pose.kind));
   const industrialCount = industry.filter(pose=>isIndustrialOrLater(pose.era)).length;
-  const sites = order.flatMap(kind=>industry.filter(pose=>pose.kind===kind && hasModernModel(kind)));
+  const supported = industry.filter(pose=>hasModernModel(pose.kind));
+  const sites = [...order.flatMap(kind=>supported.filter(pose=>pose.kind===kind)),
+    ...supported.filter(pose=>!order.includes(pose.kind))];
   const converted = sites.filter(pose=>pose.era===modernEra).length;
   const goals = [
     {label:'Modern-ready site',current:Number(sites.length>0),target:1},

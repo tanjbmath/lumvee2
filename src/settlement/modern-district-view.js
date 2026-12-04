@@ -3,6 +3,7 @@ import { buildings } from './definitions.js';
 import { modernSite } from './building-eras.js';
 import { modernWorkStation } from './modern-work.js';
 import { modernStationArt } from './modern-art/stations.js';
+import { supportDistrict } from './modern-art/support.js';
 import { civic } from './modern-art/civic.js';
 import { publicSites } from './modern-art/public.js';
 import { sunmeadow, workyard } from './modern-art/workyard.js';
@@ -87,7 +88,8 @@ export function installModernDistrict(pose, group, _object, people, visual) {
   const { width, depth } = buildings[site];
   const model = new THREE.Group();
   const placed = workyard(site, model, width, depth) || civic(site, model, width, depth)
-    || publicSites(site, model, width, depth) || sunmeadow(site, model);
+    || publicSites(site, model, width, depth) || sunmeadow(site, model)
+    || supportDistrict(site, model, width, depth);
   if (!placed) return null;
   bakeModernArt(model, group);
   const station = modernWorkStation(pose);

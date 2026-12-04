@@ -47,7 +47,7 @@ for(const [sector,kind] of Object.entries(anchors))test(`${sector} reaches Moder
   for(const field of ['x','z','angle','kind','id','sector'])assert.equal(completed[field],prior[field]);
   assert.equal(eraModel(completed),`modern/${kind}`);
   assert.equal(districtModernProgress(restored,sector).converted,1);
-  assert.equal(districtModernProgress(restored,sector).first,undefined);
+  assert.equal(districtModernProgress(restored,sector).first?.kind,sector==='residential'?'cottageRed':undefined);
   assert.equal(districtIndustrialProgress(restored,sector).converted,districtIndustrialProgress(restored,sector).sites.length);
   assert.equal(settleLesson(restored,request(sector),result,()=>0),null,'A reload cannot repeat the same lesson.');
   const visit=decodeScene(publicScene(restored,createCitizens(restored,()=>1),true));
@@ -65,8 +65,8 @@ test('all Industrial sites finish first; older buildings and unsupported sites a
   assert.equal(industrial.pose.era,industrialEra);
   finish(state,industrial);
   assert.equal(districtModernProgress(state,'residential').ready,true);
-  assert.equal(hasModernModel('well'),false);
-  assert.equal(eraModel({id:'well',sector:'residential',kind:'well',era:modernEra}),null);
+  assert.equal(hasModernModel('well'),true);
+  assert.equal(eraModel({id:'well',sector:'residential',kind:'well',era:modernEra}),'modern/well');
   assert.equal(eraModel({id:'wrong',sector:'industry',kind:'cabin',era:modernEra}),null);
 });
 
