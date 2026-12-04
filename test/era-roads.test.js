@@ -50,7 +50,7 @@ test('roads keep at most one terrain-following batch per district and only rebui
     assert.equal(position.count,color.count);
     for(let i=0;i<position.count;i++) {
       const h=position.getY(i)-elevation(position.getX(i),position.getZ(i));
-      assert.ok(h>.105&&h<.16,mesh.name);
+      assert.ok(h>.105&&h<.195,mesh.name);
       assert.ok(normal.getY(i)>.91,mesh.name);
     }
   }

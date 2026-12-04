@@ -349,7 +349,8 @@ async function purchasePlotItem(id, owned) {
       () => owned ? startPlotBuilding(state,id) : buyPlot(state,id));
     if (result) {
       village.rebuild();
-      notice(owned ? 'A crew is on its way.' : `${landPlots[id].name} is yours!`);
+      view.invalidate();
+      notice(owned ? 'A crew is on its way.' : `${landPlots[id].name} is yours! Roadwork has started.`);
       chime([392,493,659]);
     } else if (owned && state.gold >= buildings[landPlots[id].kind].price) notice('Make room on this plot to build its shelter.');
   } catch {

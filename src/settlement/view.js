@@ -1,4 +1,5 @@
 import {installModernDistrict} from './modern-district-view.js';
+import {plotRoads,plotRoadScenery} from './plot-roads.js';
 import {installEraRoads,pavingScene} from './era-roads.js';
 import {meteorFlights} from './town-event-cycle.js';
 import {activeModernTownEvent,modernEventGroundClear} from './modern-town-events.js';
@@ -145,7 +146,27 @@ export async function createSettlementView(container, state, village, {showPlaye
   const loadUpgradeAsset = createUpgradeAssetLoader(loader);
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
-  addInstances(scene, decor.filter(item=>!onFreightRightOfWay(item)), assets);
+  const laneScenery=new Map(), staticScenery=[];
+  for(const item of decor){
+    if(onFreightRightOfWay(item))continue;
+    const lanes=plotRoadScenery(item), key=lanes.join(',');
+    if(!key){staticScenery.push(item);continue;}
+    if(!laneScenery.has(key))laneScenery.set(key,{lanes,decor:[],group:new THREE.Group()});
+    laneScenery.get(key).decor.push(item);
+  }
+  addInstances(scene,staticScenery,assets);
+  for(const {group,decor:items} of laneScenery.values()) {
+    addInstances(group,items,assets);scene.add(group);
+  }
+  let sceneryPlots=null;
+  function syncLaneScenery(){
+    const key=state.ownedPlots.join();
+    if(key===sceneryPlots)return false;
+    sceneryPlots=key;
+    const lanes=new Set(plotRoads(state.ownedPlots).map(([id])=>id));
+    for(const item of laneScenery.values())item.group.visible=!item.lanes.some(id=>lanes.has(id));
+    return true;
+  }
   const railScenery=new THREE.Group();
   addInstances(railScenery,decor.filter(onFreightRightOfWay),assets);
   scene.add(railScenery);
@@ -1303,14 +1324,31 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
   }
 
-  // A single representative road worker makes the paving readable. The
-  // real builder's delivery starts it; this visual neither claims a worker
-  // slot nor can delay a project. The road and animation never enter a save.
-  let roadCrew=null,roadCrewId=null,roadTask=null;
+  // Unstaffed scenery never changes routes, saves or citizen assignments.
+  let roadCrew=null,roadCrewId=null,roadProps=null,roadTask=null;
+  function makeRoadProps(){
+    const set=new THREE.Group();
+    const wood=new THREE.MeshStandardMaterial({color:'#795039',roughness:1});
+    const gold=new THREE.MeshStandardMaterial({color:'#ebae52',roughness:.9});
+    const paint=new THREE.MeshStandardMaterial({color:'#f4ddac',roughness:.9});
+    const box=(material,w,h,d,x,y,z)=>{
+      const item=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+      item.position.set(x,y,z);set.add(item);
+    };
+    for(const z of [-.46,.46])box(wood,.11,.61,.11,0,.30,z);
+    box(gold,.13,.22,1.13,0,.43,0);
+    for(const z of [-.32,0,.32])box(paint,.14,.228,.105,0,.43,z);
+    box(wood,.40,.08,.37,.05,.05,.66);
+    box(gold,.35,.085,.30,.03,.13,.66);
+    box(wood,.29,.085,.28,.07,.21,.63);
+    scene.add(set);
+    return set;
+  }
   function syncRoadCrew(dt){
-    const task=roadTask;
-    if(!task){
+    const task=roads.step(dt,reduceMotion.matches)??roadTask;
+    if(!task||reduceMotion.matches){
       if(roadCrew)roadCrew.group.visible=false;
+      if(roadProps)roadProps.visible=false;
       roadCrewId=null;
       return;
     }
@@ -1319,17 +1357,24 @@ export async function createSettlementView(container, state, village, {showPlaye
     const floor=elevation(task.x,task.z);
     projection.set(task.x,floor+.8,task.z).project(camera);
     group.visible=Math.abs(projection.x)<1.18&&Math.abs(projection.y)<1.18;
+    if(roadProps)roadProps.visible=false;
     if(!group.visible)return;
     group.position.set(task.x,floor,task.z);
     group.rotation.y=task.facing;
-    const action=reduceMotion.matches?clips.idle:clips.hammer;
+    if(task.kind){
+      roadProps??=makeRoadProps();
+      const {x,z}=task.materials;
+      roadProps.position.set(x,elevation(x,z),z);
+      roadProps.rotation.y=task.materials.facing;
+      roadProps.visible=task.time<6.8;
+    }
+    const action=task.walk?clips.walk:clips.hammer;
     if(roadCrewId!==task.jobId||roadCrew.running!==action){
-      roadCrew.running?.stop();action.reset().play();
-      if(!reduceMotion.matches)action.setDuration(.94);
+      roadCrew.running?.stop();action.reset().play();action.setDuration(task.walk?.58:.94);
       roadCrew.running=action;roadCrewId=task.jobId;
     }
-    tools.get('mallet').visible=!reduceMotion.matches;
-    mixer.update(reduceMotion.matches?0:dt);
+    tools.get('mallet').visible=!task.walk;
+    mixer.update(dt);
   }
 
   function render(dt, interacting = false, animationDt = dt) {
@@ -1341,7 +1386,8 @@ export async function createSettlementView(container, state, village, {showPlaye
     dirty = false;
     baseTime = state.time;
     syncBuildings();
-    if(roads.sync(state)){shadowDirty=true;roadTask=pavingScene(state);}
+    if(syncLaneScenery())shadowDirty=true;
+    if(roads.sync(state,!reduceMotion.matches)){shadowDirty=true;roadTask=pavingScene(state);}
     syncRoadCrew(dt);
     syncPlayerAvatar();
     syncSanta(dt);
