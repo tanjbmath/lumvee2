@@ -17,7 +17,7 @@ function tailoring(name){
   }
   function panel(colour,points,z,bevel=.018){
     const shape=new THREE.Shape();points.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y));shape.closePath();
-    return mesh(new THREE.ExtrudeGeometry(shape,{depth:.021,steps:1,bevelSize:bevel,bevelThickness:.015,bevelSegments:1}),colour,0,0,z);
+    return mesh(new THREE.ExtrudeGeometry(shape,{depth:.010,steps:1,bevelSize:bevel*.72,bevelThickness:.007,bevelSegments:1}),colour,0,0,z);
   }
   function band(colour,x,y,z,rx,rz,h,w=rx){
     const m=mesh(new THREE.CylinderGeometry(w/rx,1,h,12),colour,x,y,z);m.scale.set(rx,1,rz);return m;
@@ -25,6 +25,55 @@ function tailoring(name){
   return {group,stitch,panel,band};
 }
 
+function drapeMoonPoncho(group) {
+  const n=40, rows=12, pos=[], colors=[], triangles=[];
+  const fabric=new THREE.Color('#765f92'), edge=new THREE.Color('#aa91b5');
+  // Continuous cloth across the shoulders: lobes flow into a pointed woven
+  // hem rather than meeting along the raised edge of a chestplate.
+  const fabricPoint=(a,v)=>{
+    const fold=Math.cos(a*6+.28)*.014*v+Math.sin(a*3-.6)*.013*v;
+    const span=.225+.25*Math.sin(Math.min(1,v/.88)*Math.PI*.66);
+    const front=.25+.176*Math.sin(Math.min(1,v/.9)*Math.PI*.62);
+    const side=Math.abs(Math.sin(a));
+    const hem=.704+.233*side-.082*Math.pow(Math.max(0,Math.cos(a)),5);
+    const y=1.258-(1.258-hem)*v + .022*Math.sin(a*7)*v**3;
+    return new THREE.Vector3(Math.sin(a)*(span+fold),y,Math.cos(a)*(front+fold));
+  };
+  const material=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1});
+  for(let j=0;j<=rows;j++){
+    const v=j/rows;
+    for(let i=0;i<n;i++){
+      const a=i/n*Math.PI*2;
+      pos.push(...fabricPoint(a,v));
+      const color=fabric.clone().lerp(edge,v>.90?.64:v>.80?.29:0).multiplyScalar(.96+.083*Math.cos(6*a+.28)*v);
+      colors.push(color.r,color.g,color.b);
+      if(j<rows){const k=j*n+i,next=j*n+(i+1)%n;triangles.push(k,next,k+n,next,next+n,k+n);}
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setIndex(triangles);
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.computeVertexNormals();
+  const cloth=new THREE.Mesh(geo,material);cloth.name='Woven poncho shell';
+  cloth.userData.avatarGeometry=cloth.userData.avatarMaterial=true;cloth.castShadow=true;
+  group.add(cloth);
+  // A small outlined star embroidered just off the centerline, fitted to the
+  // same curved surface. Thin cotton thread, no backing plate.
+  const thread=[];
+  for(let i=0;i<10;i++) {
+    const t=i*Math.PI/5, r=i%2?.43:1;
+    const point=fabricPoint(-.13+.225*Math.sin(t)*r,.60-.155*Math.cos(t)*r);
+    point.z+=.010;thread.push(point);
+  }
+  function threadMesh(points,color,width,sides) {
+    const path=new THREE.CatmullRomCurve3(points,true,'centripetal');
+    const material=new THREE.MeshStandardMaterial({color,roughness:1});
+    const seam=new THREE.Mesh(new THREE.TubeGeometry(path,points.length*2,width,sides,true),material);
+    seam.userData.avatarGeometry=seam.userData.avatarMaterial=true;group.add(seam);
+  }
+  threadMesh(thread,'#e6c88f',.009,4);
+}
 const topShapes=new Set(['courier-jacket','moon-poncho','festival-vest']);
 const bottomShapes=new Set(['puddle-waders','patch-shorts','trail-pads']);
 export const isTailoredTop=shape=>topShapes.has(shape);
@@ -106,12 +155,7 @@ export function dressTailoring(body,top,bottom){
       }
       for(const y of [.78,.88,.97])stitch('#f8db91',0,y,.361,.033,.033,.023);
     }else if(top==='moon-poncho'){
-      panel('#584773',[[-.15,1.25],[.16,1.25],[.38,1.135],[.43,1.00],[.31,.858],[.36,.74],[.25,.69],[0,.575],[-.24,.695],[-.36,.75],[-.32,.88],[-.43,1.00],[-.37,1.12]],.320,.028);
-      for(const sign of [-1,1]){
-        panel('#93a7b0',[[0,.605],[sign*.28,.73],[sign*.31,.786],[sign*.063,.689]],.367,.008);
-        stitch('#dfc779',sign*.22,.94,.37,.023,.027,.014);
-      }
-      panel('#f1cc7f',[[0,1.05],[.033,.96],[.116,.925],[.034,.886],[0,.802],[-.033,.885],[-.115,.925],[-.033,.96]],.37,.008);
+      drapeMoonPoncho(group);
     }else{
       for(const sign of [-1,1]){
         panel('#c37b49',[[sign*.10,1.215],[sign*.26,1.22],[sign*.305,1.087],[sign*.27,.788],[sign*.17,.716],[sign*.025,.775]],.304,.018);

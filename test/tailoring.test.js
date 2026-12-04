@@ -63,3 +63,17 @@ test('raised details remain attached to the intended bones with a small triangle
     assert.ok(triangles>500&&triangles<6500);
   }
 });
+
+test('Moonwatch uses continuous folded cloth around the shoulders',()=>{
+  const model=new THREE.Group(),rig=new THREE.Group(),chest=new THREE.Bone();
+  rig.name='Rig';chest.name='chest';model.add(rig);rig.add(chest);
+  const [poncho]=dressTailoring(model,'moon-poncho',null);
+  const cloth=poncho.getObjectByName('Woven poncho shell');
+  const pos=cloth.geometry.getAttribute('position');
+  const ys=[],zs=[];
+  for(let i=0;i<pos.count;i++){ys.push(pos.getY(i));zs.push(pos.getZ(i));}
+  assert.ok(Math.min(...zs)<-.3&&Math.max(...zs)>.3,'wrap the chest front and back');
+  assert.ok(Math.max(...ys)-Math.min(...ys)>.5,'drapes down to a pointed hem');
+  assert.equal(cloth.material.roughness,1);
+  assert.equal(poncho.parent,chest);
+});
