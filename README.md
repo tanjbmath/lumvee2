@@ -75,3 +75,11 @@ npm run build
 ## Retired mode
 
 Forest Expedition is no longer playable in this release. Old bookmarks open Alderbrook instead. Existing expedition browser saves are left untouched and are separate from village saves. The [last expedition documentation](https://github.com/tanjbmath/lumvee2/blob/3a700d1f708ecd04f1e6e813db4c526062c12083/README.md#forest-expedition-archive) remains in repository history.
+
+### Surprise town shows
+
+Alderbrook has 120 additional autonomous scenes: 20 that can turn up in any era and 20 each for Forest, Medieval, Industrial, Modern, and Space. They are scenes to watch, not chores, lottery rewards, or requirements for upgrades. No new Gold is awarded; Santa's pouch and the existing duckling, fiddler, meteors, and three Modern encounters are unchanged.
+
+After the first completed district upgrade, the new scenes use some of the quiet gaps in the original event cycle. One scene plays for about 28 seconds. A saved shuffle avoids repeats within each pool when the right district and clear ground are available. Mixed-era towns can host local scenes from several eras, but a district needs completed buildings of the matching era. Dense or edited layouts can postpone a show. Nothing triggers or piles up while away.
+
+For development review, run `npm run dev`, then open `/preview/town-shows/`. The selector can stage any scene in an isolated town using the actual renderer. This gallery is not part of the production build and does not modify player saves.

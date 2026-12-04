@@ -18,6 +18,7 @@ import { placedStorePerks } from './store-effects.js';
 import { restoreSantaVisit } from './santa-visit.js';
 import { restoreDucklingVisit } from './duckling-visit.js';
 import { restoreTownMoment } from './town-moments.js';
+import {restoreTownShow} from './town-shows.js';
 import { restoreModernTownEvent } from './modern-town-events.js';
 import { advanceTownEventCycle, restoreTownEventCycle } from './town-event-cycle.js';
 
@@ -40,7 +41,7 @@ export function newSettlement() {
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
-    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, modernTownEvent:null, avatar:newAvatar(),
+    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, avatar:newAvatar(),
   };
 }
 
@@ -132,6 +133,7 @@ export function decodeSettlement(raw) {
   state.townMoment = restoreTownMoment(state.townMoment,state.time);
   state.townEventCycle = restoreTownEventCycle(state.townEventCycle,state.time);
   state.modernTownEvent = restoreModernTownEvent(state.modernTownEvent,state.time);
+  state.townShow = restoreTownShow(state.townShow,state.time);
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
     state.forestMilestoneFloor = existingMilestone(state);
   }

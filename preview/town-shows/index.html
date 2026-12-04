@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alderbrook Town Events</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#353327;background:#a3ba89;font-family:system-ui}#world,canvas{position:absolute;inset:0;width:100%;height:100%}
+header{position:absolute;top:14px;left:14px;max-width:min(425px,calc(100% - 28px));background:#fff1d5;padding:10px 16px 12px;border-radius:12px;border-bottom:4px solid #916548;box-shadow:0 3px #3d382c60}
+small{display:block;letter-spacing:.1em;font-weight:800;color:#52664c;font-size:11px;text-transform:uppercase}h1{font-size:clamp(23px,4vw,34px);line-height:1;margin:6px 0}
+p{margin:6px 0 0;line-height:1.23;font-size:14px;color:#514b3a;font-weight:600}
+footer{position:absolute;bottom:14px;left:14px;display:flex;gap:8px;flex-wrap:wrap}select,button{max-width:90vw;background:#fff1d5;border:2px solid #876e49;border-radius:9px;color:#312d26;padding:10px;min-height:44px;font-weight:700}
+html[data-capture] footer{display:none}
+</style></head><body><div id="world"></div><header><small>Alderbrook · Preview</small><h1>Loading town…</h1><p></p></header>
+<footer><select id="show" aria-label="Choose a town event"></select><button id="play" type="button">Pause</button></footer><script type="module" src="./main.js"></script></body></html>
