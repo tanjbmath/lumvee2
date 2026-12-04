@@ -1,3 +1,4 @@
+import {screenSound} from './world-sounds.js';
 import {installModernDistrict} from './modern-district-view.js';
 import {plotRoads,plotRoadScenery} from './plot-roads.js';
 import {installEraRoads,pavingScene} from './era-roads.js';
@@ -69,7 +70,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true}={}) {
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound}={}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1344,6 +1345,14 @@ export async function createSettlementView(container, state, village, {showPlaye
     scene.add(set);
     return set;
   }
+  const soundPoint = new THREE.Vector3();
+  function worldSound(kind,x,z){
+    if(!onWorldSound)return;
+    soundPoint.set(x,elevation(x,z)+.7,z).project(camera);
+    if(soundPoint.z<-1||soundPoint.z>1)return;
+    const mix=screenSound(soundPoint.x,soundPoint.y,span);
+    if(mix)onWorldSound(kind,mix);
+  }
   function syncRoadCrew(dt){
     const task=roads.step(dt,reduceMotion.matches)??roadTask;
     if(!task||reduceMotion.matches){
@@ -1374,7 +1383,9 @@ export async function createSettlementView(container, state, village, {showPlaye
       roadCrew.running=action;roadCrewId=task.jobId;
     }
     tools.get('mallet').visible=!task.walk;
+    const before=action.time, strike=action.getClip().duration*.53;
     mixer.update(dt);
+    if(dt&&!task.walk&&before<strike&&action.time>=strike)worldSound('paving',task.x,task.z);
   }
 
   function render(dt, interacting = false, animationDt = dt) {
@@ -1537,6 +1548,7 @@ export async function createSettlementView(container, state, village, {showPlaye
               tip.x = poi.x; tip.z = poi.z; tip.y = elevation(tip.x,tip.z) + (motion === 'chop' ? .83 : .49);
             }
             if(person.phase==='smithStrike'&&smithEntry?.ore){smithEntry.ore.getWorldPosition(tip);tip.y+=.15;}
+            if(motion!=='water'||person.elapsed<.99)worldSound(person.phase==='smithStrike'?'mine':motion,tip.x,tip.z);
             particles.emit(tip, { chop: '#edc381', mine: '#ced0ba', hammer: '#f5d097', till: '#be9260', water: '#89edff' }[motion], 5);
           }
         }
