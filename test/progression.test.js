@@ -136,6 +136,9 @@ test('districts rebuild their existing buildings before drawing new developments
   state.buildings.push(second);
   assert.ok(forestProgress(state).ready);
 
+  finish(state,commission(state,'education','research-first',.999));
+  finish(state,commission(state,'residential','housing-next',.999));
+  const neighbors=structuredClone(state.buildings.filter(pose=>pose.sector!=='industry'));
   const shop = state.buildings.find(pose => pose.id === 'shop');
   const first = commission(state,'industry','rebuild-shop',0);
   assert.equal(first.upgrade,true);
@@ -154,5 +157,5 @@ test('districts rebuild their existing buildings before drawing new developments
   const addition = commission(restored,'industry','new-site',.999);
   assert.equal(addition.upgrade,false);
   assert.equal(addition.pose.era,'medieval');
-  assert.ok(restored.buildings.filter(pose => pose.sector !== 'industry').every(pose => pose.era == null));
+  assert.deepEqual(restored.buildings.filter(pose=>pose.sector!=='industry'),neighbors);
 });
