@@ -15,8 +15,8 @@ import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
 import { finishFirstShipmentGuide, firstPlayStage, firstReadyDistrict, firstShipmentCart, isGuideWorker, watchFirstTask } from './first-play.js';
 import { animalRewards } from './roaming-animals.js';
-import { districtIndustrialProgress, districtModernProgress, forestProgress } from './progression.js';
-import { buildingName, industrialEra, medievalEra, modernEra, isIndustrialOrLater } from './building-eras.js';
+import { districtIndustrialProgress, districtModernProgress, districtSpaceProgress, townSpaceProgress, forestProgress } from './progression.js';
+import { buildingName, industrialEra, medievalEra, spaceEra, isModernOrLater, isIndustrialOrLater } from './building-eras.js';
 import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
@@ -845,9 +845,16 @@ function openMilestones() {
     <li><span>${sectors[id].name}</span><strong>${converted} / ${sites.length} rebuilt</strong>${converted===sites.length ? symbol('check') : ''}</li>`).join('');
   const modern = Object.keys(sectors).map(id=>[id,districtModernProgress(state,id)])
     .filter(([,district])=>district.converted>0);
+  const toSpace=modern.length ? townSpaceProgress(state) : null;
+  const space=toSpace ? Object.keys(sectors).map(id=>[id,districtSpaceProgress(state,id,toSpace)])
+    .filter(([,district])=>district.converted>0) : [];
+  const spaceGoals=toSpace ? `<h3 class="milestone-next">Space Era</h3>
+    ${space.length ? `<ul class="milestone-goals">${space.map(([id,d])=>
+      `<li><span>${sectors[id].name}</span><strong>${d.converted} / ${d.sites.length} rebuilt</strong></li>`).join('')}</ul>`
+      : goals(toSpace.goals)}` : '';
   const civicProjects=Object.keys(modernDiscoveries);
   const civicCount=state.buildings.filter(pose=>Object.hasOwn(modernDiscoveries,pose.kind)).length;
-  const civicGoals=state.buildings.some(pose=>pose.era===modernEra) ? `
+  const civicGoals=state.buildings.some(pose=>isModernOrLater(pose.era)) ? `
     <h3 class="milestone-next">Civic discoveries</h3>
     <p>As more districts modernise, their usual challenges can uncover special projects. A mature town can discover them without a lucky roll if there’s room to build.</p>
     ${goals([{label:'Special projects built',current:civicCount,target:civicProjects.length}])}`:'';
@@ -860,12 +867,13 @@ function openMilestones() {
     <h2 id="dialog-title">Village milestones</h2>
     <div class="milestone-current">
       <span data-symbol="leaf"></span>
-      <div><small>${state.buildings.some(pose=>pose.era===modernEra)?'Modern work underway':'Village growth'}</small><strong>${progress.stage.title}</strong></div>
+      <div><small>${state.buildings.some(pose=>isModernOrLater(pose.era))?'Modern work underway':'Village growth'}</small><strong>${progress.stage.title}</strong></div>
     </div>
     ${progress.ready ? `
       ${districtGoals ? '<h3 class="milestone-next">Industrial districts</h3><ul class="milestone-goals">'+districtGoals+'</ul>' : ''}
       ${modernGoals}
       ${civicGoals}
+      ${spaceGoals}
       ` : `<h3 class="milestone-next">${progress.next.title}</h3>${goals(progress.goals)}`}`);
   fillSymbols(el('dialog-content'));
 }
@@ -1014,7 +1022,8 @@ function updateFirstPlay() {
 function updateStats() {
   updateCitizen();
   const epochLabel = document.querySelector('.epoch-name');
-  const epoch = state.buildings.some(pose=>pose.era===modernEra) ? 'Industrial & Modern'
+  const epoch = state.buildings.some(pose=>pose.era===spaceEra) ? 'Space Era'
+    : state.buildings.some(pose=>isModernOrLater(pose.era)) ? 'Industrial & Modern'
     : state.buildings.some(pose=>isIndustrialOrLater(pose.era) && pose.sector!=='industry') ? 'Industrial Epoch'
     : state.buildings.some(pose=>isIndustrialOrLater(pose.era)) ? 'Industrial Timberworks'
     : state.buildings.some(pose=>pose.era===medievalEra) ? 'Forest & Medieval' : 'Forest Epoch';

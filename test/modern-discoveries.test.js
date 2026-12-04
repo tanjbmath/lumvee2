@@ -3,7 +3,7 @@ import test from 'node:test';
 import {discoverySnapshot,snapshot} from '../preview/modern/fixture.js';
 import {createCitizens} from '../src/settlement/citizens.js';
 import {modernDiscoveries,modernDiscoveryKind,modernDiscoveryChance} from '../src/settlement/modern-discoveries.js';
-import {modernDiscoveryProgress} from '../src/settlement/progression.js';
+import {districtSpaceProgress,eraPath,modernDiscoveryProgress} from '../src/settlement/progression.js';
 import {decodeSettlement,newSettlement,settleLesson,stepSettlement} from '../src/settlement/simulation.js';
 import {placementProblem} from '../src/settlement/layout.js';
 import {decodeScene,publicScene} from '../src/settlement/visit-protocol.js';
@@ -31,6 +31,17 @@ test('a mature town can build each unique Civic discovery on Easy with an unluck
   const state=structuredClone(town);
   state.buildings=state.buildings.filter(p=>!Object.hasOwn(modernDiscoveries,p.kind));
   state.discoveries=state.discoveries.filter(k=>!Object.hasOwn(modernDiscoveries,k));
+  // At this maturity the older ordinary buildings get priority. All
+  // eight original civic rewards must still be reachable afterwards.
+  for(const sector of Object.keys(eraPath)) {
+    for(let i=0;districtSpaceProgress(state,sector).first && i<12;i++) {
+      fund(state,sector);
+      const upgrade=build(state,sector,.999,`space-${sector}-${i}`);
+      assert.equal(upgrade.pose.era,'space');
+      upgrade.elapsed=upgrade.duration;
+      stepSettlement(state,0);
+    }
+  }
   for(const [sector,kind] of Object.entries(modernDiscoveryKind)){
     fund(state,sector);
     assert.deepEqual(modernDiscoveryProgress(state,sector),{kind,guaranteed:true});

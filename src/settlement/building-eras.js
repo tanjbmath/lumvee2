@@ -1,3 +1,4 @@
+import { spaceSites } from './space-catalog.js';
 import { buildings, expansionBuildings, goldStore, healthClinic, sectors, startingBuildings } from './definitions.js';
 
 import { modernDiscoveries } from './modern-discoveries.js';
@@ -6,7 +7,12 @@ import { modernSupport } from './modern-catalog.js';
 export const medievalEra = 'medieval';
 export const industrialEra = 'industrial';
 export const modernEra = 'modern';
-export const isIndustrialOrLater = era => era===industrialEra || era===modernEra;
+export const spaceEra = 'space';
+export const isModernOrLater = era => era===modernEra || era===spaceEra;
+export const isIndustrialOrLater = era => era===industrialEra || isModernOrLater(era);
+export const hasSpaceModel = kind => Object.hasOwn(spaceSites,kind);
+export const spaceSite = pose => pose?.era===spaceEra && hasSpaceModel(pose.kind)
+  && spaceSites[pose.kind].sector===pose.sector && !pose.id?.startsWith('store-') ? pose.kind : undefined;
 
 // Preserve the original anchor names and use the authored catalogue for supporting sites.
 const modernNames = {
@@ -56,7 +62,8 @@ const districtByKind = Object.fromEntries([
 ]);
 export const modernSite = pose => pose?.era===modernEra && hasModernModel(pose.kind)
   && districtByKind[pose.kind]===pose.sector && !pose.id?.startsWith('store-') ? pose.kind : undefined;
-export const buildingName = pose => modernNames[modernSite(pose)]
+export const modernSiteOrLater = pose => spaceSite(pose) ?? modernSite(pose);
+export const buildingName = pose => spaceSites[spaceSite(pose)]?.name || modernNames[modernSite(pose)]
   || (pose?.era===industrialEra && industrialNames[pose.kind]) || buildings[pose?.kind]?.name;
 
 // The scene model can change while the site's kind, doors and simulation
@@ -80,6 +87,7 @@ const medievalModels = {
 export const hasMedievalModel = kind => Object.hasOwn(medievalModels,kind);
 export function eraModel(pose) {
   if (pose.id?.startsWith('store-') || Object.hasOwn(goldStore,pose.kind)) return null;
+  if (spaceSite(pose)) return `space/${pose.kind}`;
   const modern = modernSite(pose);
   if (modern) return `modern/${modern}`;
   if (pose.era === industrialEra && hasIndustrialModel(pose.kind) && districtByKind[pose.kind]===pose.sector) {

@@ -1,5 +1,5 @@
 import {createMomentCue,screenSound} from './world-sounds.js';
-import {installModernDistrict} from './modern-district-view.js';
+import {installModernDistrict,installDistrictStation} from './modern-district-view.js';
 import {plotRoads,plotRoadScenery} from './plot-roads.js';
 import {installEraRoads,pavingScene} from './era-roads.js';
 import {meteorFlights} from './town-event-cycle.js';
@@ -22,7 +22,7 @@ import { occupied } from './simulation.js';
 import { createMedievalWardrobe } from './medieval-citizens.js';
 import { createTownIncidentScene } from './town-incident-scene.js';
 import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
-import { eraModel, industrialEra, industrialOpenSite, medievalEra, modernEra, modernSite } from './building-eras.js';
+import { eraModel, industrialEra, industrialOpenSite, medievalEra, modernEra, modernSite, spaceSite } from './building-eras.js';
 import { industrialAssets, installIndustrialSite } from './industrial-view.js';
 import { coveredSites, installIndustrialDistrict } from './industrial-district-view.js';
 import { createFreightRail, railAssets } from './freight-rail-view.js';
@@ -70,7 +70,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,previewBuilding}={}) {
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound}={}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -327,6 +327,18 @@ export async function createSettlementView(container, state, village, {showPlaye
     loadUpgradeAsset(name).then(asset=>{extras.set(name,asset);dirty=true;shadowDirty=true;})
       .catch(error=>{retryExtras.set(name,performance.now()+15000);console.warn('District model unavailable:',name,error);})
       .finally(()=>loadingExtras.delete(name));
+  }
+  let spaceArt, loadingSpaceArt, spaceRetry=0;
+  function wantSpaceArt(){
+    if(spaceArt || loadingSpaceArt || performance.now()<spaceRetry)return;
+    loadingSpaceArt=import('./space-art/models.js')
+      .then(module=>{spaceArt=module;dirty=true;shadowDirty=true;})
+      .catch(error=>{spaceRetry=performance.now()+15000;console.warn('Space district models unavailable:',error);})
+      .finally(()=>{loadingSpaceArt=null;});
+  }
+  if(state.buildings.some(spaceSite)){
+    wantSpaceArt();
+    await loadingSpaceArt;
   }
   const dressMedieval = createMedievalWardrobe(assets,extras,wantExtra);
   const renderIncident = createTownIncidentScene(scene,object,index=>makeActor(scene,{
@@ -774,12 +786,23 @@ export async function createSettlementView(container, state, village, {showPlaye
     const mesh = new THREE.Group();
     group.add(mesh);
     const crops = style === 'field' ? addField(mesh, pose) : null;
-    const preview = previewBuilding?.(pose,mesh);
-    if(preview){
+    if(spaceSite(pose) && spaceArt){
+      const work=installDistrictStation(pose,mesh,village.people,village.visual,true);
+      const modelMotion=spaceArt.installSpaceBuilding(pose,mesh);
+      if (pose.kind==='orchard') plantOrchard(mesh,1);
+      let light=null, ore=null;
+      if (pose.kind==='lanternPost') {
+        light=new THREE.PointLight('#ffe2a3',0,6,2);
+        light.position.set(0,1.69,0);
+        mesh.add(light);
+      }
+      if(pose.kind==='smithYard')ore=object('flint',.28,mesh,0,0,.32);
       setPosition(mesh,pose);
-      return {mesh,crops,animate:preview,level:pose.level,era:pose.era,windows:[],waiting:[]};
+      return {mesh,crops,animate:dt=>{modelMotion(dt);work(dt);},light,ore,level:pose.level,era:pose.era,windows:[],waiting:[]};
     }
-    if(modernSite(pose)){
+    const pendingSpace=!!spaceSite(pose);
+    if(pendingSpace)wantSpaceArt();
+    if(modernSite(pose) || pendingSpace){
       let animate=installModernDistrict(pose,mesh,object,village.people,village.visual);
       const waiting=pose.kind==='joinery'
         ? ['industrial/roller','woodPlankStack'].filter(asset=>!extras.has(asset)) : [];
@@ -801,7 +824,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       }
       if (pose.kind==='smithYard') ore=object('flint',.28,mesh,0,0,.51);
       setPosition(mesh,pose);
-      return {mesh,crops,animate,light,ore,level:pose.level,era:pose.era,windows:[],waiting};
+      return {mesh,crops,animate,light,ore,level:pose.level,era:pose.era,windows:[],waiting,pendingSpace};
     }
     const orchard = style === 'orchard';
     const pasture=pose.kind==='pasture';
@@ -994,7 +1017,8 @@ export async function createSettlementView(container, state, village, {showPlaye
       let entry = houses.get(pose.id);
       if (!entry) incidentLayout++;
       entry?.waiting.forEach(wantExtra);
-      if (!entry || entry.level !== pose.level || entry.era !== pose.era || entry.farmDressing !== medievalSunmeadowKind(pose,sunmeadowMedieval) || entry.waiting.some(asset=>extras.has(asset))) {
+      if(entry?.pendingSpace)wantSpaceArt();
+      if (!entry || entry.level !== pose.level || entry.era !== pose.era || (entry.pendingSpace && spaceArt) || entry.farmDressing !== medievalSunmeadowKind(pose,sunmeadowMedieval) || entry.waiting.some(asset=>extras.has(asset))) {
         if (entry) removeOwned(entry.mesh);
         entry = buildingMesh(pose);
         houses.set(pose.id,entry);
@@ -1008,7 +1032,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       }
     }
     preview?.waiting.forEach(wantExtra);
-    if (previewPose && preview?.waiting.some(asset=>extras.has(asset))) {
+    if (previewPose && (preview?.pendingSpace && spaceArt || preview?.waiting.some(asset=>extras.has(asset)))) {
       removeOwned(preview.mesh);
       preview = { ...buildingMesh(previewPose), id:previewPose.id };
       preview.animate?.(0,baseTime);
@@ -1032,7 +1056,8 @@ export async function createSettlementView(container, state, village, {showPlaye
     setPosition(mesh, pose);
     scene.add(mesh);
     const eraAsset = eraModel(pose);
-    if (eraAsset && eraAsset!=='industrial/open' && pose.era!==modernEra) wantExtra(eraAsset);
+    if (eraAsset && eraAsset!=='industrial/open' && pose.era!==modernEra && !spaceSite(pose)) wantExtra(eraAsset);
+    if(spaceSite(pose))wantSpaceArt();
     if (pose.era===industrialEra) industrialAssets(pose).forEach(wantExtra);
     if(pose.kind==='lanternPost')wantExtra('lanternPost');
     if(pose.kind==='smithYard')wantExtra('anvil');
@@ -1045,7 +1070,10 @@ export async function createSettlementView(container, state, village, {showPlaye
         object('rock',.9,stage,-width*.35,depth*.31);
         object('wood',1.06,stage,width*.33,-depth*.17);
         if (i > 0) object('scaffold',Math.min(width*.7,3.15),stage,width*.16,depth*.28);
-        if (i === 2 && pose.era===industrialEra && pose.kind==='joinery' && extras.has('industrial/boiler')) {
+        if (i === 2 && spaceSite(pose)) {
+          object('crate',.85,stage,-width*.29,depth*.22);
+          object('projectFrame',Math.min(width*.54,2.65),stage,-width*.12,-depth*.15);
+        } else if (i === 2 && pose.era===industrialEra && pose.kind==='joinery' && extras.has('industrial/boiler')) {
           extraObject('industrial/boiler',1.16,stage,-width*.34,depth*.12,.02);
         } else if (i === 2) object(districtDressing[pose.sector].flag,2.2,stage,-width*.31,-depth*.30);
         continue;

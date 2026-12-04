@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { medievalEra, industrialEra, modernEra } from './building-eras.js';
+import { medievalEra, industrialEra, modernEra, spaceEra } from './building-eras.js';
 import { roadPaths } from './layout.js';
 import { plotRoads } from './plot-roads.js';
 import { branchRoadPaths, elevation } from './landscape.js';
 
-const stages = [null, medievalEra, industrialEra, modernEra];
+const stages = [null, medievalEra, industrialEra, modernEra, spaceEra];
 const rank = era => Math.max(0, stages.indexOf(era));
 const main = i => i;
 const branch = i => roadPaths.length + i;
@@ -95,6 +95,9 @@ const colors = Object.fromEntries(Object.entries({
   ochre:'#edbc59', park:'#a89d79', parkLight:'#bdb58f', edging:'#738068',
   farmGate:'#797d6d', farmGateLight:'#8b907c', freightApron:'#687581',
   prep:'#a77e52', prepEdge:'#d5a872',
+  space:'#4a606d', spaceLight:'#586e79', spaceEdge:'#88b5b1',
+  spacePark:'#9aa08b', spaceParkLight:'#aab7a2', spaceParkEdge:'#628f83',
+  spaceStripe:'#c7e8dd', spaceGate:'#748d85', spaceGateLight:'#89a298', spaceApron:'#5e7c84',
 }).map(([id,hex])=>[id,color(hex)]));
 
 function createDressing(id,{finished,delivered},links,plot) {
@@ -120,13 +123,13 @@ function createDressing(id,{finished,delivered},links,plot) {
 
   if(plot){
     const {length,half}=plot;
-    const surface=[colors.prepEdge,colors.stone,colors.gravel,colors.road][finished];
-    const shade=[colors.prep,colors.stoneLight,colors.gravelLight,colors.roadLight][finished];
+    const surface=[colors.prepEdge,colors.stone,colors.gravel,colors.road,colors.space][finished];
+    const shade=[colors.prep,colors.stoneLight,colors.gravelLight,colors.roadLight,colors.spaceLight][finished];
     strip(plot,0,length,-half,half,surface,.47,-.027,shade);
     for(const side of [-1,1]) {
       const edge=side*half;
       strip(plot,0,length,edge-.046,edge+.046,
-        [colors.prep,colors.mortar,colors.brick,colors.curb][finished],.39,-.013);
+        [colors.prep,colors.mortar,colors.brick,colors.curb,colors.spaceEdge][finished],.39,-.013);
     }
     if(finished===1)for(let d=.25;d<length-.06;d+=.34)
       stamp(plot,d,d+.027,-half,half,colors.mortar,-.018);
@@ -161,17 +164,19 @@ function createDressing(id,{finished,delivered},links,plot) {
       if(freight) for(let d=b-2.3;d<b-.1;d+=.28) {
         stamp(road,d,d+.16,-inner,inner,colors.brickDark,.019);
       }
-    } else if(finished===3) {
+    } else if(finished>=3) {
+      const future=finished===4;
       const inner=farm?w*.68:w*.87;
-      strip(road,a,b,-inner,inner,farm?colors.park:colors.road,.55,0,farm?colors.parkLight:colors.roadLight);
+      strip(road,a,b,-inner,inner,farm?(future?colors.spacePark:colors.park):(future?colors.space:colors.road),.55,0,
+        farm?(future?colors.spaceParkLight:colors.parkLight):(future?colors.spaceLight:colors.roadLight));
       for(const side of [-1,1]) {
         const innerEdge=side*(inner-.025),outerEdge=side*(inner+(farm?.07:.13));
         strip(road,a,b,Math.min(innerEdge,outerEdge),Math.max(innerEdge,outerEdge),
-          farm?colors.edging:colors.curb,.53,.016);
+          farm?(future?colors.spaceParkEdge:colors.edging):(future?colors.spaceEdge:colors.curb),.53,.016);
       }
       if(!farm&&!branch) {
         for(let d=a+1.05;d<b-(freight?3.8:1.1);d+=freight?1.23:1.7) {
-          stamp(road,d,d+(freight?.78:.65),-.041,.041,freight?colors.ochre:colors.stripe,.024);
+          stamp(road,d,d+(freight?.78:.65),-.041,.041,freight?colors.ochre:future?colors.spaceStripe:colors.stripe,.024);
         }
       }
       // Compact raised-looking paint at the district approaches, not a new
@@ -180,10 +185,10 @@ function createDressing(id,{finished,delivered},links,plot) {
         const farmGate=id==='agriculture';
         const crossing=farmGate?b-.67:id==='commerce'?b-2.6:a+.62;
         if(farmGate) {
-          strip(road,b-2.8,b,-w*.86,w*.86,colors.farmGate,.38,.011,colors.farmGateLight);
+          strip(road,b-2.8,b,-w*.86,w*.86,future?colors.spaceGate:colors.farmGate,.38,.011,future?colors.spaceGateLight:colors.farmGateLight);
         }
         if(id==='commerce') {
-          strip(road,b-3.5,b,-w*.84,w*.84,colors.freightApron,.38,.01);
+          strip(road,b-3.5,b,-w*.84,w*.84,future?colors.spaceApron:colors.freightApron,.38,.01);
           for(const side of [-1,1]) for(let k=0;k<4;k++) {
             const edge=side*.71;
             stamp(road,b-4+k*.61,b-3.74+k*.61,edge-.1,edge+.1,colors.ochre,.024);
@@ -192,21 +197,23 @@ function createDressing(id,{finished,delivered},links,plot) {
         for(let j=-2;j<=2;j++) {
           const far=inner*.77*j/2;
           stamp(road,crossing-.31,crossing+.31,far-inner*.11,far+inner*.11,
-            freight?colors.ochre:colors.stripe,.024);
+            freight?colors.ochre:future?colors.spaceStripe:colors.stripe,.024);
         }
       }
     }
   }
-  for(const {road} of links){
+  for(const {road,stage} of links){
+    const future=stage===4;
     const a=road.from*road.length,b=road.to*road.length, farm=road.type==='farm';
     const inner=farm?.69:.855;
-    strip(road,a,b,-inner,inner,farm?colors.park:colors.road,.67,.008,farm?colors.parkLight:colors.roadLight);
+    strip(road,a,b,-inner,inner,farm?(future?colors.spacePark:colors.park):(future?colors.space:colors.road),.67,.008,
+      farm?(future?colors.spaceParkLight:colors.parkLight):(future?colors.spaceLight:colors.roadLight));
     for(const side of [-1,1]){
       const from=side*(inner-.03),to=side*(inner+(farm?.06:.13));
-      strip(road,a,b,Math.min(from,to),Math.max(from,to),farm?colors.edging:colors.curb,.72,.023);
+      strip(road,a,b,Math.min(from,to),Math.max(from,to),farm?(future?colors.spaceParkEdge:colors.edging):(future?colors.spaceEdge:colors.curb),.72,.023);
     }
     if(!farm)for(let d=a+.7;d<b-.6;d+=1.65)
-      stamp(road,d,d+.54,-.039,.039,colors.stripe,.027);
+      stamp(road,d,d+.54,-.039,.039,future?colors.spaceStripe:colors.stripe,.027);
   }
 
   if(delivered>finished) {
@@ -287,21 +294,23 @@ export function installEraRoads(scene) {
       let changed=false;
       const all=roadStages(state);
       for(const [id,status] of Object.entries(all)) {
-        const links=status.finished===3?modernLinks.filter(link=>link.owner===id&&all[link.neighbor].finished===3):[];
-        const key=status.finished*4+status.delivered+links.length*16;
+        const links=status.finished>=3?modernLinks.filter(link=>link.owner===id&&all[link.neighbor].finished>=3)
+          .map(link=>({...link,stage:Math.min(status.finished,all[link.neighbor].finished)})):[];
+        const key=status.finished||status.delivered
+          ? [status.finished,status.delivered,...links.map(link=>link.neighbor+link.stage)].join(':') : 0;
         if((signatures.get(id)?.key??0)===key) continue;
         const previous=signatures.get(id);
         // A newly connected Modern stretch also gets a reveal, without
         // relaying an unchanged district's main road.
         const eraChange=status.finished>(previous?.stage??0);
-        const addedLinks=links.filter(link=>!previous?.links?.includes(link));
+        const addedLinks=links.filter(link=>!previous?.links?.some(old=>old.neighbor===link.neighbor&&old.stage===link.stage));
         const kind=animate&&initialized&&(eraChange||addedLinks.length)?'upgrade':null;
         if(kind&&!eraChange){
           // Keep the finished district static while its new crossing is paved.
           const old=meshes.get(id);dispose(old);meshes.delete(id);
           put(id,key,status.finished,createDressing(id,status,links.filter(link=>!addedLinks.includes(link))),null,null);
           const linkId=`link-${id}`;
-          put(linkId,key,status.finished,createDressing('',{finished:3,delivered:0},addedLinks),addedLinks[0].road,'upgrade');
+          put(linkId,key,status.finished,createDressing('',{finished:status.finished,delivered:0},addedLinks),addedLinks[0].road,'upgrade');
         }else{
           put(id,key,status.finished,key?createDressing(id,status,links):null,dressings[id][0],kind);
           if(meshes.has(`link-${id}`))put(`link-${id}`,0,0,null,null,null);

@@ -1,9 +1,9 @@
 import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, goldStore, healthClinic, isPlotShelter,
   landPlots, sectors, startingBuildings, tuning } from './definitions.js';
-import { eraModel, hasIndustrialModel, hasMedievalModel, hasModernModel, industrialEra, medievalEra, modernEra } from './building-eras.js';
+import { eraModel, hasIndustrialModel, hasMedievalModel, hasModernModel, hasSpaceModel, industrialEra, medievalEra, modernEra, spaceEra } from './building-eras.js';
 import { animalRewards, animalRoutes } from './roaming-animals.js';
 import { placementProblem } from './layout.js';
-import { districtIndustrialProgress, districtMedievalProgress, districtModernProgress, modernDiscoveryProgress, existingMilestone, forestProgress, townshipMilestone } from './progression.js';
+import { districtIndustrialProgress, districtMedievalProgress, districtModernProgress, districtSpaceProgress, modernDiscoveryProgress, existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, railServiceOpen, validTrade } from './trade.js';
 import { recruitSite, validRecruits } from './recruits.js';
 import { modernDiscoveries, modernDiscoveryChance } from './modern-discoveries.js';
@@ -373,10 +373,12 @@ export function settleLesson(state, request, result, random = Math.random) {
   const medievalDistrict=medieval.converted>0;
   const industrial=districtIndustrialProgress(state,sector);
   const modern=districtModernProgress(state,sector);
+  const space=districtSpaceProgress(state,sector);
   // Complete every earlier site in the district before branching into new rewards.
   const conversion=industrial.ready && industrial.first ? [industrial.first,industrialEra]
     : modern.ready && modern.first ? [modern.first,modernEra]
-    : medieval.ready && medieval.first ? [medieval.first,medievalEra] : null;
+    : medieval.ready && medieval.first ? [medieval.first,medievalEra]
+    : space.ready && space.first ? [space.first,spaceEra] : null;
   if(conversion){
     const [target,era]=conversion;
     return startLessonProject(state,request,{...target,era,level:target.level+1},true,strength,cost,discount);
@@ -517,7 +519,8 @@ export function settleLesson(state, request, result, random = Math.random) {
     const buildingRoll = mixed ? (roll < improvementStart ? roll : roll - improvementChance) / (1 - improvementChance) : roll;
     let pick = buildingRoll * weighted.reduce((sum, weight) => sum + weight, 0);
     pose = options.find((_, i) => (pick -= weighted[i]) < 0) ?? options.at(-1);
-    if (modern.converted && hasModernModel(pose.kind)) pose.era = modernEra;
+    if (space.converted && hasSpaceModel(pose.kind)) pose.era = spaceEra;
+    else if (modern.converted && hasModernModel(pose.kind)) pose.era = modernEra;
     else if (industrial.converted && hasIndustrialModel(pose.kind)) pose.era = industrialEra;
     else if (medievalDistrict && hasMedievalModel(pose.kind)) pose.era = medievalEra;
   } else {

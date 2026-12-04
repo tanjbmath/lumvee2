@@ -1,7 +1,7 @@
 import {modernDiscoveryKind} from '../../src/settlement/modern-discoveries.js';
 import {decodeSettlement,newSettlement,settleLesson,stepSettlement} from '../../src/settlement/simulation.js';
 import {industrialEra,medievalEra,modernEra,hasMedievalModel} from '../../src/settlement/building-eras.js';
-import {districtModernProgress,eraPath} from '../../src/settlement/progression.js';
+import {districtModernProgress,eraPath,spaceReadiness} from '../../src/settlement/progression.js';
 import {newCow} from '../../src/settlement/husbandry.js';
 import {marketCapacity,requestCollection,stockMarket} from '../../src/settlement/trade.js';
 
@@ -123,7 +123,14 @@ export function discoverySnapshot(){
   ]) Object.assign(state.buildings.find(p=>p.kind===kind),{x,z,angle});
   for(const [sector,kind] of Object.entries(modernDiscoveryKind)){
     state.gold=30000;state.districts[sector].resource=2500;
+    // Keep this Modern-only fixture just under Space readiness while the
+    // real reward selector chooses each civic project. Its pictured town
+    // then returns to a completed Modern baseline.
+    const spare=sector==='education'?'environment':'education';
+    const unfinished=state.buildings.filter(p=>p.sector===spare&&p.era===modernEra).slice(spaceReadiness.districtTypes-1);
+    unfinished.forEach(p=>p.era=industrialEra);
     const job=settleLesson(state,{id:'discovery-demo-'+sector,sector,activity:'arithmetic-practice'},{score:65,difficulty:'easy'},()=>.999);
+    unfinished.forEach(p=>p.era=modernEra);
     if(job?.pose.kind!==kind)throw Error('Preview did not build '+kind);
     job.supplied=true;job.elapsed=job.duration;stepSettlement(state,0);
   }

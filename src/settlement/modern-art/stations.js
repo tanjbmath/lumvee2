@@ -9,13 +9,13 @@ const paint = {
 
 // Their yards set the scene. These smaller props sit just outside the collision
 // edge so workers can reach something real without walking through the model.
-export function modernStationArt(kind, group, x, z) {
+export function modernStationArt(kind, group, x, z, future = false) {
   const model = new THREE.Group();
   model.position.set(x, 0, z);
   const palette = new Map();
   function add(geometry, tone, px, py, pz) {
     if (!palette.has(tone)) palette.set(tone, new THREE.MeshStandardMaterial({
-      color: paint[tone], roughness: .83, flatShading: true,
+      color: future ? ({teal:'#71b6ad',cream:'#f2e8cf',brass:'#fec77c',blue:'#416985',dark:'#37495e'}[tone] ?? paint[tone]) : paint[tone], roughness: .83, flatShading: true,
     }));
     const mesh = new THREE.Mesh(geometry, palette.get(tone));
     mesh.position.set(px, py, pz);
@@ -47,9 +47,22 @@ export function modernStationArt(kind, group, x, z) {
   let cargo = null;
   if (kind==='workshop') {
     bench('teal');
-    crate(-.069,.513,'wood');
+    if (future) {
+      // Small repair rover. The worker strikes the actual raised chassis.
+      box('brass',.32,.10,.24,-.05,.61,0);
+      box('cream',.18,.074,.13,-.04,.697,-.02);
+      for (const a of [-.17,.07]) for (const e of [-.092,.092]) {
+        cyl('dark',.064,.064,.049,a,.575,e,12).rotation.x=Math.PI/2;
+      }
+    } else crate(-.069,.513,'wood');
     box('brass',.10,.024,.14,.221,.527,.052);
     y=.74;
+  } else if (kind==='cabin' && future) {
+    box('teal',.46,.29,.31,0,.145,0);
+    cyl('cream',.137,.15,.15,0,.365,0,12);
+    cyl('sky',.113,.113,.034,0,.445,0,12);
+    box('dark',.28,.07,.035,0,.27,.16);
+    y=.46;
   } else if (kind==='cabin') {
     box('red',.54,.19,.32,0,.096,0);
     box('cream',.56,.053,.34,0,.201,0);
@@ -79,6 +92,12 @@ export function modernStationArt(kind, group, x, z) {
       box(a<0?'orange':'sky',.032,.029,.049,a,.624,a*.29);
     }
     y=.68;
+  } else if (kind==='school' && future) {
+    bench('blue');
+    cyl('cream',.20,.23,.085,0,.55,0,16);
+    add(new THREE.SphereGeometry(.183,16,8,0,Math.PI*2,0,Math.PI/2),'sky',0,.592,0);
+    box('brass',.18,.036,.065,0,.519,.205);
+    y=.69;
   } else if (kind==='school') {
     bench('blue');
     box('cream',.178,.036,.143,-.143,.534,.019);
