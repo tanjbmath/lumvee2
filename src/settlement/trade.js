@@ -1,5 +1,5 @@
 import { clamp, freightRail, tradeRoad, tradeYard, tuning } from './definitions.js';
-import { industrialEra } from './building-eras.js';
+import { isIndustrialOrLater } from './building-eras.js';
 
 const rules = tuning.trade;
 // The first three levels keep their original rewards. With capacity growing as
@@ -14,7 +14,7 @@ const goods = {
 
 export const newTrade = () => ({ stock: [], cart: null, staffed: true });
 export const travelTime = cart => cart.rail ? rules.railTravelTime : cart.horse ? rules.horseTravelTime : rules.travelTime;
-export const railServiceOpen = state => state.buildings.some(pose=>pose.id==='coppercross-market' && pose.era===industrialEra);
+export const railServiceOpen = state => state.buildings.some(pose=>pose.id==='coppercross-market' && isIndustrialOrLater(pose.era));
 export const freightYard = state => (state.trade.cart ? state.trade.cart.rail : railServiceOpen(state))
   ? freightRail.stock : tradeYard;
 export const marketOpen = state => state.trade.staffed && state.districts.commerce.activity >= rules.minActivity;

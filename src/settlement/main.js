@@ -12,8 +12,8 @@ import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
 import { finishFirstShipmentGuide, firstPlayStage, firstReadyDistrict, firstShipmentCart, isGuideWorker, watchFirstTask } from './first-play.js';
 import { animalRewards } from './roaming-animals.js';
-import { districtIndustrialProgress, forestProgress, timberworksProgress } from './progression.js';
-import { buildingName, industrialEra, medievalEra } from './building-eras.js';
+import { districtIndustrialProgress, districtModernProgress, forestProgress, timberworksProgress } from './progression.js';
+import { buildingName, industrialEra, medievalEra, modernEra, isIndustrialOrLater } from './building-eras.js';
 import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
@@ -834,11 +834,19 @@ function openMilestones() {
       const status = converted ? `${converted} / ${sites.length} rebuilt` : ready ? 'Ready' : 'Preparing';
       return `<li><span>${sectors[id].name}</span><strong>${status}</strong>${converted===sites.length && converted>0 ? symbol('check') : ''}</li>`;
     }).join('') : '';
+  const modern = Object.keys(sectors).map(id=>[id,districtModernProgress(state,id)])
+    .filter(([,district])=>district.ready||district.converted>0);
+  const modernGoals = modern.length ? `<h3 class="milestone-next">Modern districts</h3>
+    <p>Finish a district’s Industrial rebuilds, then take its usual challenge. Roads upgrade with the district.</p>
+    <ul class="milestone-goals">${modern.map(([id,district])=>`
+      <li><span>${sectors[id].name}</span><strong>${district.converted
+        ? `${district.converted} / ${district.sites.length} rebuilt` : 'Ready'}${district.converted===district.sites.length
+        ? symbol('check') : ''}</strong></li>`).join('')}</ul>` : '';
   setDialog(`
     <h2 id="dialog-title">Village milestones</h2>
     <div class="milestone-current">
       <span data-symbol="leaf"></span>
-      <div><small>Forest Epoch</small><strong>${progress.stage.title}</strong></div>
+      <div><small>${state.buildings.some(pose=>pose.era===modernEra)?'Modern work underway':'Village growth'}</small><strong>${progress.stage.title}</strong></div>
     </div>
     ${timberworks ? `
       <p>District upgrades can rebuild existing sites in Medieval style.</p>
@@ -847,6 +855,7 @@ function openMilestones() {
         : timberworks.ready ? '<p>Timberworks is ready for its next era. Complete a district challenge to begin.</p>'
           : goals(timberworks.goals)}
       ${districtGoals ? '<h3 class="milestone-next">Industrial districts</h3><p>Districts can start Industrial work at level 6 after finishing their Medieval rebuilds.</p><ul class="milestone-goals">'+districtGoals+'</ul>' : ''}
+      ${modernGoals}
       ` : `<h3 class="milestone-next">${progress.next.title}</h3>${goals(progress.goals)}`}`);
   fillSymbols(el('dialog-content'));
 }
@@ -993,8 +1002,9 @@ function updateFirstPlay() {
 function updateStats() {
   updateCitizen();
   const epochLabel = document.querySelector('.epoch-name');
-  const epoch = state.buildings.some(pose=>pose.era===industrialEra && pose.sector!=='industry') ? 'Industrial Epoch'
-    : state.buildings.some(pose=>pose.era===industrialEra) ? 'Industrial Timberworks'
+  const epoch = state.buildings.some(pose=>pose.era===modernEra) ? 'Industrial & Modern'
+    : state.buildings.some(pose=>isIndustrialOrLater(pose.era) && pose.sector!=='industry') ? 'Industrial Epoch'
+    : state.buildings.some(pose=>isIndustrialOrLater(pose.era)) ? 'Industrial Timberworks'
     : state.buildings.some(pose=>pose.era===medievalEra) ? 'Forest & Medieval' : 'Forest Epoch';
   if (epochLabel.textContent!==epoch) epochLabel.textContent=epoch;
   const gold = el('gold'), total = count(state.gold);

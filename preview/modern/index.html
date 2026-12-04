@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumvee: Epochs · Modern Era review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#a3ba89;font-family:system-ui;color:#30372d;overflow:hidden}#world,canvas{position:absolute;inset:0;width:100%;height:100%}
+#caption,#controls,#tag{position:absolute;border-radius:16px;box-shadow:0 3px #343a3070}
+#caption{top:24px;left:26px;background:#fff3d8;padding:12px 22px 15px;border-bottom:5px solid #70a78c}
+#caption small{font-size:12px;font-weight:850;letter-spacing:.14em}h1{font-size:34px;letter-spacing:-.04em;line-height:1.04;margin:4px 0 4px}
+#caption div{font-size:15px;font-weight:650;color:#56604a}
+#controls{bottom:19px;left:23px;background:#26372be8;padding:10px;color:#fff2ce;display:flex;gap:8px;align-items:center}
+select,button{font:700 14px system-ui;border:1px solid #8d785c;border-radius:9px;background:#f9e2b2;color:#3f3423;padding:8px;min-height:44px}
+#tag{bottom:21px;right:25px;background:#26372be8;color:#fff1cc;padding:9px 13px;font-size:13px;font-weight:730}
+.pin{position:absolute;transform:translate(-50%,-50%);border-radius:999px;background:#294132;color:#fff6db;padding:6px 12px;border:1px solid #d8dcb9;font-size:15px;font-weight:730;white-space:nowrap}
+html[data-capture] #controls{display:none}
+@media(max-width:700px){#caption{top:12px;left:12px;padding:9px 13px}h1{font-size:24px}#caption div{font-size:12px}#tag{display:none}#controls{left:8px;right:8px;flex-wrap:wrap}select,button{font-size:12px}.pin{font-size:11px}}
+</style></head><body><div id="world"></div><div id="markers"></div><div id="caption"><small>LUMVEE: EPOCHS · DEVELOPMENT PREVIEW</small><h1>Loading Alderbrook…</h1><div></div></div>
+<div id="controls"><select id="stage" aria-label="Era comparison"><option value="modern">Modern Era</option><option value="industrial">Industrial roads</option><option value="medieval">Medieval roads</option><option value="forest">Forest roads</option><option value="paving">Sunmeadow under construction</option></select><select id="focus" aria-label="District"></select><button id="pause" type="button">Pause</button></div>
+<div id="tag">Test town · No player saves or live deployment</div><script type="module" src="./main.js"></script></body></html>

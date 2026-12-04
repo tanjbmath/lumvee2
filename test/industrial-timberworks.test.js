@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eraModel, industrialEra, medievalEra } from '../src/settlement/building-eras.js';
+import { eraModel, industrialEra, medievalEra, modernEra } from '../src/settlement/building-eras.js';
 import { sawReward } from '../src/settlement/carpentry.js';
 import { createCitizens } from '../src/settlement/citizens.js';
 import { barrowReward } from '../src/settlement/logistics.js';
@@ -54,6 +54,10 @@ test('the industrial quiz preserves placement and finishes the district in order
   const next = commission(restored,'dispatch');
   assert.deepEqual(next.pose,{...originalShop,era:industrialEra,level:shop.level+1});
   complete(restored,next);
+  assert.ok(incidentChance(restored,'fire')<fireRisk);
+  const repair = commission(restored,'modern-repair');
+  assert.deepEqual(repair.pose,{...originalShop,era:modernEra,level:shop.level+2});
+  complete(restored,repair);
   assert.ok(incidentChance(restored,'fire')<fireRisk);
   const later = commission(restored,'new-industry');
   assert.equal(later.upgrade,false);

@@ -2,6 +2,19 @@ import { buildings, expansionBuildings, goldStore, healthClinic, sectors, starti
 
 export const medievalEra = 'medieval';
 export const industrialEra = 'industrial';
+export const modernEra = 'modern';
+export const isIndustrialOrLater = era => era===industrialEra || era===modernEra;
+
+// Only sites with finished Modern art enter this rollout. The rest keep their
+// existing Industrial art and their original district rules.
+const modernNames = {
+  workshop:'Timberworks Repair Workshop', cabin:'Hearthside Roof Garden Homes',
+  field:'Sunmeadow Drip Field', secondField:'Sunmeadow Grow House',
+  farmWell:'Sunmeadow Water Station', camp:'Lantern Green Community Stage',
+  school:'Owlcrest Lens Lab', tradeStall:'Coppercross Dispatch Market',
+  nursery:'Fernbank Rain & Reuse Yard', clinic:'Willowrest Health Centre',
+};
+export const hasModernModel = kind => Object.hasOwn(modernNames,kind);
 const industrialModels = {
   joinery:'mill', workshop:'depot', sawmill:'depot', forge:'foundry', brassForge:'foundry', mine:'depot',
   cabin:'cottage', cottageRed:'rowhouse', cottageBlue:'villa', roseCottage:'gable', guestHouse:'hotel',
@@ -36,7 +49,10 @@ const districtByKind = Object.fromEntries([
   ...[...startingBuildings,...expansionBuildings,healthClinic].map(({kind,sector})=>[kind,sector]),
   ['secondField','agriculture'], ['pasture','agriculture'], ['lanternPost','residential'], ['smithYard','industry'],
 ]);
-export const buildingName = pose => (pose?.era===industrialEra && industrialNames[pose.kind]) || buildings[pose?.kind]?.name;
+export const modernSite = pose => pose?.era===modernEra && hasModernModel(pose.kind)
+  && districtByKind[pose.kind]===pose.sector && !pose.id?.startsWith('store-') ? pose.kind : undefined;
+export const buildingName = pose => modernNames[modernSite(pose)]
+  || (pose?.era===industrialEra && industrialNames[pose.kind]) || buildings[pose?.kind]?.name;
 
 // The scene model can change while the site's kind, doors and simulation
 // footprint stay fixed. Open fields and standalone props keep their own art.
@@ -59,6 +75,8 @@ const medievalModels = {
 export const hasMedievalModel = kind => Object.hasOwn(medievalModels,kind);
 export function eraModel(pose) {
   if (pose.id?.startsWith('store-') || Object.hasOwn(goldStore,pose.kind)) return null;
+  const modern = modernSite(pose);
+  if (modern) return `modern/${modern}`;
   if (pose.era === industrialEra && hasIndustrialModel(pose.kind) && districtByKind[pose.kind]===pose.sector) {
     return industrialOpenSite(pose) ? 'industrial/open' : `industrial/${industrialModels[pose.kind]}`;
   }

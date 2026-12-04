@@ -1,5 +1,5 @@
 import { sectors, startingBuildings } from './definitions.js';
-import { hasIndustrialModel, hasMedievalModel, industrialEra, medievalEra } from './building-eras.js';
+import { hasIndustrialModel, hasMedievalModel, hasModernModel, isIndustrialOrLater, medievalEra, modernEra } from './building-eras.js';
 import { sawReward } from './carpentry.js';
 import { barrowReward } from './logistics.js';
 
@@ -43,17 +43,17 @@ const met = goals => goals.every(goal => goal.current >= goal.target);
 
 export function timberworksProgress(state) {
   const sites = state.buildings.filter(pose=>pose.sector==='industry' && hasIndustrialModel(pose.kind));
-  const converted = sites.filter(pose=>pose.era===industrialEra).length;
+  const converted = sites.filter(pose=>isIndustrialOrLater(pose.era)).length;
   const medievalNeighbors = districtIds.filter(id=>{
     if (id==='industry') return false;
     const neighbors=state.buildings.filter(pose=>pose.sector===id && hasMedievalModel(pose.kind));
-    return neighbors.length>0 && neighbors.every(pose=>pose.era===medievalEra || pose.era===industrialEra);
+    return neighbors.length>0 && neighbors.every(pose=>pose.era===medievalEra || isIndustrialOrLater(pose.era));
   }).length;
   const mill = sites.find(pose=>pose.kind==='joinery');
   const medievalSites = sites.filter(pose=>hasMedievalModel(pose.kind));
   const goals = [
     {label:'Timberworks Joinery',current:Number(Boolean(mill)),target:1},
-    {label:'Timberworks sites rebuilt for the Medieval era',current:medievalSites.filter(pose=>pose.era===medievalEra||pose.era===industrialEra).length,target:medievalSites.length},
+    {label:'Timberworks sites rebuilt for the Medieval era',current:medievalSites.filter(pose=>pose.era===medievalEra || isIndustrialOrLater(pose.era)).length,target:medievalSites.length},
     {label:'Other districts rebuilt for the Medieval era',current:medievalNeighbors,target:3},
     {label:'Hand saw and wheelbarrow discoveries',current:[sawReward,barrowReward].filter(id=>state.discoveries.includes(id)).length,target:2},
   ];
@@ -69,11 +69,30 @@ const firstIndustrialSite = {
 export function districtIndustrialProgress(state,sector,timberworks = timberworksProgress(state)) {
   if (sector==='industry') return {...timberworks, first:timberworks.mill};
   const sites = state.buildings.filter(pose=>pose.sector===sector && hasIndustrialModel(pose.kind));
-  const converted = sites.filter(pose=>pose.era===industrialEra).length;
-  const older = sites.filter(pose=>hasMedievalModel(pose.kind) && pose.era!==medievalEra && pose.era!==industrialEra);
+  const converted = sites.filter(pose=>isIndustrialOrLater(pose.era)).length;
+  const older = sites.filter(pose=>hasMedievalModel(pose.kind) && pose.era!==medievalEra && !isIndustrialOrLater(pose.era));
   const ready = timberworks.converted>0 && timberworks.converted===timberworks.sites.length
     && state.districts[sector].level>=industrialDistrictLevel && sites.length>0 && !older.length;
   return {sites,converted,ready,first:sites.find(pose=>pose.kind===firstIndustrialSite[sector]) ?? sites[0]};
+}
+
+const modernSiteOrder = {
+  industry:['workshop'], residential:['cabin'], agriculture:['field','farmWell','secondField'],
+  entertainment:['camp'], education:['school'], commerce:['tradeStall'],
+  environment:['nursery'], healthcare:['clinic'],
+};
+
+export function districtModernProgress(state,sector) {
+  const order = modernSiteOrder[sector] ?? [];
+  const industry = state.buildings.filter(pose=>pose.sector===sector && hasIndustrialModel(pose.kind));
+  const industrialCount = industry.filter(pose=>isIndustrialOrLater(pose.era)).length;
+  const sites = order.flatMap(kind=>industry.filter(pose=>pose.kind===kind && hasModernModel(kind)));
+  const converted = sites.filter(pose=>pose.era===modernEra).length;
+  const goals = [
+    {label:'Modern-ready site',current:Number(sites.length>0),target:1},
+    {label:'District sites rebuilt for the Industrial era',current:industrialCount,target:industry.length},
+  ];
+  return {sites,converted,ready:met(goals),first:sites.find(pose=>pose.era!==modernEra),goals};
 }
 
 export function existingMilestone(state) {

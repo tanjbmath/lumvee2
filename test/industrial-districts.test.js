@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { eraModel, hasIndustrialModel, hasMedievalModel, industrialEra, medievalEra } from '../src/settlement/building-eras.js';
+import { eraModel, hasIndustrialModel, hasMedievalModel, hasModernModel, industrialEra, medievalEra, modernEra } from '../src/settlement/building-eras.js';
 import { createCitizens } from '../src/settlement/citizens.js';
 import { buildings, goldStore, sectors } from '../src/settlement/definitions.js';
-import { districtIndustrialProgress } from '../src/settlement/progression.js';
+import { districtIndustrialProgress, districtModernProgress } from '../src/settlement/progression.js';
 import { decodeSettlement, newSettlement, settleLesson, stepSettlement } from '../src/settlement/simulation.js';
 
 function lateTown() {
@@ -68,8 +68,16 @@ test('each district waits for its Medieval sites and a completed Industrial Timb
     assert.equal(districtIndustrialProgress(state,sector).converted,original.length);
     assert.deepEqual(state.buildings.filter(pose=>pose.sector!==sector),neighbors);
     assert.equal(districtIndustrialProgress(decodeSettlement(JSON.stringify(state)),sector).converted,original.length);
+    while(districtModernProgress(state,sector).first){
+      const {first,converted}=districtModernProgress(state,sector);
+      const modern=challenge(state,sector,`modern-${sector}-${converted}`);
+      assert.equal(modern.pose.id,first.id);
+      assert.equal(modern.pose.era,modernEra);
+      modern.elapsed=modern.duration;
+      stepSettlement(state,0);
+    }
     const next=challenge(state,sector,`new-${sector}`);
-    if(next?.pose && hasIndustrialModel(next.pose.kind)) assert.equal(next.pose.era,industrialEra);
+    if(next?.pose && hasIndustrialModel(next.pose.kind)) assert.equal(next.pose.era,hasModernModel(next.pose.kind)?modernEra:industrialEra);
   }
 });
 

@@ -1,4 +1,4 @@
-import { industrialEra, medievalEra } from './building-eras.js';
+import { industrialEra, medievalEra, modernEra } from './building-eras.js';
 import { buildings } from './definitions.js';
 
 // The same handoff threshold drives the held prop and the site's visible material.
@@ -14,6 +14,7 @@ const materials = {
 export function constructionMaterial(job) {
   const {pose}=job;
   const {style}=buildings[pose.kind];
+  if(pose.era===modernEra)return materials.equipment;
   if(style==='field'||style==='orchard'||pose.kind==='pasture')return materials.planting;
   if(pose.era===industrialEra)return materials.equipment;
   if(pose.era===medievalEra)return materials.stone;

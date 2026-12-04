@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {buildings} from './definitions.js';
-import {industrialEra,medievalEra} from './building-eras.js';
+import {isIndustrialOrLater,medievalEra} from './building-eras.js';
 
 // Dress open sites when their district reaches Medieval. This is derived
 // from completed sites, not an additional era job or persisted flag.
 export function sunmeadowHasMedievalDressing(placements) {
   return placements.some(pose=>pose.sector==='agriculture' &&
-    (pose.era===medievalEra || pose.era===industrialEra));
+    (pose.era===medievalEra || isIndustrialOrLater(pose.era)));
 }
 export function medievalSunmeadowKind(pose,available) {
-  if(!available || pose.sector!=='agriculture' || pose.era===industrialEra)return undefined;
+  if(!available || pose.sector!=='agriculture' || isIndustrialOrLater(pose.era))return undefined;
   if(pose.kind==='field')return 'stone-edged-field';
   if(pose.kind==='secondField')return 'woven-field';
   if(pose.kind==='pasture')return 'stone-pasture';
