@@ -1,3 +1,4 @@
+import {createWorldSounds} from './world-sounds.js';
 import { modernDiscoveries } from './modern-discoveries.js';
 import './style.css';
 import '../toy-ui.css';
@@ -173,6 +174,9 @@ function notice(message, duration = 3300) {
   clearTimeout(noticeTimeout);
   noticeTimeout = setTimeout(() => { el('notice').hidden = true; }, duration);
 }
+
+const worldSounds=createWorldSounds(()=>audio,()=>!muted&&!document.hidden&&!dialog.open&&!design);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)worldSounds.stop();});
 
 function chime(notes) {
   if (muted || !audio || audio.state !== 'running') return;
@@ -1300,7 +1304,7 @@ function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
 }
 
 async function start() {
-  view = await createSettlementView(world,state,village);
+  view = await createSettlementView(world,state,village,{onWorldSound:worldSounds.play});
   view.render(0);
   bind('santa-gift',()=>{void claimSanta();});
   bind('help-duckling',guideDuckling);
@@ -1442,7 +1446,7 @@ async function start() {
     if (!window.AudioContext) return;
     audio ??= new AudioContext();
     muted = !muted;
-    if(muted)stopFiddlerTune();
+    if(muted){stopFiddlerTune();worldSounds.stop();}
     if (!muted) void audio.resume().then(() => chime([392,523]));
     el('sound').setAttribute('aria-pressed',String(!muted));
     el('sound').innerHTML = symbol(muted ? 'mute' : 'speaker');
