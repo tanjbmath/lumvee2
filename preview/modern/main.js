@@ -1,4 +1,4 @@
-import {modernEra} from '../../src/settlement/building-eras.js';
+import {buildingName,modernEra} from '../../src/settlement/building-eras.js';
 import {snapshot} from './fixture.js';
 import {createCitizens} from '../../src/settlement/citizens.js';
 import {sectors} from '../../src/settlement/definitions.js';
@@ -9,7 +9,9 @@ const labelPositions={industry:[-16,-17],residential:[19,-14],agriculture:[-17,2
   education:[23,-43],commerce:[50,-17],environment:[52,23],healthcare:[21,43]};
 const params=new URLSearchParams(location.search), capture=params.has('capture');
 const stage=['forest','medieval','industrial','modern','paving'].includes(params.get('era'))?params.get('era'):'modern';
-const district=params.get('district'),focus=district==='roads'||Object.hasOwn(sectors,district)?district:'town';
+const skyline={guestHouse:{angle:-65,roof:4.2},tradersHall:{angle:-70,roof:4.2},mapmakersTower:{angle:195,roof:4.75}};
+const district=params.get('district'),focus=district==='roads'||Object.hasOwn(sectors,district)
+  || (stage==='modern' && Object.hasOwn(skyline,district))?district:'town';
 const world=document.querySelector('#world'), state=snapshot(stage),
   village=createCitizens(state,()=>.27), view=await createSettlementView(world,state,village);
 let frameTime=performance.now(),paused=capture;
@@ -20,14 +22,17 @@ const label=(x,z,title)=>{
 };
 function choose(id){
   const markers=document.querySelector('#markers');markers.replaceChildren();
-  document.querySelector('#caption h1').textContent=stage==='paving'?'Sunmeadow road works':id==='town'?
+  const tower=stage==='modern' && Object.hasOwn(skyline,id) ? state.buildings.find(p=>p.kind===id) : null;
+  document.querySelector('#caption h1').textContent=tower?buildingName(tower):stage==='paving'?'Sunmeadow road works':id==='town'?
     `${stage[0].toUpperCase()+stage.slice(1)} Alderbrook`
     :id==='roads'?`Sunmeadow crossroads · ${stage}`:`${sectors[id].name} · ${stage}`;
   document.querySelector('#caption div').textContent=stage==='paving'?'A supplied project opens a paving work patch':
-    stage==='modern'?'48 unique upgrades · 8 districts · completed Modern town':'Same routes, different street surfaces';
+    tower?'Modern skyline · '+sectors[tower.sector].name : stage==='modern'?'48 unique upgrades · 8 districts · completed Modern town':'Same routes, different street surfaces';
   view.resetCamera();
   if(id==='town'){
     view.lookAt(14,-1.7,false);view.zoom(1.82);
+  }else if(tower){
+    view.lookAt(tower.x,tower.z-.8,true);view.orbit(skyline[id].angle,-46);view.zoom(.56);
   }else if(id==='roads'){
     view.lookAt(-7.6,2.4,true);view.zoom(.82);
   }else{
@@ -43,6 +48,7 @@ let time=0;
 const selector=document.querySelector('#focus');
 selector.add(new Option('Whole town','town'));selector.add(new Option('Sunmeadow crossroads','roads'));
 for(const [id,zone] of Object.entries(sectors))selector.add(new Option(zone.name,id));
+if(stage==='modern')for(const kind of Object.keys(skyline))selector.add(new Option(buildingName(state.buildings.find(p=>p.kind===kind)),kind));
 selector.value=focus;
 const eras=document.querySelector('#stage');eras.value=stage;
 eras.addEventListener('change',()=>{
@@ -65,7 +71,12 @@ choose(focus);
 await new Promise(r=>setTimeout(r,550));
 for(let i=0;i<8;i++){view.invalidate();view.render(.12);await new Promise(r=>setTimeout(r,110));}
 window.modernReview={focus:choose,models:state.buildings.filter(p=>p.era===modernEra).length,
-  paving:state.jobs.some(j=>j.supplied),districts:new Set(state.buildings.map(p=>p.sector)).size,mode:stage};
+  towerPick:kind=>{
+    const p=state.buildings.find(p=>p.kind===kind);
+    if(!p||!Object.hasOwn(skyline,kind))return null;
+    const pixel=view.project(p.x,p.z-.65,skyline[kind].roof);
+    return view.buildingAt(pixel.x,pixel.y)?.kind;
+  },paving:state.jobs.some(j=>j.supplied),districts:new Set(state.buildings.map(p=>p.sector)).size,mode:stage};
 if(!capture){
  requestAnimationFrame(function frame(now){
   const dt=paused||document.hidden?0:Math.min(.15,Math.max(0,(now-frameTime)/1000));

@@ -61,3 +61,17 @@ test('normal project queue rebuilds every crowded fixture without moving a site 
     assert.equal(p.era,modernEra);
   }
 });
+
+test('the three skyline landmarks gain real height while ordinary districts retain their local scale',()=>{
+  const heights={};
+  for(const [kind,sector] of [['guestHouse','residential'],['tradersHall','commerce'],
+    ['mapmakersTower','education'],['cabin','residential'],['readingRoom','education'],['clinic','healthcare']]){
+    const art=new THREE.Group();
+    installModernDistrict({id:kind,kind,sector,era:modernEra,x:0,z:0,angle:0},art);
+    heights[kind]=new THREE.Box3().setFromObject(art).max.y;
+  }
+  assert.ok(heights.guestHouse>5 && heights.guestHouse<5.7);
+  assert.ok(heights.tradersHall>4.8 && heights.tradersHall<5.5);
+  assert.ok(heights.mapmakersTower>6 && heights.mapmakersTower<6.7);
+  for(const name of ['cabin','readingRoom','clinic'])assert.ok(heights[name]<3);
+});

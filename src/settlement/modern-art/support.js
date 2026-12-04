@@ -60,6 +60,30 @@ export function supportDistrict(kind, group, w, d) {
     }
     return h+.38;
   }
+  // Opaque glazing and baked rails keep each full tower in the same
+  // static draw as its low-rise neighbours, with details visible when orbiting.
+  function towerFloor(x,z,y,a,b,{pods=3,facade=glass,belt=accent,bay=false}={}){
+    for(const rotation of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
+      const c=Math.cos(rotation),s=Math.sin(rotation);
+      const side=Math.abs(s)>.5, span=side?b:a, edge=(side?a:b)*.5;
+      const panel=(color,u,v,n,width,height,thickness)=>{
+        part(new THREE.BoxGeometry(width,height,thickness),color,
+          x+c*u+s*(edge+n),v,z-s*u+c*(edge+n),0,rotation);
+      };
+      panel(belt,0,y-.228,.035,span*1.02,.077,.10);
+      for(let i=0;i<pods;i++){
+        const u=((i+.5)/pods-.5)*span*.88, width=span*.71/pods;
+        panel(trim,u,y,.036,width+.062,.35,.070);
+        panel(facade,u,y,.08,width,.28,.024);
+        panel(reflect,u-width*.22,y+.083,.095,width*.23,.038,.012);
+      }
+      if(bay&&rotation===0){
+        panel(cream,0,y-.27,.12,span*.98,.10,.32);
+        panel(belt,0,y-.075,.258,span*.93,.12,.06);
+        for(const u of [-.43,0,.43])panel(trim,u*span,y-.14,.25,.035,.24,.034);
+      }
+    }
+  }
   function roofRidge(x,y,z,a,b,pitch=.42,color=roof){
     for(const side of [-1,1]){
       box(color,x+side*a*.24,y+.16,z,a*.56,.13,b,side*-pitch);
@@ -221,15 +245,21 @@ export function supportDistrict(kind, group, w, d) {
       break;
     }
     case 'apartments': {
-      const h=shell(X(-.13),Z(-.16),X(.60),Z(.60),2.28,{pane:2});
-      shell(X(.26),Z(-.11),X(.30),Z(.50),1.40,{body:accent,pane:1});
-      for(const y of [1.31,1.94]){
-        box(cream,X(-.14),y-.25,Z(.18),X(.60),.085,.38);
-        window(X(-.16),y,Z(.15),X(.35),.48);
-        for(const x of [X(-.40),X(.10)])box(roof,x,y-.10,Z(.32),.046,.31,.047);
-        box(roof,X(-.14),y+.043,Z(.32),X(.51),.041,.04);
-      }
-      sun(X(-.15),h+.13,Z(-.18),1.12,.64);plant(X(.34),Z(.30));break;
+      // Honeyroof: warm masonry, broad balconies and a planted roof terrace.
+      shell(0,Z(-.11),X(.81),Z(.59),1.24,{body:'#e8bc83',pane:2});
+      const z=Z(-.14), x=X(-.08), a=X(.57), b=Z(.49);
+      box('#f4dfb3',x,2.67,z,a,2.82,b);
+      for(let j=0;j<5;j++)towerFloor(x,z,1.52+j*.53,a,b,{bay:true,belt:j%2?roof:accent});
+      box(roof,x,4.13,z,a*1.10,.16,b*1.12);
+      box(cream,x,4.29,z,a*1.07,.16,b*1.10);
+      const xx=x-X(.06), zz=z-Z(.09), aa=X(.38), bb=Z(.26);
+      box('#efbf83',xx,4.72,zz,aa,.76,bb);
+      towerFloor(xx,zz,4.75,aa,bb,{pods:2,belt:roof});
+      box(accent,xx,5.15,zz,aa*1.14,.18,bb*1.19);
+      sun(xx,5.33,zz,.93,.51);
+      for(const off of [-.20,.08])plant(x+X(off),z+Z(.245),4.37);
+      plant(X(.32),Z(.29));bench(X(-.27),Z(.33));
+      break;
     }
     case 'fountain':
     case 'refill':
@@ -375,12 +405,32 @@ export function supportDistrict(kind, group, w, d) {
       break;
     }
     case 'survey': {
-      shed(0,Z(.07),X(.77),Z(.45),1.02);
-      shell(0,Z(-.20),X(.47),Z(.34),2.28,{pane:1,entry:false});
-      cyl(roof,0,2.80,Z(-.20),.78,.66,.28,9);
-      cyl(accent,0,3.03,Z(-.20),.61,.71,.18,9);
-      pipe(trim,[0,3.05,Z(-.20)],[0,3.52,Z(-.20)],.061);
-      cyl(glass,0,3.48,Z(-.12),.36,.22,.10,10,.90);
+      // The leanest silhouette: octagonal observation decks and a survey dish.
+      shell(0,Z(.02),X(.76),Z(.52),1.14,{pane:2});
+      const z=Z(-.16), r=X(.185);
+      cyl('#e4e1cb',0,2.81,z,r*.88,r,3.33,8);
+      for(let j=0;j<5;j++){
+        cyl(j%2?accent:roof,0,1.55+j*.54,z,r*.98,r*.98,.13,8);
+        box(glass,0,1.80+j*.54,z+r*.855,r*.59,.23,.045);
+      }
+      cyl(roof,0,4.49,z,r*1.62,r*.89,.30,10);
+      cyl(glass,0,4.88,z,r*1.60,r*1.57,.49,10);
+      for(let j=0;j<10;j++){
+        const a=2*Math.PI*j/10;
+        box(cream,Math.sin(a)*r*1.55,4.88,z+Math.cos(a)*r*1.55,.063,.49,.063);
+      }
+      cyl(cream,0,5.21,z,r*1.70,r*1.70,.17,10);
+      cyl(roof,0,5.36,z,r*1.17,r*1.72,.13,10);
+      for(let j=0;j<4;j++){
+        const a=j*Math.PI/2+.78;
+        pipe(accent,[Math.sin(a)*r*.72,3.80,z+Math.cos(a)*r*.72],
+          [Math.sin(a)*r*1.37,4.52,z+Math.cos(a)*r*1.37],.049);
+      }
+      pipe(trim,[0,5.43,z],[.12,5.91,z],.075);
+      cyl(accent,.13,5.91,z,r*.67,r*.40,.145,12,.33,.38);
+      pipe(roof,[.13,5.95,z],[.005,6.35,z+.14],.034);
+      orb(gold,.005,6.35,z+.14,.087,.088,.09);
+      sign(0,1.49,Z(.28),'dots');
       break;
     }
     case 'produce':
@@ -391,11 +441,28 @@ export function supportDistrict(kind, group, w, d) {
         crate(x,Z(-.30));
       }
       break;
-    case 'transit':
-      shell(0,Z(-.19),X(.83),Z(.51),1.63,{pane:4});
+    case 'transit': {
+      // Coppercross: two stepped glass volumes above the old public concourse.
+      shell(0,Z(-.19),X(.83),Z(.51),1.36,{body:'#ddd7b8',pane:4});
       pavilion(Z(.19),X(.86),Z(.40),1.23,'flat');
+      const z=Z(-.22), x=X(-.14), a=X(.46), b=Z(.42);
+      box('#67949e',x,3.03,z,a,3.27,b);
+      for(let j=0;j<6;j++)towerFloor(x,z,1.73+j*.49,a,b,{pods:2,belt:j%2?roof:cream,facade:'#87c8ce'});
+      box(cream,x,4.72,z,a*1.10,.14,b*1.12);
+      box(roof,x,4.85,z,a*.92,.15,b*.93);
+      sun(x,5.02,z,1.19,.73);
+      const xx=X(.22), zz=Z(-.18), aa=X(.28), bb=Z(.35);
+      box('#aacbc5',xx,2.35,zz,aa,1.91,bb);
+      for(let j=0;j<4;j++)towerFloor(xx,zz,1.66+j*.46,aa,bb,{pods:2,belt:roof});
+      box(accent,xx,3.38,zz,aa*1.12,.14,bb*1.11);
+      cyl(roof,0,1.62,Z(.39),.268,.268,.10,12,Math.PI/2);
+      cyl(cream,0,1.62,Z(.45),.214,.214,.04,12,Math.PI/2);
+      box(trim,-.025,1.65,Z(.455)+.045,.036,.171,.02,-.50);
+      box(trim,.054,1.60,Z(.455)+.045,.131,.032,.022,-.34);
       for(const x of [X(-.30),X(.30)])bench(x,Z(.24));
-      meter(X(.24),.88,Z(.27));break;
+      meter(X(.29),.86,Z(.27));
+      break;
+    }
     case 'scale':
       shell(X(-.19),Z(-.19),X(.47),Z(.52),1.18,{body:accent,pane:2});
       box(trim,X(.23),.16,Z(.10),X(.36),.17,Z(.54));
