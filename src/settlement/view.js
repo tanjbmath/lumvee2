@@ -70,7 +70,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound}={}) {
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,previewBuilding}={}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -774,6 +774,11 @@ export async function createSettlementView(container, state, village, {showPlaye
     const mesh = new THREE.Group();
     group.add(mesh);
     const crops = style === 'field' ? addField(mesh, pose) : null;
+    const preview = previewBuilding?.(pose,mesh);
+    if(preview){
+      setPosition(mesh,pose);
+      return {mesh,crops,animate:preview,level:pose.level,era:pose.era,windows:[],waiting:[]};
+    }
     if(modernSite(pose)){
       let animate=installModernDistrict(pose,mesh,object,village.people,village.visual);
       const waiting=pose.kind==='joinery'

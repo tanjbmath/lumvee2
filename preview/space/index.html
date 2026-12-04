@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumvee: Epochs · Space Era study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#a5ba91;font:15px system-ui;color:#28463d;overflow:hidden}
+#world,#world canvas{position:absolute;inset:0;width:100%;height:100%}
+#caption,#controls,#tag{position:absolute;border-radius:14px}
+#caption{top:20px;left:20px;max-width:min(550px,calc(100% - 40px));padding:12px 18px 15px;background:#fff2d5;border-bottom:4px solid #79a795;box-shadow:0 3px #26372b75}
+#caption small{font-weight:850;letter-spacing:.13em;color:#536e68}h1{font-size:30px;line-height:1.1;margin:4px 0}p{margin:5px 0 0;font-size:15px}
+#controls{bottom:18px;left:20px;background:#294238;padding:8px;display:flex;gap:8px;flex-wrap:wrap}
+select,button{font:700 14px system-ui;color:#254339;background:#f5e3b9;border:1px solid #b39d71;border-radius:10px;min-height:44px;padding:8px}
+#tag{bottom:20px;right:20px;background:#294238;color:#fff0c9;padding:10px 14px;font-size:13px}
+.pin{position:absolute;transform:translate(-50%,-50%);border-radius:40px;background:#294238;color:#fff3d9;padding:5px 9px;font-weight:750;font-size:13px;border:1px solid #d8cda3;pointer-events:none;white-space:nowrap}
+html[data-capture] #controls{display:none}
+@media(max-width:650px){#caption{top:9px;left:9px;padding:9px 12px;max-width:calc(100% - 18px)}h1{font-size:21px}p{font-size:12px}#tag{display:none}#controls{left:8px;right:8px;bottom:8px}.pin{font-size:9px}}
+</style></head>
+<body>
+<div id="world"></div><div id="pins"></div>
+<header id="caption"><small>LUMVEE: EPOCHS · DEVELOPMENT PREVIEW</small><h1>Loading Alderbrook…</h1><p></p></header>
+<nav id="controls"><select id="district" aria-label="Focus district"></select><button id="compare">Compare Modern</button><button id="pause">Pause</button></nav>
+<div id="tag">Art preview · No saved progress or live deployment</div>
+<script type="module" src="./main.js"></script>
+</body></html>
