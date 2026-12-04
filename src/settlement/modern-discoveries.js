@@ -4,6 +4,10 @@ export const modernDiscoveries = {
   solarWorkshop: {sector:'industry', name:'Sunbeam Maker Lab', width:4.2, depth:3.8, size:4.2, style:'work'},
   waterLab: {sector:'environment', name:'Rainloop Water Lab', width:4, depth:3.6, size:3.9, style:'frame'},
   storySculpture: {sector:'education', name:'The Story in the Wind', width:3.6, depth:3.4, size:3.5, style:'fair'},
+  skyKitchen: {sector:'residential', name:'Honeycomb Community Kitchen', width:3.8, depth:3.55, size:3.8, style:'frame', advanced:true},
+  verticalFarm: {sector:'agriculture', name:'Raindrop Vertical Farm', width:3.4, depth:3.4, size:4.6, style:'frame', advanced:true},
+  parcelLoop: {sector:'commerce', name:'Loopline Parcel Hub', width:4.3, depth:3.85, size:4.3, style:'work', advanced:true},
+  therapyPavilion: {sector:'healthcare', name:'Willowrest Warmwater Pavilion', width:4.05, depth:3.75, size:3.9, style:'fair', advanced:true},
   kineticGarden: {sector:'entertainment', name:'Spinning Seasons Garden', width:4, depth:3.8, size:4, style:'fair'},
 };
 

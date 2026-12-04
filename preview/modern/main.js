@@ -37,15 +37,15 @@ function choose(id){
     :id==='roads'?`Sunmeadow crossroads · ${stage}`:`${sectors[id].name} · ${stage}`;
   document.querySelector('#caption div').textContent=stage==='paving'?'A supplied project opens a paving work patch':
     event?'A natural town event · '+sectors[modernTownEvents[id].sector].name
-    :landmark?'Optional civic discovery · '+sectors[landmark.sector].name
-    :tower?'Modern skyline · '+sectors[tower.sector].name : stage==='modern'?'48 Modern upgrades · 4 optional civic discoveries':'Same routes, different street surfaces';
+    :landmark?(modernDiscoveries[landmark.kind].advanced?'Late Modern discovery · ':'Optional civic discovery · ')+sectors[landmark.sector].name
+    :tower?'Modern skyline · '+sectors[tower.sector].name : stage==='modern'?'48 Modern upgrades · 8 optional civic discoveries':'Same routes, different street surfaces';
   view.resetCamera();
   if(id==='town'){
     view.lookAt(14,-1.7,false);view.zoom(1.82);
   }else if(event){
     view.lookAt(event.x,event.z-(id==='kites'?.9:0),true);view.orbit(id==='prisms'?-148:-45,-35);view.zoom(.56);
   }else if(landmark){
-    view.lookAt(landmark.x,landmark.z-.55,true);view.orbit(id==='kineticGarden'?345:id==='storySculpture'?-140:-55,-45);view.zoom(.54);
+    view.lookAt(landmark.x,landmark.z-.55,true);view.orbit(id==='kineticGarden'?345:id==='storySculpture'?-140:id==='verticalFarm'?-85:-55,-45);view.zoom(.54);
   }else if(tower){
     view.lookAt(tower.x,tower.z-.8,true);view.orbit(skyline[id].angle,-46);view.zoom(.56);
   }else if(id==='roads'){

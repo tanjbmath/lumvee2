@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { installModernLandmark } from '../src/settlement/modern-art/landmarks.js';
 
-const sizes={solarWorkshop:[4.2,3.8],waterLab:[4,3.6],storySculpture:[3.6,3.4],kineticGarden:[4,3.8]};
+import { modernDiscoveries } from '../src/settlement/modern-discoveries.js';
 
-test('all four Modern landmarks fit their lots throughout their moving cycles',()=>{
+const sizes=Object.fromEntries(Object.entries(modernDiscoveries).map(([kind,{width,depth}])=>[kind,[width,depth]]));
+
+test('all eight Modern landmarks fit their lots throughout their moving cycles',()=>{
   const identities=new Set();
   for(const [kind,[width,depth]] of Object.entries(sizes)){
     const root=new THREE.Group();
@@ -31,12 +33,12 @@ test('all four Modern landmarks fit their lots throughout their moving cycles',(
     for(let i=0;i<30;i++){
       animate(.1,i*.57);
       const {min,max}=new THREE.Box3().setFromObject(root,true);
-      assert.ok(min.y>=-.001 && max.y<=3,kind+' y: '+min.y+' to '+max.y);
+      assert.ok(min.y>=-.001 && max.y<=(kind==='verticalFarm'?4.4:3.3),kind+' y: '+min.y+' to '+max.y);
       assert.ok(min.x>=-width/2 && max.x<=width/2,kind+' x: '+min.x+' to '+max.x);
       assert.ok(min.z>=-depth/2 && max.z<=depth/2,kind+' z: '+min.z+' to '+max.z);
     }
   }
-  assert.equal(identities.size,4);
+  assert.equal(identities.size,8);
   assert.equal(installModernLandmark('workshop',new THREE.Group(),5,5),null);
 });
 

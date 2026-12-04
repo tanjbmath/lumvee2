@@ -213,7 +213,167 @@ function kinetic(){
   return {a,moving:petals,origin:[0,1.55,-.29],animate:(part,t)=>{part.rotation.y=t*.40;}};
 }
 
-const designs={solarWorkshop:solar,waterLab:water,storySculpture:story,kineticGarden:kinetic};
+function kitchen(){
+  const a=craft(),{box,cyl,gem,rod,slab,plinth,planter,bench,group}=a;
+  plinth(0,0,0,3.68,3.25,.12,C.sand);
+  // The curved awning, generous serving hatch and bread-shaped sign are
+  // recognisable from the town camera, not just at storefront zoom.
+  box(3.08,.15,1.87,C.terra,0,.18,-.48);
+  box(2.96,1.23,1.80,C.cream,0,.85,-.49);
+  const arch=[[-1.64,1.43],[-1.49,1.74],[-.93,1.98],[0,2.06],[.95,1.96],[1.51,1.73],[1.66,1.41],[1.38,1.38],[-1.39,1.38]];
+  slab(arch,1.95,C.ochre,0,0,-1.42,group,.025);
+  for(const x of [-1.48,-.81,-.11,.61,1.31]){
+    box(.065,.065,1.99,C.terra,x,2.06-.60*(Math.abs(x)/1.56)**2,-.436);
+  }
+  box(1.62,.69,.075,C.terra,.12,1.00,.434);
+  box(1.46,.51,.035,C.navy,.12,1,.481);
+  box(.108,.51,.051,C.ochre,.10,1,.515);
+  box(1.83,.092,.47,C.wood,.12,.765,.61);
+  for(const x of [-.42,-.06,.34,.62]){
+    gem(.133,.108,.135,C.gold,x,.886,.67);
+    box(.12,.017,.028,C.cream,x,.96,.65).rotation.y=.4;
+  }
+  box(.53,.95,.086,C.teal,-1.03,.66,.45);
+  box(.38,.40,.035,C.pale,-1.03,.883,.503);
+  for(let n=0;n<6;n++){
+    const x=-.65+n*.31;
+    box(.298,.062,.66,n%2?C.cream:C.terra,x,1.525,.744).rotation.x=-.20;
+    box(.30,.145,.06,n%2?C.cream:C.terra,x,1.405,1.09);
+  }
+  const sign=cyl(.32,.32,.084,C.terra,.98,1.84,.63,8);
+  sign.rotation.x=Math.PI/2;
+  gem(.23,.118,.064,C.gold,.98,1.85,.684);
+  box(.146,.025,.04,C.cream,.98,1.901,.722).rotation.z=.3;
+  bench(-.62,1.20,C.teal);
+  planter(1.24,.95,C.rose);
+  cyl(.12,.16,.67,C.teal,-.94,2.10,-.79,8);cyl(.17,.15,.10,C.cream,-.94,2.48,-.79,8);
+  const wisps=craft();
+  for(const [x,y,z,r] of [[0,.05,0,.091],[.10,.24,-.021,.106],[.06,.43,.022,.083]])
+    wisps.gem(r,r*.68,r,C.pale,x,y,z);
+  return {a,moving:wisps,origin:[-.94,2.63,-.79],animate:(part,t)=>{
+    part.position.x=-.94+Math.sin(t*.9)*.07;part.rotation.y=t*.25;
+    part.position.y=2.58+Math.sin(t*1.4)*.073;
+  }};
+}
+
+function verticalFarm(){
+  const a=craft(),{box,cyl,gem,rod,slab,plinth,planter}=a;
+  plinth(0,0,0,3.52,3.37,.12,C.sand);
+  // Vertical grow racks surround a visible water feed rather than hiding
+  // the greenery inside an opaque block. Octagonal layers read from above.
+  const z=-.30, r=.89;
+  cyl(.96,.97,.22,C.teal,0,.225,z,10);
+  cyl(.79,.90,.20,C.cream,0,.403,z,10);
+  cyl(.24,.24,3.10,C.sky,0,1.99,z,10);
+  for(let row=0;row<4;row++){
+    const y=.54+row*.73, radius=r-row*.025;
+    cyl(radius,radius*.97,.12,row%2?C.teal:C.cream,0,y,z,10);
+    cyl(radius*.94,radius*.92,.08,C.soil,0,y+.091,z,10);
+    for(let i=0;i<8;i++){
+      const th=i*Math.PI/4,t=.62-row*.022;
+      const x=Math.cos(th)*t, zz=z+Math.sin(th)*t;
+      gem(.132,.14,.126,(i+row)%3?C.leaf:C.green,x,y+.225,zz);
+      gem(.061,.061,.059,(i+row)%3?C.green:C.terra,x+.087,y+.289,zz+.052);
+    }
+  }
+  for(let j=0;j<6;j++){
+    const q=j*Math.PI/3+.12;
+    rod([Math.cos(q)*.92,.40,z+Math.sin(q)*.92],[Math.cos(q)*.82,3.38,z+Math.sin(q)*.82],.039,C.teal);
+  }
+  // Shallow, faceted glass-like cap without costly transparent layers.
+  cyl(.42,.82,.35,C.pale,0,3.43,z,10);
+  cyl(.43,.43,.087,C.teal,0,3.646,z,10);
+  cyl(.20,.41,.20,C.cream,0,3.763,z,10);
+  gem(.17,.27,.17,C.water,0,4.004,z);
+  box(.91,.67,.44,C.teal,.92,.44,.81);
+  box(.78,.31,.037,C.pale,.92,.544,1.052);
+  for(let j=0;j<3;j++)gem(.1,.067,.08,C.gold,.68+j*.23,1.00,.83);
+  for(const x of [-1.05,.13])planter(x,1.055,C.terra);
+  rod([1.09,.42,-.68],[1.09,2.94,-.68],.055,C.navy);
+  rod([1.09,2.94,-.68],[.77,2.94,-.68],.055,C.navy);
+  const drop=craft();
+  for(const [x,y,zz] of [[.02,.12,0],[-.06,.31,.07],[.06,.5,-.067]])drop.gem(.055,.110,.055,C.water,x,y,zz);
+  return {a,moving:drop,origin:[1.09,.45,-.67],animate:(part,t)=>{part.position.y=.44+(Math.cos(t*1.55)*.5+.5)*2.00;part.rotation.y=t*.9;}};
+}
+
+function parcelHub(){
+  const a=craft(),{box,cyl,gem,rod,slab,plinth,planter,group}=a;
+  plinth(0,0,0,3.84,3.44,.115,C.sand);
+  // Curved sorting canopy with a front-facing raised conveyor. This depicts
+  // routing, not an additional resource producer or altered freight service.
+  box(2.70,1.16,1.38,C.teal,0,.74,-.77);
+  const arch=[[-1.71,1.42],[-1.62,1.69],[-1.10,1.98],[-.53,2.09],[.58,2.09],[1.18,1.94],[1.61,1.68],
+    [1.68,1.41],[1.40,1.41],[1.28,1.61],[.82,1.79],[-.80,1.79],[-1.29,1.63],[-1.43,1.41]];
+  slab(arch,1.71,C.plum,0,0,-1.56,group,.018);
+  slab(arch,.058,C.rose,0,0,.172,group,.015);
+  for(const x of [-1.39,1.39]){
+    rod([x,.22,.14],[x,1.48,.14],.085,C.blue);
+    box(.28,.25,.35,C.ochre,x,.245,.14);
+  }
+  box(1.19,.76,.09,C.navy,0,.77,-.037);
+  box(.99,.25,.049,C.pale,0,1.01,.017);
+  for(const x of [-.96,.96]){
+    box(.32,.49,.07,C.ochre,x,.80,-.006);
+    box(.21,.115,.027,C.navy,x,.91,.043);
+  }
+  box(2.82,.19,.65,C.navy,0,.35,.91);
+  for(let i=0;i<13;i++){
+    const x=-1.29+i*.213;
+    const roll=cyl(.050,.049,.56,i%3?C.sky:C.pale,x,.47,.91,8);roll.rotation.x=Math.PI/2;
+  }
+  for(const x of [-1.14,1.14])box(.22,.27,.52,C.teal,x,.21,.90);
+  for(const z of [.605,1.22])box(2.68,.077,.05,C.ochre,0,.53,z);
+  box(.83,.29,.06,C.cream,0,1.82,.256);
+  for(let i=0;i<3;i++){const x=-.23+i*.23; gem(.068,.069,.033,[C.teal,C.plum,C.terra][i],x,1.82,.303);}
+  planter(1.55,-1.04,C.rose);
+  const parcel=craft();
+  parcel.box(.36,.30,.36,C.soil,0,.15,0);
+  parcel.box(.14,.025,.365,C.cream,0,.309,0);
+  parcel.box(.153,.14,.02,C.ochre,0,.225,.183);
+  parcel.box(.079,.059,.023,C.cream,.082,.095,.183);
+  return {a,moving:parcel,origin:[0,.52,.90],animate:(part,t)=>{
+    const k=(Math.sin(t*.85)+1)*.5;
+    part.position.x=(k-.5)*2.28;part.position.y=.53+Math.sin(t*13)*.009;
+  }};
+}
+
+function warmwater(){
+  const a=craft(),{box,cyl,gem,rod,slab,plinth,planter,bench,group}=a;
+  plinth(0,0,0,3.7,3.44,.12,C.sand);
+  // Accessible pavilion, with a shell canopy, visible shallow pool,
+  // handrails and a clear approach. Animation is decorative only.
+  plinth(0,.12,.12,2.83,2.24,.18,C.teal);
+  plinth(0,.295,.12,2.54,1.94,.055,C.cream);
+  plinth(0,.346,.12,2.29,1.67,.027,C.water);
+  for(const x of [-1.26,1.26]){
+    for(const zz of [-.93,-.17])rod([x,.13,zz],[x,1.69,zz],.057,C.teal);
+    planter(x*1.05,1.23,C.rose);
+  }
+  const outline=[[-1.59,1.64],[-1.55,1.90],[-1.14,2.19],[-.53,2.31],[.21,2.29],[.96,2.15],[1.51,1.82],
+    [1.58,1.61],[1.29,1.63],[1.00,1.88],[.25,2.00],[-.56,2.01],[-1.1,1.91],[-1.35,1.63]];
+  slab(outline,1.29,C.teal,0,0,-1.35,group,.020);
+  slab(outline,.083,C.pale,0,0,-.055,group,.016);
+  for(const i of [-1,0,1])box(.22,.061,1.28,i?C.cream:C.gold,i*.62,2.28-Math.abs(i)*.16,-.72);
+  for(const [i,z] of [1.14,1.29,1.43].entries())box(.67,.19-i*.047,.16,C.cream,0,.216-i*.024,z);
+  for(const x of [-.37,.37]){
+    rod([x,.21,1.44],[x,.60,1.44],.034,C.navy);
+    rod([x,.60,1.44],[x,.77,.67],.034,C.navy);
+    rod([x,.36,.67],[x,.77,.67],.034,C.navy);
+  }
+  bench(-1.48,-.47,C.teal,Math.PI/2);
+  const ripple=craft();
+  for(const [x,z,r] of [[-.53,.08,.18],[.39,.43,.22],[.13,-.26,.14]]){
+    const ring=ripple.cyl(r,r,.024,C.pale,x,0,z,11);
+    ring.scale.z=.54;
+    ripple.gem(.064,.064,.061,C.cream,x,.076,z);
+  }
+  return {a,moving:ripple,origin:[0,.384,.12],animate:(part,t)=>{
+    part.position.y=.384+Math.sin(t*2.8)*.016;part.rotation.y=Math.sin(t*.74)*.23;
+  }};
+}
+
+const designs={solarWorkshop:solar,waterLab:water,storySculpture:story,kineticGarden:kinetic,
+  skyKitchen:kitchen,verticalFarm:verticalFarm,parcelLoop:parcelHub,therapyPavilion:warmwater};
 
 // Original procedural 3D art, dedicated to the established local lot sizes.
 export function installModernLandmark(kind,group,width,depth){

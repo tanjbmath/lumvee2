@@ -47,9 +47,9 @@ test('a mature town can build each unique Civic discovery on Easy with an unluck
     fund(state,sector);
     assert.equal(build(state,sector,0,`guaranteed-${sector}`),null,'Replay never grants another project');
   }
-  assert.equal(state.buildings.length,52);
+  assert.equal(state.buildings.length,56);
   const decoded=decodeScene(publicScene(state,createCitizens(state,()=>.27),true));
-  assert.equal(decoded.state.buildings.filter(p=>Object.hasOwn(modernDiscoveries,p.kind)).length,4);
+  assert.equal(decoded.state.buildings.filter(p=>Object.hasOwn(modernDiscoveries,p.kind)).length,8);
   const corrupt=structuredClone(state);
   corrupt.buildings.find(p=>p.kind==='waterLab').sector='industry';
   assert.throws(()=>decodeSettlement(JSON.stringify(corrupt)),/Invalid Forest Epoch save/);
@@ -63,4 +63,17 @@ test('a full district falls back to ordinary progression without consuming a dis
   assert.ok(job.upgrade);
   assert.notEqual(job.pose.kind,'solarWorkshop');
   assert.ok(!state.discoveries.includes('solarWorkshop'));
+});
+
+test('the second wave appears later without requiring a lucky first-wave discovery',()=>{
+  const state=snapshot('modern');
+  const advancedSector='agriculture';
+  assert.equal(modernDiscoveryProgress(state,advancedSector).guaranteed,true,'No civic build is required');
+  for(const p of state.buildings)if(['commerce','environment','healthcare'].includes(p.sector))p.era='industrial';
+  assert.equal(modernDiscoveryProgress(state,advancedSector),null,'Fewer than six Modern districts cannot roll late projects');
+  assert.ok(modernDiscoveryProgress(state,'industry'),'An early project is already eligible at this maturity');
+  const spare=state.buildings.find(p=>p.kind==='tradeStall');
+  spare.era='modern';
+  for(const p of state.buildings)if(['cottageRed','roseCottage','well','guestHouse'].includes(p.kind))p.era='industrial';
+  assert.deepEqual(modernDiscoveryProgress(state,advancedSector),{kind:'verticalFarm',guaranteed:false});
 });

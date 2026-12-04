@@ -106,7 +106,7 @@ export function snapshot(mode) {
 
 export function discoverySnapshot(){
   const state=snapshot('modern');
-  // Only the isolated test town relocates these plots to exhibit all four
+  // Only the isolated test town relocates these plots to exhibit all eight
   // discoveries at once. Real player layouts are never rearranged.
   for (const [kind,x,z,angle] of [
     ["forge",-16.25,-22.4,3.14159],
@@ -115,6 +115,7 @@ export function discoverySnapshot(){
     ["sawmill",-5.2,-6.15,1.5708],
     ["joinery",-9.1,-23.7,0.15],
     ["smithYard",-5.2,-17.85,0],
+    ["tradersHall",48.45,-19.45,1.5708],
   ]) Object.assign(state.buildings.find(p=>p.kind===kind),{x,z,angle});
   for(const [sector,kind] of Object.entries(modernDiscoveryKind)){
     state.gold=30000;state.districts[sector].resource=2500;
