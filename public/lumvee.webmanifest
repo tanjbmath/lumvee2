@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Lumvee: Epochs",
+  "short_name": "Lumvee",
+  "description": "Grow and watch your own living civilisation in Alderbrook.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#233c2d",
+  "theme_color": "#233c2d",
+  "icons": [
+    { "src": "./icons/lumvee-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/lumvee-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
