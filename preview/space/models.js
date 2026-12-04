@@ -157,8 +157,8 @@ function care(k){
   for(const x of [-1.15,1.15])k.dome(x,1.76,-.68,1.08,.52,c.sea);
   k.bevel(0,1.85,-.67,3.77,.12,2.30,c.sea,.40);
   k.bevel(0,1.06,1.19,2.27,1.59,.79,c.cream,.25);k.bevel(0,.68,1.60,.83,.83,.09,c.ink,.18);
-  k.bevel(0,1.22,1.65,.54,.15,.065,c.coral);
-  k.bevel(0,1.22,1.66,.15,.54,.065,c.coral);
+  k.bevel(0,1.22,1.65,.54,.15,.065,c.sea);
+  k.bevel(0,1.22,1.66,.15,.54,.065,c.sea);
   for(const x of [-1.53,1.53]){windows(k,x,1.02,.95,2,.44);planter(k,x,1.94);}
 }
 function garden(k,model,animated){
