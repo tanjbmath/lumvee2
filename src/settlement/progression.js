@@ -1,8 +1,6 @@
 import { sectors, startingBuildings } from './definitions.js';
-import { hasIndustrialModel, hasMedievalModel, hasModernModel, isIndustrialOrLater, medievalEra, modernEra } from './building-eras.js';
-import { sawReward } from './carpentry.js';
+import { hasIndustrialModel, hasMedievalModel, hasModernModel, industrialEra, isIndustrialOrLater, medievalEra, modernEra } from './building-eras.js';
 import { modernDiscoveries, modernDiscoveryKind } from './modern-discoveries.js';
-import { barrowReward } from './logistics.js';
 
 const districtIds = Object.keys(sectors);
 const originalDistricts = new Set(startingBuildings.map(building => building.sector));
@@ -42,39 +40,56 @@ function goalsFor(projects, discoveries, mature, state, milestone) {
 
 const met = goals => goals.every(goal => goal.current >= goal.target);
 
-export function timberworksProgress(state) {
-  const sites = state.buildings.filter(pose=>pose.sector==='industry' && hasIndustrialModel(pose.kind));
-  const converted = sites.filter(pose=>isIndustrialOrLater(pose.era)).length;
-  const medievalNeighbors = districtIds.filter(id=>{
-    if (id==='industry') return false;
-    const neighbors=state.buildings.filter(pose=>pose.sector===id && hasMedievalModel(pose.kind));
-    return neighbors.length>0 && neighbors.every(pose=>pose.era===medievalEra || isIndustrialOrLater(pose.era));
-  }).length;
-  const mill = sites.find(pose=>pose.kind==='joinery');
-  const medievalSites = sites.filter(pose=>hasMedievalModel(pose.kind));
-  const goals = [
-    {label:'Timberworks Joinery',current:Number(Boolean(mill)),target:1},
-    {label:'Timberworks sites rebuilt for the Medieval era',current:medievalSites.filter(pose=>pose.era===medievalEra || isIndustrialOrLater(pose.era)).length,target:medievalSites.length},
-    {label:'Other districts rebuilt for the Medieval era',current:medievalNeighbors,target:3},
-    {label:'Hand saw and wheelbarrow discoveries',current:[sawReward,barrowReward].filter(id=>state.discoveries.includes(id)).length,target:2},
-  ];
-  return {sites,mill,converted,goals,ready:met(goals)};
+// Match one group to open the era (all members within a group are required).
+// These are only entry prerequisites; one completed site qualifies, not a queued job.
+export const eraPath = Object.freeze({
+  education: [],
+  residential: [['education']],
+  environment: [['education']],
+  industry: [['residential']],
+  agriculture: [['environment']],
+  commerce: [['industry']],
+  healthcare: [['residential','agriculture']],
+  entertainment: [['agriculture'],['commerce']],
+});
+export const districtEras = Object.freeze([medievalEra,industrialEra,modernEra]);
+const eraAtLeast = (pose,era) => districtEras.indexOf(pose.era) >= districtEras.indexOf(era);
+
+export function districtEnteredEra(state,sector,era){
+  return state.buildings.some(pose=>pose.sector===sector && eraAtLeast(pose,era)
+    && (pose.era===medievalEra?hasMedievalModel(pose.kind):hasIndustrialModel(pose.kind)));
+}
+
+export function eraEntry(state,sector,era){
+  if(districtEnteredEra(state,sector,era))return {allowed:true,missing:[]};
+  const groups=eraPath[sector] ?? [];
+  const missing=groups.map(group=>group.filter(id=>!districtEnteredEra(state,id,era)));
+  return {allowed:!groups.length || missing.some(group=>!group.length),missing};
+}
+
+export function districtMedievalProgress(state,sector){
+  const sites=state.buildings.filter(p=>p.sector===sector && hasMedievalModel(p.kind));
+  const converted=sites.filter(p=>eraAtLeast(p,medievalEra)).length;
+  const localReady=(converted>0 || forestProgress(state).ready);
+  return {sites,converted,localReady,ready:localReady && eraEntry(state,sector,medievalEra).allowed,
+    first:sites.find(p=>!p.era)};
 }
 
 const industrialDistrictLevel = 6;
 const firstIndustrialSite = {
-  residential:'cabin', agriculture:'field', entertainment:'camp', education:'school',
+  industry:'joinery', residential:'cabin', agriculture:'field', entertainment:'camp', education:'school',
   commerce:'tradeStall', environment:'nursery', healthcare:'clinic',
 };
 
-export function districtIndustrialProgress(state,sector,timberworks = timberworksProgress(state)) {
-  if (sector==='industry') return {...timberworks, first:timberworks.mill};
+export function districtIndustrialProgress(state,sector) {
   const sites = state.buildings.filter(pose=>pose.sector===sector && hasIndustrialModel(pose.kind));
   const converted = sites.filter(pose=>isIndustrialOrLater(pose.era)).length;
-  const older = sites.filter(pose=>hasMedievalModel(pose.kind) && pose.era!==medievalEra && !isIndustrialOrLater(pose.era));
-  const ready = timberworks.converted>0 && timberworks.converted===timberworks.sites.length
-    && state.districts[sector].level>=industrialDistrictLevel && sites.length>0 && !older.length;
-  return {sites,converted,ready,first:sites.find(pose=>pose.kind===firstIndustrialSite[sector]) ?? sites[0]};
+  const older = sites.filter(pose=>hasMedievalModel(pose.kind) && !eraAtLeast(pose,medievalEra));
+  const localReady = sites.length>0 && !older.length && state.districts[sector].level>=industrialDistrictLevel
+    && districtEnteredEra(state,sector,medievalEra);
+  const remaining=sites.filter(p=>!isIndustrialOrLater(p.era));
+  const first=converted ? remaining[0] : remaining.find(pose=>pose.kind===firstIndustrialSite[sector]) ?? remaining[0];
+  return {sites,converted,localReady,ready:converted>0 || (localReady && eraEntry(state,sector,industrialEra).allowed),first};
 }
 
 const modernSiteOrder = {
@@ -95,7 +110,9 @@ export function districtModernProgress(state,sector) {
     {label:'Modern-ready site',current:Number(sites.length>0),target:1},
     {label:'District sites rebuilt for the Industrial era',current:industrialCount,target:industry.length},
   ];
-  return {sites,converted,ready:met(goals),first:sites.find(pose=>pose.era!==modernEra),goals};
+  const localReady=met(goals);
+  return {sites,converted,localReady,ready:localReady && eraEntry(state,sector,modernEra).allowed,
+    first:sites.find(pose=>pose.era!==modernEra),goals};
 }
 
 // Count distinct ordinary upgrades, not repeats, cosmetic purchases or a

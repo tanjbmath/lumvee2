@@ -1,8 +1,7 @@
 import {modernDiscoveryKind} from '../../src/settlement/modern-discoveries.js';
 import {decodeSettlement,newSettlement,settleLesson,stepSettlement} from '../../src/settlement/simulation.js';
 import {industrialEra,medievalEra,modernEra,hasMedievalModel} from '../../src/settlement/building-eras.js';
-import {districtModernProgress} from '../../src/settlement/progression.js';
-import {sectors} from '../../src/settlement/definitions.js';
+import {districtModernProgress,eraPath} from '../../src/settlement/progression.js';
 import {newCow} from '../../src/settlement/husbandry.js';
 import {marketCapacity,requestCollection,stockMarket} from '../../src/settlement/trade.js';
 
@@ -77,10 +76,15 @@ function contract(state,sector){
 export function snapshot(mode) {
   const state=town();
   if(mode==='paving'){
+    for(const sector of ['education','environment']){
+      const lead=contract(state,sector);
+      lead.supplied=true;lead.elapsed=lead.duration;
+      stepSettlement(state,0);
+    }
     const job=contract(state,'agriculture');
     job.supplied=true;job.elapsed=job.duration*.60;
   }else if(mode==='modern'){
-    for(const sector of Object.keys(sectors)){
+    for(const sector of Object.keys(eraPath)){
       while(districtModernProgress(state,sector).first){
         const job=contract(state,sector);
         job.supplied=true;

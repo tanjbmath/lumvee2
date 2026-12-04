@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCitizens } from '../src/settlement/citizens.js';
 import { eraModel, hasIndustrialModel, hasModernModel, industrialEra, medievalEra, modernEra } from '../src/settlement/building-eras.js';
-import { districtIndustrialProgress, districtModernProgress, timberworksProgress } from '../src/settlement/progression.js';
+import { districtIndustrialProgress, districtModernProgress, eraPath } from '../src/settlement/progression.js';
 import { decodeSettlement, newSettlement, settleLesson, stepSettlement, upgradeCost } from '../src/settlement/simulation.js';
 import { decodeScene, publicScene } from '../src/settlement/visit-protocol.js';
 import { railServiceOpen } from '../src/settlement/trade.js';
@@ -22,6 +22,9 @@ const fixture=()=>{
   for(const pose of state.buildings)if(hasIndustrialModel(pose.kind))pose.era=industrialEra;
   return state;
 };
+const allowModern=(state,sector)=>{
+  for(const id of eraPath[sector][0]??[])state.buildings.find(p=>p.sector===id).era=modernEra;
+};
 const finish=(state,job)=>{
   job.elapsed=job.duration-.1;
   assert.equal(stepSettlement(state,.11)[0].id,job.id);
@@ -29,7 +32,8 @@ const finish=(state,job)=>{
 };
 
 for(const [sector,kind] of Object.entries(anchors))test(`${sector} reaches Modern via a normal quiz without changing the original footprint`,()=>{
-  const state=fixture(),progress=districtModernProgress(state,sector);
+  const state=fixture();allowModern(state,sector);
+  const progress=districtModernProgress(state,sector);
   assert.equal(progress.ready,true);
   assert.equal(progress.first.kind,kind);
   assert.equal(hasModernModel(kind),true);
@@ -57,6 +61,7 @@ for(const [sector,kind] of Object.entries(anchors))test(`${sector} reaches Moder
 
 test('all Industrial sites finish first; older buildings and unsupported sites are never mislabeled Modern',()=>{
   const state=fixture();
+  allowModern(state,'residential');
   const older=state.buildings.find(site=>site.id==='home-west');
   older.era=medievalEra;
   assert.equal(districtModernProgress(state,'residential').ready,false);
@@ -72,6 +77,7 @@ test('all Industrial sites finish first; older buildings and unsupported sites a
 
 test('Sunmeadow rebuilds field then irrigation station then secondary field',()=>{
   const state=fixture();
+  allowModern(state,'agriculture');
   state.buildings.push(
     {id:'farmwell',kind:'farmWell',sector:'agriculture',x:-15,z:8,angle:0,level:1,era:industrialEra},
     {id:'more-field',kind:'secondField',sector:'agriculture',x:-17,z:14,angle:0,level:1,era:industrialEra},
@@ -86,14 +92,16 @@ test('Sunmeadow rebuilds field then irrigation station then secondary field',()=
 });
 
 test('the Modern Coppercross depot keeps existing freight rail access',()=>{
-  const state=fixture(),job=settleLesson(state,request('commerce'),result,()=>0);
+  const state=fixture();allowModern(state,'commerce');
+  const job=settleLesson(state,request('commerce'),result,()=>0);
   assert.equal(railServiceOpen(state),true);
   finish(state,job);
   assert.equal(railServiceOpen(state),true);
 });
 
 test('the Modern workshop preserves Industrial fire protection',()=>{
-  const state=fixture(),before=incidentChance(state,'fire');
+  const state=fixture();allowModern(state,'industry');
+  const before=incidentChance(state,'fire');
   const job=settleLesson(state,request('industry'),result,()=>0);
   finish(state,job);
   assert.equal(incidentChance(state,'fire'),before);
@@ -105,7 +113,8 @@ test('Industrial Timberworks and farm remain in their existing order before Mode
   workshop.era=medievalEra;
   state.buildings.push({id:'joinery-test',kind:'joinery',sector:'industry',x:-15,z:-12,angle:0,level:1,era:medievalEra});
   state.discoveries.push(sawReward,barrowReward);
-  assert.equal(timberworksProgress(state).ready,true);
+  allowModern(state,'industry');allowModern(state,'agriculture');
+  assert.equal(districtIndustrialProgress(state,'industry').ready,true);
   assert.equal(districtModernProgress(state,'industry').ready,false);
   const joinery=settleLesson(state,request('industry','industrial-joinery'),result,()=>0);
   assert.equal(joinery.pose.id,'joinery-test');
@@ -122,9 +131,14 @@ test('Industrial Timberworks and farm remain in their existing order before Mode
 
   const field=state.buildings.find(site=>site.id==='barley');
   field.era=undefined;
+  state.buildings.push({id:'mill-test',kind:'mill',sector:'agriculture',x:-15,z:14,angle:0,level:2,era:medievalEra});
   const first=settleLesson(state,request('agriculture','industrial-field'),result,()=>0);
   assert.equal(first.pose.id,'barley');
   assert.equal(first.pose.era,industrialEra);
   finish(state,first);
+  const mill=settleLesson(state,request('agriculture','industrial-mill'),result,()=>0);
+  assert.equal(mill.pose.id,'mill-test');
+  assert.equal(mill.pose.era,industrialEra);
+  finish(state,mill);
   assert.equal(settleLesson(state,request('agriculture','modern-field'),result,()=>0).pose.era,modernEra);
 });

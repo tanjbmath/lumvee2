@@ -4,7 +4,7 @@ import { eraModel, industrialEra, medievalEra, modernEra } from '../src/settleme
 import { sawReward } from '../src/settlement/carpentry.js';
 import { createCitizens } from '../src/settlement/citizens.js';
 import { barrowReward } from '../src/settlement/logistics.js';
-import { timberworksProgress } from '../src/settlement/progression.js';
+import { districtIndustrialProgress } from '../src/settlement/progression.js';
 import { decodeSettlement, newSettlement, settleLesson, stepSettlement } from '../src/settlement/simulation.js';
 import { incidentChance } from '../src/settlement/town-incidents.js';
 
@@ -13,6 +13,8 @@ function readyTown() {
   for (const pose of state.buildings) {
     if (['industry','residential','education','commerce'].includes(pose.sector)) pose.era=medievalEra;
   }
+  state.districts.industry.level=6;
+  for(const pose of state.buildings)if(pose.sector==='residential')pose.era=modernEra;
   state.buildings.push({id:'building-101',kind:'joinery',sector:'industry',x:-6,z:-12,angle:0,level:2,era:medievalEra});
   state.discoveries.push(sawReward,barrowReward);
   return state;
@@ -34,14 +36,14 @@ test('the industrial quiz preserves placement and finishes the district in order
   const shop = state.buildings.find(pose=>pose.id==='shop');
   const originalShop = {...shop};
   const neighbors = structuredClone(state.buildings.filter(pose=>pose.sector!=='industry'));
-  assert.ok(timberworksProgress(state).ready);
-
-  for (const requirement of [sawReward,barrowReward]) {
-    const incomplete = structuredClone(state);
-    incomplete.discoveries = incomplete.discoveries.filter(item=>item!==requirement);
-    assert.equal(timberworksProgress(incomplete).ready,false);
-    assert.notEqual(commission(incomplete,'prerequisite').pose?.era,industrialEra);
-  }
+  assert.ok(districtIndustrialProgress(state,'industry').ready);
+  const incomplete=structuredClone(state);
+  incomplete.buildings.filter(p=>p.sector==='residential').forEach(p=>p.era=medievalEra);
+  assert.equal(districtIndustrialProgress(incomplete,'industry').ready,false);
+  assert.notEqual(commission(incomplete,'prerequisite')?.pose?.era,industrialEra);
+  const noTools=structuredClone(state);
+  noTools.discoveries=[];
+  assert.equal(commission(noTools,'no-tools').pose.era,industrialEra);
 
   const job = commission(state,'industrial-mill');
   assert.equal(job.upgrade,true);
