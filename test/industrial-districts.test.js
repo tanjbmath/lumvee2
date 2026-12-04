@@ -4,7 +4,7 @@ import test from 'node:test';
 import { eraModel, hasIndustrialModel, hasMedievalModel, hasModernModel, industrialEra, medievalEra, modernEra } from '../src/settlement/building-eras.js';
 import { createCitizens } from '../src/settlement/citizens.js';
 import { buildings, goldStore, sectors } from '../src/settlement/definitions.js';
-import { districtIndustrialProgress, districtModernProgress } from '../src/settlement/progression.js';
+import { districtIndustrialProgress, districtModernProgress, eraPath } from '../src/settlement/progression.js';
 import { decodeSettlement, newSettlement, settleLesson, stepSettlement } from '../src/settlement/simulation.js';
 
 function lateTown() {
@@ -43,13 +43,13 @@ test('all regular district sites have an Industrial treatment and Gold Store mod
   assert.equal(eraModel({sector:'healthcare',kind:'tradeStall',era:industrialEra}),null);
 });
 
-test('each district waits for its Medieval sites and a completed Industrial Timberworks, then rebuilds every eligible site in place',()=>{
+test('each district observes its local and pathway gates, then rebuilds every eligible site in place',()=>{
   for(const sector of Object.keys(sectors).filter(id=>id!=='industry')){
     const state=lateTown();
-    const timber=state.buildings.find(pose=>pose.id==='shop');
-    timber.era=medievalEra;
-    assert.equal(districtIndustrialProgress(state,sector).ready,false);
-    timber.era=industrialEra;
+    state.buildings.filter(p=>p.sector!==sector).forEach(p=>p.era=hasMedievalModel(p.kind)?medievalEra:undefined);
+    if(eraPath[sector].length)assert.equal(districtIndustrialProgress(state,sector).ready,false,sector);
+    for(const id of eraPath[sector][0]??[])state.buildings.find(p=>p.sector===id).era=modernEra;
+    if(sector==='agriculture')state.buildings.push({id:'farm-mill',kind:'mill',sector,x:-15,z:14,angle:0,level:1,era:medievalEra});
     state.districts[sector].level=5;
     assert.equal(districtIndustrialProgress(state,sector).ready,false);
     state.districts[sector].level=6;

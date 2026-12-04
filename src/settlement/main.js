@@ -5,6 +5,7 @@ import '../toy-ui.css';
 import './alderbrook-ui.css';
 import './avatar-store.css';
 import { adviceTopic, advise } from './advisor.js';
+import { rowanPath, rowanPathLine } from './rowan-path.js';
 import { createCitizens } from './citizens.js';
 import { buildings, buildAreas, freightRail, goldStore, landPlots, sectorAt, sectors, tuning } from './definitions.js';
 import { fillCarvedSymbols as fillSymbols, carvedSymbol as symbol } from './carved-icons.js';
@@ -14,7 +15,7 @@ import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
 import { finishFirstShipmentGuide, firstPlayStage, firstReadyDistrict, firstShipmentCart, isGuideWorker, watchFirstTask } from './first-play.js';
 import { animalRewards } from './roaming-animals.js';
-import { districtIndustrialProgress, districtModernProgress, forestProgress, timberworksProgress } from './progression.js';
+import { districtIndustrialProgress, districtModernProgress, forestProgress } from './progression.js';
 import { buildingName, industrialEra, medievalEra, modernEra, isIndustrialOrLater } from './building-eras.js';
 import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
@@ -832,17 +833,14 @@ function openGuide() {
 }
 
 function openMilestones() {
-  const timberworks = progress.ready ? timberworksProgress(state) : null;
   const goals = list => `<ul class="milestone-goals">${list.map(({label,current,target})=>`
       <li><span>${label}</span><strong>${count(Math.min(current,target))} / ${count(target)}</strong>${current >= target ? symbol('check') : ''}</li>`).join('')}</ul>`;
-  const districtGoals = timberworks?.converted && timberworks.converted===timberworks.sites.length
-    ? Object.keys(sectors).filter(id=>id!=='industry').map(id=>{
-      const {sites,converted,ready}=districtIndustrialProgress(state,id,timberworks);
-      const status = converted ? `${converted} / ${sites.length} rebuilt` : ready ? 'Ready' : 'Preparing';
-      return `<li><span>${sectors[id].name}</span><strong>${status}</strong>${converted===sites.length && converted>0 ? symbol('check') : ''}</li>`;
-    }).join('') : '';
+  const industrial=Object.keys(sectors).map(id=>[id,districtIndustrialProgress(state,id)])
+    .filter(([,district])=>district.converted>0);
+  const districtGoals=industrial.map(([id,{sites,converted}])=>`
+    <li><span>${sectors[id].name}</span><strong>${converted} / ${sites.length} rebuilt</strong>${converted===sites.length ? symbol('check') : ''}</li>`).join('');
   const modern = Object.keys(sectors).map(id=>[id,districtModernProgress(state,id)])
-    .filter(([,district])=>district.ready||district.converted>0);
+    .filter(([,district])=>district.converted>0);
   const civicProjects=Object.keys(modernDiscoveries);
   const civicCount=state.buildings.filter(pose=>Object.hasOwn(modernDiscoveries,pose.kind)).length;
   const civicGoals=state.buildings.some(pose=>pose.era===modernEra) ? `
@@ -850,7 +848,6 @@ function openMilestones() {
     <p>As more districts modernise, their usual challenges can uncover special projects. A mature town can discover them without a lucky roll if there’s room to build.</p>
     ${goals([{label:'Special projects built',current:civicCount,target:civicProjects.length}])}`:'';
   const modernGoals = modern.length ? `<h3 class="milestone-next">Modern districts</h3>
-    <p>Finish a district’s Industrial rebuilds, then take its usual challenge. Roads upgrade with the district.</p>
     <ul class="milestone-goals">${modern.map(([id,district])=>`
       <li><span>${sectors[id].name}</span><strong>${district.converted
         ? `${district.converted} / ${district.sites.length} rebuilt` : 'Ready'}${district.converted===district.sites.length
@@ -861,13 +858,8 @@ function openMilestones() {
       <span data-symbol="leaf"></span>
       <div><small>${state.buildings.some(pose=>pose.era===modernEra)?'Modern work underway':'Village growth'}</small><strong>${progress.stage.title}</strong></div>
     </div>
-    ${timberworks ? `
-      <p>District upgrades can rebuild existing sites in Medieval style.</p>
-      <h3 class="milestone-next">Industrial Timberworks</h3>
-      ${timberworks.converted ? `<p>${timberworks.converted} of ${timberworks.sites.length} Timberworks sites rebuilt.</p>`
-        : timberworks.ready ? '<p>Timberworks is ready for its next era. Complete a district challenge to begin.</p>'
-          : goals(timberworks.goals)}
-      ${districtGoals ? '<h3 class="milestone-next">Industrial districts</h3><p>Districts can start Industrial work at level 6 after finishing their Medieval rebuilds.</p><ul class="milestone-goals">'+districtGoals+'</ul>' : ''}
+    ${progress.ready ? `
+      ${districtGoals ? '<h3 class="milestone-next">Industrial districts</h3><ul class="milestone-goals">'+districtGoals+'</ul>' : ''}
       ${modernGoals}
       ${civicGoals}
       ` : `<h3 class="milestone-next">${progress.next.title}</h3>${goals(progress.goals)}`}`);
@@ -877,7 +869,9 @@ function openMilestones() {
 function openAdvisor() {
   const topic = activeTopic ?? 'welcome';
   advisorPrevious = advise(topic,state.language,advisorPrevious);
-  setDialog(`<h2 id="dialog-title">Rowan</h2><p lang="${advisorPrevious.language}">${advisorPrevious.message}</p>${topic === 'welcome'
+  const path=rowanPath(state,selected);
+  const pathMarkup=path ? `<p lang="${advisorPrevious.language}" id="rowan-era-hint">${rowanPathLine(path,advisorPrevious.language)}</p>` : '';
+  setDialog(`<h2 id="dialog-title">Rowan</h2><p lang="${advisorPrevious.language}">${advisorPrevious.message}</p>${pathMarkup}${topic === 'welcome'
     ? '<button id="rowan-action" class="primary-btn" type="button">Village guide</button>'
     : `<button id="rowan-action" class="primary-btn" type="button">Visit ${sectors[topic].name}</button>`}`);
   bind('rowan-action',() => {
