@@ -1,3 +1,5 @@
+import { plotRoads } from './plot-roads.js';
+import { spaceLandmarks } from './space-landmarks.js';
 import { bridgeLane, buildings, buildAreas, distance, goldStore, landPlots, riverAt, riverHalfWidth, settlementBounds, tradeRoad, workSites } from './definitions.js';
 
 const clearance = 0.46;
@@ -8,6 +10,17 @@ const roads = [
   [[.28, -24.8], [8.6, -24.75], [17, -24.6], [24.15, -25.05], [28.8, -26.5]],
 ];
 export const roadPaths = roads;
+export const branchRoadPaths = [
+    [[-10, 0],[-11,-2],[-11,-5.3]], [[8,0],[7,-2.9],[7,-4.8]],
+    [[13,-0.05],[12.5,-2.2],[12,-5]], [[-7,0.5],[-7,2.8],[-8,5.1],[-10.5,5.8]],
+    [[11,0.05],[12,1.7],[12,3.2],[11.4,5.4]], [[-23,0.84],[-27,0.6],[-30,0.3],[-31.95,-.55]],
+    [[17,-24.6],[15.3,-27.4],[13.8,-30.3]],
+    [[39.7,.1],[39.5,-2.8],[39.95,-5.77]],
+    [[38.2,.1],[39,3.7],[39.5,7.1]],
+    [[38,2.1],[34.9,5.9],[34.0,11.2],[35.2,13.1]],
+    [[1.4,40],[4.6,40.2],[8.6,40.6],[12.8,40.6]],
+    [[1.3,45],[-.9,44.5],[-3.2,45.1]],
+];
 const roadSegments = roads.flatMap(path => path.slice(1).map((end,i) => [path[i],end]));
 
 function segmentDistance(x, z, [ax, az], [bx, bz]) {
@@ -64,6 +77,24 @@ export function fieldSpots(pose) {
     edge: local(x * scale,Math.sign(z) * (depth + .71)),
     work: local(x * scale,Math.sign(z) * (depth - .16)),
   }));
+}
+
+// Rare outdoor commissions reserve the passable street surface as well as
+// doors and citizen routes. A small margin accounts for the renderer's curves.
+const sampleRoad = path => path.slice(1).flatMap(([bx,bz],i)=>{
+  const [ax,az]=path[i], count=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.26));
+  return Array.from({length:count+1},(_,j)=>({x:ax+(bx-ax)*j/count,z:az+(bz-az)*j/count}));
+});
+const mainRoadSamples=roadPaths.flatMap(sampleRoad), branchRoadSamples=branchRoadPaths.flatMap(sampleRoad);
+const plotRoadSamples=new Map();
+export function landmarkRoadClear(pose,ownedPlots) {
+  const box=footprint(pose);
+  if(mainRoadSamples.some(point=>containsPoint(box,point,1.48)) ||
+     branchRoadSamples.some(point=>containsPoint(box,point,.89)))return false;
+  return !plotRoads(ownedPlots).some(([id,,,points])=>{
+    if(!plotRoadSamples.has(id))plotRoadSamples.set(id,sampleRoad(points));
+    return plotRoadSamples.get(id).some(point=>containsPoint(box,point,.64));
+  });
 }
 
 function obstacles(placements) {
@@ -192,6 +223,7 @@ export function placementProblem(pose, placements, ownedPlots = []) {
   if (pose.x - width < left || pose.x + width > right || pose.z - depth < top || pose.z + depth > bottom) {
     return Object.hasOwn(landPlots,pose.sector) ? 'Keep the whole building in the plot’s clearing.' : 'Keep the whole building inside its district.';
   }
+  if (Object.hasOwn(spaceLandmarks,pose.kind) && !landmarkRoadClear(pose,ownedPlots)) return 'Keep the landmark clear of the road.';
   const others = placements.filter(item => item.id !== pose.id);
   const spacingBox = footprint(pose,.26);
   if (others.some(item => overlaps(spacingBox,footprint(item,.26)))

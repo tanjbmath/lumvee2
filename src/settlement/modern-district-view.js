@@ -18,13 +18,13 @@ const palettes = {
 
 // Rendering only. Contact pulses are driven by the citizen work cycle, not a
 // separate production timer. The view's owner collects both geometry/material.
-function installResponse(group, pose, site, people, visual, {anchor, cargo}) {
+function installResponse(group, pose, site, people, visual, {anchor, cargo}, future = false) {
   if (!visual || !people) return () => {};
-  const isFlow = ['field', 'secondField', 'farmWell', 'nursery'].includes(site);
+  const isFlow = ['field', 'secondField', 'farmWell', 'nursery'].includes(site) || (future && site==='cabin');
   const geometry = isFlow
     ? new THREE.TorusGeometry(.054, .009, 4, 12)
     : new THREE.OctahedronGeometry(.051);
-  const material = new THREE.MeshBasicMaterial({ color: palettes[site] });
+  const material = new THREE.MeshBasicMaterial({ color: future ? (isFlow ? '#84e3db' : '#ffd888') : palettes[site] });
   const irrigates = site==='field' || site==='secondField';
   const particles = ownMaterials(new THREE.InstancedMesh(geometry, material, irrigates ? 8 : 5));
   particles.name = 'Modern work response';
@@ -95,12 +95,16 @@ export function installModernDistrict(pose, group, _object, people, visual) {
     || supportDistrict(site, model, width, depth);
   if (!placed) return null;
   bakeModernArt(model, group);
+  return installDistrictStation(pose, group, people, visual);
+}
+
+export function installDistrictStation(pose, group, people, visual, future = false) {
   const station = modernWorkStation(pose);
   if (!station) return () => {};
   // Unrotate the authored station's world position; the building root applies
   // the same rotation after installation. Construction and preview also reuse it.
   const dx = station.facing.x-pose.x, dz = station.facing.z-pose.z;
   const c = Math.cos(pose.angle), s = Math.sin(pose.angle);
-  const stationArt = modernStationArt(site, group, c*dx-s*dz, s*dx+c*dz);
-  return installResponse(group, pose, site, people, visual, stationArt);
+  const stationArt = modernStationArt(station.kind, group, c*dx-s*dz, s*dx+c*dz, future);
+  return installResponse(group, pose, station.kind, people, visual, stationArt, future);
 }

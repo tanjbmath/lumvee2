@@ -10,10 +10,10 @@ import { smithYard, smithPoint, smithPhases, smithLocalPhases, smithPayload } fr
 import { barrowReward, barrowPhases, barrowMoving, planBarrow } from './logistics.js';
 import { sawReward, sawPhases } from './carpentry.js';
 import { fishingReward, fishingPhases, fishingAtBank, fishingWithRod, fishingWithCargo, fishingPlan } from './fishing.js';
-import { buildingName, industrialEra, isIndustrialOrLater, modernEra } from './building-eras.js';
+import { buildingName, industrialEra, isIndustrialOrLater, isModernOrLater, spaceEra } from './building-eras.js';
 import { millPhases, millPoint, millStations, millTimes } from './industrial-work.js';
 import { industrialService, industrialServicePhases } from './industrial-services.js';
-import { modernWorkPhases, modernWorkSpecs, modernWorkStation, modernWorkVisual } from './modern-work.js';
+import { modernWorkPhases, modernWorkStation, modernWorkVisual } from './modern-work.js';
 
 export const roster = [
   { id: 'moss', name: 'Moss', role: 'chop', sector: 'industry', model: 'hero', tint: '#ffe0ac', x: -15, z: -8.3, speed: 2.2 },
@@ -982,7 +982,7 @@ export function createCitizens(state, random = Math.random) {
     const place = byId(person.placeId);
     const industrial = isIndustrialOrLater(place?.era);
     const modernWork = modernWorkVisual(place,person);
-    const modernSpec = modernWorkSpecs[modernWork?.kind];
+    const modernSpec = modernWork?.spec;
     const modernCargo = modernSpec?.cargo && (modernWork.stage==='approach' || (modernWork.stage==='prepare' && time<.55) || (modernWork.stage==='finish' && time>.55));
     const service = industrialServicePhases.includes(mode) ? industrialService(place)?.spec : null;
     const serviceCrate = service?.tool==='crate' && (mode==='industrialApproach' || time<.58);
@@ -1090,7 +1090,8 @@ export function createCitizens(state, random = Math.random) {
       case 'exportDrop': activity = `Unloading ${goods[role]} at Coppercross`; break;
       case 'build': activity = 'Working on a surprise project'; break;
       case 'social':
-        activity = place?.era===modernEra ? 'Enjoying a show at the community court'
+        activity = place?.era===spaceEra ? 'Watching the constellation lights'
+          : isModernOrLater(place?.era) ? 'Enjoying a show at the community court'
           : place?.era===industrialEra ? (role==='story'?'Performing at the bandstand':'Joining the bandstand performance')
           : role === 'story' ? 'Telling a story at the pavilion'
           : place?.kind === 'storyPavilion' ? 'Listening to a story'

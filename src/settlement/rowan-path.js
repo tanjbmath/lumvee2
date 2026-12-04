@@ -1,8 +1,8 @@
 import { sectors } from './definitions.js';
-import { eraPath, districtEras, districtEnteredEra, districtIndustrialProgress, districtMedievalProgress, districtModernProgress, eraEntry } from './progression.js';
+import { eraPath, districtEras, districtEnteredEra, districtIndustrialProgress, districtMedievalProgress, districtModernProgress, districtSpaceProgress, eraEntry } from './progression.js';
 
 const order=Object.keys(eraPath);
-const progress=[districtMedievalProgress,districtIndustrialProgress,districtModernProgress];
+const progress=[districtMedievalProgress,districtIndustrialProgress,districtModernProgress,districtSpaceProgress];
 
 // The selected district can ask about its own next era. When nothing is
 // selected, suggest an actionable first rebuild in the oldest unfinished era.
@@ -21,9 +21,9 @@ export function rowanPath(state, focus) {
 }
 
 const eraNames={
-  en:{medieval:'Medieval',industrial:'Industrial',modern:'Modern'},
-  ms:{medieval:'Zaman Pertengahan',industrial:'Zaman Perindustrian',modern:'Zaman Moden'},
-  zh:{medieval:'中世纪',industrial:'工业时代',modern:'现代'},
+  en:{medieval:'Medieval',industrial:'Industrial',modern:'Modern',space:'Space Era'},
+  ms:{medieval:'Zaman Pertengahan',industrial:'Zaman Perindustrian',modern:'Zaman Moden',space:'Zaman Angkasa'},
+  zh:{medieval:'中世纪',industrial:'工业时代',modern:'现代',space:'太空时代'},
 };
 const roles={
   en:{education:'Education',residential:'Housing',environment:'Environment',industry:'Industry',agriculture:'Farming',commerce:'Trade',healthcare:'Healthcare',entertainment:'Recreation'},

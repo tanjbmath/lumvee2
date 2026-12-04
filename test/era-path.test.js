@@ -40,7 +40,7 @@ test('the first completed site opens the branch, not a quiz or a queued project'
 
 test('the approved path has no dead ends from Medieval through Modern',()=>{
   const s=snapshot('forest');
-  for(const era of districtEras){
+  for(const era of districtEras.filter(era=>era!=='space')){
     const targets=Object.keys(eraPath);
     for(const sector of targets){
       const job=challenge(s,sector);

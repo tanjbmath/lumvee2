@@ -1,4 +1,4 @@
-import { modernSite } from './building-eras.js';
+import { modernSiteOrLater, spaceSite } from './building-eras.js';
 import { buildings } from './definitions.js';
 import { millPoint } from './industrial-work.js';
 
@@ -17,9 +17,24 @@ export const modernWorkSpecs = {
   clinic: {side:-.3, task:'Packing a first-aid supply kit', motion:'pick', finish:'drop', time:2.5, after:'careSupplies'},
 };
 
+const spaceTasks = {
+  workshop: {task:'Tuning a survey rover'},
+  cabin: {task:'Testing the rooftop water loop'},
+  field: {task:'Reading a soil sensor in the grow arches'},
+  secondField: {task:'Testing water-smart crop beds'},
+  farmWell: {task:'Setting the irrigation controller'},
+  camp: {task:'Testing the constellation light controls'},
+  school: {task:'Testing how the observatory dome turns',motion:'talk',tool:null},
+  tradeStall: {task:'Weighing a cargo pod before dispatch'},
+  nursery: {task:'Checking a water filter',motion:'water',tool:'bucket'},
+  clinic: {task:'Packing supplies into a care pod'},
+};
+const spaceWorkSpecs = Object.fromEntries(Object.entries(spaceTasks)
+  .map(([kind,task])=>[kind,{...modernWorkSpecs[kind],...task}]));
+
 export function modernWorkStation(pose) {
-  const kind = modernSite(pose);
-  const spec = modernWorkSpecs[kind];
+  const kind = modernSiteOrLater(pose);
+  const spec = (spaceSite(pose) ? spaceWorkSpecs : modernWorkSpecs)[kind];
   if (!spec) return null;
   const {width,depth} = buildings[kind];
   const offset = spec.side * width;
@@ -37,5 +52,5 @@ export function modernWorkVisual(pose, person) {
   const swing = (person.elapsed % 1.35) / 1.35;
   const contact = stage==='work' && (station.spec.motion==='hammer'
     ? swing >= .48 && swing < .64 : progress >= .30 && progress < .74);
-  return { id:pose.id, kind:station.kind, stage, progress, contact, target:station.target, facing:station.facing };
+  return { id:pose.id, kind:station.kind, spec:station.spec, stage, progress, contact, target:station.target, facing:station.facing };
 }

@@ -1,5 +1,5 @@
 import {buildings,sectors} from './definitions.js';
-import {modernSite} from './building-eras.js';
+import {modernSiteOrLater} from './building-eras.js';
 import {makeNavigation} from './layout.js';
 
 export const modernEventKinds=Object.freeze(['kites','pollinators','prisms']);
@@ -34,7 +34,7 @@ export function activeModernTownEvent(state){
   const anchor=state.buildings.find(p=>p.id===event.siteId);
   // Moving the host safely ends an ambient show instead of leaving a prop
   // behind on a location the player may now be using for another building.
-  return anchor&&modernSite(anchor)===modernTownEvents[event.kind]?.site
+  return anchor&&modernSiteOrLater(anchor)===modernTownEvents[event.kind]?.site
     &&anchor.x===event.siteX&&anchor.z===event.siteZ&&anchor.angle===event.siteAngle ? event : null;
 }
 
@@ -47,7 +47,7 @@ export function modernEventGroundClear(state,event){
 function eventSpot(state,kind){
   const spec=modernTownEvents[kind];
   if(!spec)return null;
-  const pose=state.buildings.find(p=>modernSite(p)===spec.site);
+  const pose=state.buildings.find(p=>modernSiteOrLater(p)===spec.site);
   if(!pose)return null;
   const nav=makeNavigation(occupiedForEvents(state),state.ownedPlots,spec.radius);
   const {width,depth}=buildings[pose.kind];
@@ -73,7 +73,7 @@ export function tryModernTownEvent(state,cycle,originalGap,legacyActive){
   const {seed,serial,nextAt}=cycle;
   if(legacyActive||!serial||serial%2===0||state.modernTownEvent?.serial===serial
     ||nextAt-state.time>originalGap-70||nextAt-state.time<minGap
-    ||!state.buildings.some(p=>modernSite(p)))return;
+    ||!state.buildings.some(p=>modernSiteOrLater(p)))return;
   const rotation=(Math.floor(serial/2)+(seed%modernEventKinds.length))%modernEventKinds.length;
   const order=modernEventKinds.map((_,i)=>modernEventKinds[(i+rotation)%modernEventKinds.length]);
   const previous=state.modernTownEvent?.kind;
