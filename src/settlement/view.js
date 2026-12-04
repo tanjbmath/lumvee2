@@ -1,4 +1,8 @@
+import {installModernDistrict} from './modern-district-view.js';
+import {installEraRoads,pavingScene} from './era-roads.js';
 import {meteorFlights} from './town-event-cycle.js';
+import {activeModernTownEvent,modernEventGroundClear} from './modern-town-events.js';
+import {createModernTownEventVisual} from './modern-town-event-visual.js';
 import { constructionMaterial } from './construction-material.js';
 import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
 import { createSantaVisual } from './santa-visual.js';
@@ -16,7 +20,7 @@ import { occupied } from './simulation.js';
 import { createMedievalWardrobe } from './medieval-citizens.js';
 import { createTownIncidentScene } from './town-incident-scene.js';
 import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
-import { eraModel, industrialEra, industrialOpenSite, medievalEra } from './building-eras.js';
+import { eraModel, industrialEra, industrialOpenSite, medievalEra, modernEra, modernSite } from './building-eras.js';
 import { industrialAssets, installIndustrialSite } from './industrial-view.js';
 import { coveredSites, installIndustrialDistrict } from './industrial-district-view.js';
 import { createFreightRail, railAssets } from './freight-rail-view.js';
@@ -124,6 +128,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   sun.shadow.normalBias = .055;
   scene.add(sun,sun.target,hemi);
   const water = addLandscape(scene);
+  const roads=installEraRoads(scene);
   const decor = landscapeDecor();
 
   const names = new Set([
@@ -575,7 +580,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     scene.remove(group);
     const materials = new Set();
     group.traverse(node => {
-      if (node.userData.ownsGeometry) node.geometry.dispose();
+      if (node.userData.ownsGeometry) {
+        if(node.isInstancedMesh)node.dispose();
+        node.geometry.dispose();
+      }
       if (node.userData.ownsMaterial) {
         for (const material of [node.material].flat()) materials.add(material);
       }
@@ -739,6 +747,30 @@ export async function createSettlementView(container, state, village, {showPlaye
     const mesh = new THREE.Group();
     group.add(mesh);
     const crops = style === 'field' ? addField(mesh, pose) : null;
+    if(modernSite(pose)){
+      let animate=installModernDistrict(pose,mesh,object,village.people,village.visual);
+      const waiting=pose.kind==='joinery'
+        ? ['industrial/roller','woodPlankStack'].filter(asset=>!extras.has(asset)) : [];
+      waiting.forEach(wantExtra);
+      if (pose.kind==='joinery' && !waiting.length) {
+        const machinery=installIndustrialSite(pose,mesh,{
+          extras,object,modern:true,
+          workerAtMill:id=>village.people.find(person=>person.id==='wren' && person.placeId===id),
+          frontOpen:village.millFrontOpen,dust:point=>particles.emit(point,'#e8bb76',4),
+        });
+        animate=machinery.animate;
+      }
+      if (pose.kind==='orchard') plantOrchard(mesh,1);
+      let light=null, ore=null;
+      if (pose.kind==='lanternPost') {
+        light=new THREE.PointLight('#ffe2a3',0,6,2);
+        light.position.set(0,1.77,.38);
+        mesh.add(light);
+      }
+      if (pose.kind==='smithYard') ore=object('flint',.28,mesh,0,0,.51);
+      setPosition(mesh,pose);
+      return {mesh,crops,animate,light,ore,level:pose.level,era:pose.era,windows:[],waiting};
+    }
     const orchard = style === 'orchard';
     const pasture=pose.kind==='pasture';
     const farmDressing=medievalSunmeadowKind(pose,sunmeadowMedieval);
@@ -968,7 +1000,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     setPosition(mesh, pose);
     scene.add(mesh);
     const eraAsset = eraModel(pose);
-    if (eraAsset && eraAsset!=='industrial/open') wantExtra(eraAsset);
+    if (eraAsset && eraAsset!=='industrial/open' && pose.era!==modernEra) wantExtra(eraAsset);
     if (pose.era===industrialEra) industrialAssets(pose).forEach(wantExtra);
     if(pose.kind==='lanternPost')wantExtra('lanternPost');
     if(pose.kind==='smithYard')wantExtra('anvil');
@@ -1222,6 +1254,20 @@ export async function createSettlementView(container, state, village, {showPlaye
     fiddleActor.draw(dt,Math.abs(projection.x)<1.3&&Math.abs(projection.y)<1.3,state.time,reduceMotion.matches,age);
   }
 
+  let modernEventVisual=null,modernEventKey=null,modernEventLayout=-1;
+  function syncModernEvent(){
+    if(!showPlayerAvatar)return;
+    const event=activeModernTownEvent(state);
+    const nextKey=event?event.kind+':'+event.startedAt:null;
+    if(nextKey!==modernEventKey||modernEventLayout!==incidentLayout){
+      const clear=event&&modernEventGroundClear(state,event);
+      if(!clear||nextKey!==modernEventKey){modernEventVisual?.dispose();modernEventVisual=null;}
+      if(clear&&!modernEventVisual)modernEventVisual=createModernTownEventVisual(scene,event,elevation);
+      modernEventKey=nextKey;modernEventLayout=incidentLayout;
+    }
+    if(event)modernEventVisual?.draw(state.time-event.startedAt,reduceMotion.matches);
+  }
+
   const followMarker = new THREE.Mesh(new THREE.RingGeometry(.49,.58,32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color:'#ffe092', side:THREE.DoubleSide }));
   followMarker.visible = false;
@@ -1257,6 +1303,35 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
   }
 
+  // A single representative road worker makes the paving readable. The
+  // real builder's delivery starts it; this visual neither claims a worker
+  // slot nor can delay a project. The road and animation never enter a save.
+  let roadCrew=null,roadCrewId=null,roadTask=null;
+  function syncRoadCrew(dt){
+    const task=roadTask;
+    if(!task){
+      if(roadCrew)roadCrew.group.visible=false;
+      roadCrewId=null;
+      return;
+    }
+    roadCrew??=makeActor(scene,{id:'road-paver',model:'guardian',role:'builder',facing:task.facing,tint:'#ffe6b8'},assets);
+    const {group,clips,tools,mixer}=roadCrew;
+    const floor=elevation(task.x,task.z);
+    projection.set(task.x,floor+.8,task.z).project(camera);
+    group.visible=Math.abs(projection.x)<1.18&&Math.abs(projection.y)<1.18;
+    if(!group.visible)return;
+    group.position.set(task.x,floor,task.z);
+    group.rotation.y=task.facing;
+    const action=reduceMotion.matches?clips.idle:clips.hammer;
+    if(roadCrewId!==task.jobId||roadCrew.running!==action){
+      roadCrew.running?.stop();action.reset().play();
+      if(!reduceMotion.matches)action.setDuration(.94);
+      roadCrew.running=action;roadCrewId=task.jobId;
+    }
+    tools.get('mallet').visible=!reduceMotion.matches;
+    mixer.update(reduceMotion.matches?0:dt);
+  }
+
   function render(dt, interacting = false, animationDt = dt) {
     if (playerWalk && dt) playerWalk.step(dt);
     if (followed && dt) updateFollow(dt);
@@ -1266,10 +1341,13 @@ export async function createSettlementView(container, state, village, {showPlaye
     dirty = false;
     baseTime = state.time;
     syncBuildings();
+    if(roads.sync(state)){shadowDirty=true;roadTask=pavingScene(state);}
+    syncRoadCrew(dt);
     syncPlayerAvatar();
     syncSanta(dt);
     syncDuckling();
     syncTownMoment(dt);
+    syncModernEvent();
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
     while (people.length < village.people.length) {

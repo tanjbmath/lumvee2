@@ -1,4 +1,4 @@
-import { industrialEra } from './building-eras.js';
+import { isIndustrialOrLater } from './building-eras.js';
 
 export const incidentTiming = {
   first: [115, 205],
@@ -55,7 +55,7 @@ export function incidentChance(state,kind) {
   const {sector,chance,support} = townIncidents[kind];
   const levelGap = Math.max(0,readiness.level-state.districts[sector].level);
   const prepared = state.buildings.some(site=>support.includes(site.kind));
-  const saferWorkshop = kind==='fire' && state.buildings.some(site=>site.id==='shop'&&site.era===industrialEra);
+  const saferWorkshop = kind==='fire' && state.buildings.some(site=>site.id==='shop'&&isIndustrialOrLater(site.era));
   return (chance + levelGap*readiness.perMissingLevel + (prepared ? 0 : readiness.missingSupport)) * (saferWorkshop ? .78 : 1);
 }
 
@@ -63,7 +63,7 @@ function spendRecoveryCost(state, spec) {
   const district = state.districts[spec.sector];
   const matureLevels = Math.max(0,district.level-2);
   const earlyScale = district.level === 1 ? 1 : 1+recoveryBudget.earlyGrowth;
-  const industry = matureLevels > 0 && state.buildings.some(site=>site.id===spec.site && site.era===industrialEra);
+  const industry = matureLevels > 0 && state.buildings.some(site=>site.id===spec.site && isIndustrialOrLater(site.era));
   const scale = (earlyScale + matureLevels*recoveryBudget.growthPerLevel*spec.severity)
     * (industry ? recoveryBudget.industrialScale : 1);
   const prosperity = matureLevels > 0 ? Math.min(1,state.gold/recoveryBudget.prosperityGold) : 0;

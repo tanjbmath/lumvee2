@@ -1,6 +1,7 @@
 import {tuning} from './definitions.js';
 import {activeSantaVisit,startSantaVisit} from './santa-visit.js';
 import {activeDucklingVisit,startDucklingVisit,ducklingRoute} from './duckling-visit.js';
+import {tryModernTownEvent} from './modern-town-events.js';
 import {activeTownMoment,inviteTownMoment,startTownMoment,fiddlerClearing} from './town-moments.js';
 
 const kinds=Object.freeze(['santa','duckling','fiddler','star']);
@@ -50,7 +51,12 @@ export function advanceTownEventCycle(state,random=Math.random){
     return;
   }
   // Active legacy encounters finish uninterrupted. No event stacks on them.
-  if(state.time<cycle.nextAt||moment||activeSantaVisit(state)||activeDucklingVisit(state))return;
+  const legacyActive=Boolean(moment||activeSantaVisit(state)||activeDucklingVisit(state));
+  if(state.time<cycle.nextAt){
+    tryModernTownEvent(state,cycle,delay(cycle.seed,cycle.serial,later),legacyActive);
+    return;
+  }
+  if(legacyActive)return;
   const {seed,serial}=cycle, next=(serial+1)%maxSerial;
   let kind=townEventKind(seed,serial);
   // If a heavily edited layout has no walkable route, use a sky encounter.
