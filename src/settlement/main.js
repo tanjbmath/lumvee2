@@ -1,3 +1,4 @@
+import { modernDiscoveries } from './modern-discoveries.js';
 import './style.css';
 import '../toy-ui.css';
 import './alderbrook-ui.css';
@@ -12,8 +13,8 @@ import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
 import { finishFirstShipmentGuide, firstPlayStage, firstReadyDistrict, firstShipmentCart, isGuideWorker, watchFirstTask } from './first-play.js';
 import { animalRewards } from './roaming-animals.js';
-import { districtIndustrialProgress, forestProgress, timberworksProgress } from './progression.js';
-import { buildingName, industrialEra, medievalEra } from './building-eras.js';
+import { districtIndustrialProgress, districtModernProgress, forestProgress, timberworksProgress } from './progression.js';
+import { buildingName, industrialEra, medievalEra, modernEra, isIndustrialOrLater } from './building-eras.js';
 import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
 import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
@@ -21,6 +22,10 @@ import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, n
 import { cartPosition, marketCapacity, marketOpen, collectionReady, railServiceOpen, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
 import { bindVisits } from './visit-ui.js';
+import { acceptSantaGift, activeSantaVisit } from './santa-visit.js';
+import { activeDucklingVisit, helpDuckling } from './duckling-visit.js';
+import {activeTownMoment, inviteTownMoment, owlcrestSky} from './town-moments.js';
+import {shootingStarFact} from './shooting-star-facts.js';
 import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,renameAvatar,restoreAvatar} from './avatar-profile.js';
 
 const el = id => document.getElementById(id);
@@ -47,7 +52,7 @@ const watchTask = watchFirstTask();
 let coachWorker, coachDistrict, coachCart, watchedDistrict;
 let selected = null, citizen = null, design = false, draft = null, draftIssue = '';
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
-let pendingSave = null;
+let pendingSave = null, santaPending=false;
 let layoutUndo = null;
 let draftFromStore = false, placementPending = false, draftSites = [];
 let leavingForFamily = false, allowUnsyncedExit = false, avatarPurchasePending=false;
@@ -355,7 +360,7 @@ async function purchasePlotItem(id, owned) {
 
 function setDesign(enabled) {
   if(placementPending)return;
-  if (enabled) clearCitizen();
+  if (enabled) {clearCitizen();view.cancelEventCamera();closeSkyNote();stopFiddlerTune();}
   else layoutUndo = null;
   design = enabled;
   if (!design) cancelDraft(false);
@@ -555,6 +560,7 @@ function undoLastMove() {
 }
 
 function setDialog(html, embedded = false) {
+  stopFiddlerTune();
   el('dialog-content').innerHTML = html;
   dialog.classList.toggle('quiz-frame',embedded);
   if (!dialog.open) {
@@ -830,11 +836,25 @@ function openMilestones() {
       const status = converted ? `${converted} / ${sites.length} rebuilt` : ready ? 'Ready' : 'Preparing';
       return `<li><span>${sectors[id].name}</span><strong>${status}</strong>${converted===sites.length && converted>0 ? symbol('check') : ''}</li>`;
     }).join('') : '';
+  const modern = Object.keys(sectors).map(id=>[id,districtModernProgress(state,id)])
+    .filter(([,district])=>district.ready||district.converted>0);
+  const civicProjects=Object.keys(modernDiscoveries);
+  const civicCount=state.buildings.filter(pose=>Object.hasOwn(modernDiscoveries,pose.kind)).length;
+  const civicGoals=state.buildings.some(pose=>pose.era===modernEra) ? `
+    <h3 class="milestone-next">Civic discoveries</h3>
+    <p>As more districts modernise, their usual challenges can uncover special projects. A mature town can discover them without a lucky roll if there’s room to build.</p>
+    ${goals([{label:'Special projects built',current:civicCount,target:civicProjects.length}])}`:'';
+  const modernGoals = modern.length ? `<h3 class="milestone-next">Modern districts</h3>
+    <p>Finish a district’s Industrial rebuilds, then take its usual challenge. Roads upgrade with the district.</p>
+    <ul class="milestone-goals">${modern.map(([id,district])=>`
+      <li><span>${sectors[id].name}</span><strong>${district.converted
+        ? `${district.converted} / ${district.sites.length} rebuilt` : 'Ready'}${district.converted===district.sites.length
+        ? symbol('check') : ''}</strong></li>`).join('')}</ul>` : '';
   setDialog(`
     <h2 id="dialog-title">Village milestones</h2>
     <div class="milestone-current">
       <span data-symbol="leaf"></span>
-      <div><small>Forest Epoch</small><strong>${progress.stage.title}</strong></div>
+      <div><small>${state.buildings.some(pose=>pose.era===modernEra)?'Modern work underway':'Village growth'}</small><strong>${progress.stage.title}</strong></div>
     </div>
     ${timberworks ? `
       <p>District upgrades can rebuild existing sites in Medieval style.</p>
@@ -843,6 +863,8 @@ function openMilestones() {
         : timberworks.ready ? '<p>Timberworks is ready for its next era. Complete a district challenge to begin.</p>'
           : goals(timberworks.goals)}
       ${districtGoals ? '<h3 class="milestone-next">Industrial districts</h3><p>Districts can start Industrial work at level 6 after finishing their Medieval rebuilds.</p><ul class="milestone-goals">'+districtGoals+'</ul>' : ''}
+      ${modernGoals}
+      ${civicGoals}
       ` : `<h3 class="milestone-next">${progress.next.title}</h3>${goals(progress.goals)}`}`);
   fillSymbols(el('dialog-content'));
 }
@@ -989,8 +1011,9 @@ function updateFirstPlay() {
 function updateStats() {
   updateCitizen();
   const epochLabel = document.querySelector('.epoch-name');
-  const epoch = state.buildings.some(pose=>pose.era===industrialEra && pose.sector!=='industry') ? 'Industrial Epoch'
-    : state.buildings.some(pose=>pose.era===industrialEra) ? 'Industrial Timberworks'
+  const epoch = state.buildings.some(pose=>pose.era===modernEra) ? 'Industrial & Modern'
+    : state.buildings.some(pose=>isIndustrialOrLater(pose.era) && pose.sector!=='industry') ? 'Industrial Epoch'
+    : state.buildings.some(pose=>isIndustrialOrLater(pose.era)) ? 'Industrial Timberworks'
     : state.buildings.some(pose=>pose.era===medievalEra) ? 'Forest & Medieval' : 'Forest Epoch';
   if (epochLabel.textContent!==epoch) epochLabel.textContent=epoch;
   const gold = el('gold'), total = count(state.gold);
@@ -1087,8 +1110,147 @@ function updateIncident() {
   el('incident-icon').innerHTML = symbol(spec.icon);
 }
 
+async function claimSanta(){
+  const visit=activeSantaVisit(state);
+  if(santaPending||!visit||visit.claimedAt!=null||design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
+  santaPending=true;
+  try{
+    const result=await storage.transact(village.snapshot,()=>acceptSantaGift(state,visit.startedAt));
+    if(result?.full){notice('Your treasury is already full.');return;}
+    if(!result?.gold)return;
+    view.santaGiftVisual();
+    updateStats();
+    notice(`Santa left a pouch. +${count(result.gold)} Gold!`);
+    chime([523,659,784]);
+  }catch{
+    notice('That gift could not be saved.');
+  }finally{santaPending=false;}
+}
+
+function positionSantaGift(){
+  const button=el('santa-gift'),visit=activeSantaVisit(state),person=view.santaVisitor();
+  let point;
+  if(person&&visit?.claimedAt===null&&!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily){
+    point=view.project(person.x,person.z,2.13);
+  }
+  const visible=Boolean(point?.visible && point.y>88 && point.y<world.clientHeight-92
+    && point.x>32 && point.x<world.clientWidth-54);
+  button.hidden=!visible;
+  if(visible)button.style.transform=`translate3d(${Math.round(point.x+5)}px,${Math.round(point.y-35)}px,0)`;
+}
+
+let watchingDuckling=null;
+function guideDuckling(){
+  const visit=activeDucklingVisit(state),person=view.lostDuckling();
+  if(!visit||!person||design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
+  if(!helpDuckling(state,visit.startedAt))return;
+  watchingDuckling=visit.startedAt;
+  clearCitizen(false);
+  if(selected)clearDistrict();
+  view.followCitizen(person);
+  const button=el('help-duckling');
+  if(document.activeElement===button)world.focus({preventScroll:true});
+  button.hidden=true;
+  void save();
+}
+
+function positionDuckling(){
+  const visit=activeDucklingVisit(state),person=view.lostDuckling(),button=el('help-duckling');
+  if(watchingDuckling!=null&&visit?.startedAt!==watchingDuckling)watchingDuckling=null;
+  if(watchingDuckling!=null&&person?.reunited){
+    watchingDuckling=null;
+    notice('The duckling found its family!');
+    chime([587,740,880]);
+  }
+  const point=person&&visit?.helpedAt===null&&!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily
+    ? view.project(person.x,person.z,1.25) : null;
+  button.hidden=!(point?.visible&&point.y>96&&point.y<world.clientHeight-82&&point.x>18&&point.x<world.clientWidth-30);
+  if(!button.hidden)button.style.transform=`translate3d(${Math.round(Math.min(world.clientWidth-48,point.x+8))}px,${Math.round(point.y-42)}px,0)`;
+}
+
+let playedFiddlerAt=null;
+function actOnTownMoment(kind){
+  if(design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
+  const event=activeTownMoment(state);
+  const actor=kind==='fiddler'?view.travellingFiddler():null;
+  if(event?.kind!==kind||(kind==='fiddler'&&!actor))return;
+  if(kind==='star'&&!inviteTownMoment(state,kind,event.startedAt))return;
+  clearCitizen(false);
+  if(selected)clearDistrict();
+  const button=el(kind==='fiddler'?'invite-fiddler':'watch-star');
+  if(document.activeElement===button)world.focus({preventScroll:true});
+  button.hidden=true;
+  if(actor){view.followCitizen(actor);return;}
+  const index=Math.floor(event.ordinal/2);
+  const language=state.language==='mixed'?['en','ms','zh'][(index+Math.floor(index/3))%3]:state.language;
+  const fact=shootingStarFact(index,language);
+  view.lookToOwlcrest();
+  el('owlcrest-fact-title').textContent=fact.title;
+  el('owlcrest-fact-copy').textContent=fact.text;
+  for(const id of ['owlcrest-fact-title','owlcrest-fact-copy'])el(id).lang=language==='zh'?'zh-Hans':language;
+  el('owlcrest-fact').hidden=false;
+  void save();
+}
+
+function closeSkyNote(focus=false){
+  const panel=el('owlcrest-fact');
+  if(focus&&panel.contains(document.activeElement))world.focus({preventScroll:true});
+  panel.hidden=true;
+}
+
+function positionTownMoments(){
+  const event=activeTownMoment(state),available=!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily;
+  const fiddler=el('invite-fiddler'),star=el('watch-star');
+  const actor=event?.kind==='fiddler'?view.travellingFiddler():null;
+  const fiddlePoint=actor?view.project(actor.x,actor.z,2.2):null;
+  if(available&&fiddlePoint?.visible&&event.invitedAt!=null&&event.startedAt!==playedFiddlerAt
+    &&state.time-event.invitedAt<8&&!muted&&audio?.state==='running'){
+    playedFiddlerAt=event.startedAt;
+    playFiddlerTune();
+  }
+  fiddler.hidden=!(available&&actor&&!view.fiddlerInFocus());
+  star.hidden=!(available&&event?.kind==='star'&&event.invitedAt==null);
+  const place=(button,point)=>{
+    if(!point?.visible||point.y<143||point.y>world.clientHeight-140||point.x<24||point.x>world.clientWidth-52){
+      // An off-screen visitor stays discoverable, but only while here.
+      button.style.transform='translate3d(12px, 112px, 0)';
+    }else button.style.transform=`translate3d(${Math.round(point.x+9)}px,${Math.round(point.y-39)}px,0)`;
+  };
+  if(!fiddler.hidden)place(fiddler,fiddlePoint);
+  if(!star.hidden)place(star,view.project(owlcrestSky.x,owlcrestSky.z,5));
+}
+
+// A short original tune; honor the town's sound setting and use no audio fetches.
+let fiddleVoices=[];
+function stopFiddlerTune(){
+  for(const tone of fiddleVoices){try{tone.stop();}catch{}}
+  fiddleVoices=[];
+}
+function playFiddlerTune(){
+  if(muted||!audio||audio.state!=='running')return;
+  stopFiddlerTune();
+  const notes=[392,494,587,659,587,494,440,392,440,494,587,494,440,392,330,392];
+  const filter=audio.createBiquadFilter();
+  filter.type='lowpass';filter.frequency.value=1350;
+  filter.connect(audio.destination);
+  const start=audio.currentTime+.04;
+  notes.forEach((frequency,i)=>{
+    const voice=audio.createOscillator(),gain=audio.createGain(),t=start+i*.36;
+    voice.type='triangle';voice.frequency.value=frequency;
+    gain.gain.setValueAtTime(.0001,t);
+    gain.gain.exponentialRampToValueAtTime(i%4===0?.079:.056,t+.052);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+.32);
+    voice.connect(gain).connect(filter);voice.start(t);voice.stop(t+.34);
+    fiddleVoices.push(voice);
+    if(i===notes.length-1)voice.onended=()=>filter.disconnect();
+  });
+}
+
 function viewLabels() {
   visits?.labels();
+  positionSantaGift();
+  positionDuckling();
+  positionTownMoments();
   positionEditControls();
   let hint;
   if (!coach.hidden && !design && !dialog.open) {
@@ -1139,11 +1301,16 @@ function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
 async function start() {
   view = await createSettlementView(world,state,village);
   view.render(0);
+  bind('santa-gift',()=>{void claimSanta();});
+  bind('help-duckling',guideDuckling);
+  bind('invite-fiddler',()=>actOnTownMoment('fiddler'));
+  bind('watch-star',()=>actOnTownMoment('star'));
+  bind('close-owlcrest-fact',()=>closeSkyNote(true));
   visits=bindVisits({root,view,state,village,dialog,setDialog,notice,getAvatar:()=>avatarLook(state.avatar),
     canAct:()=>!design&&!dialog.open&&!leavingForFamily&&!visits?.visiting&&!document.hidden,
     wakeSector:sector=>{if(energize(state,sector))village.wakeDistrict(sector);},
     wakeCitizen:person=>village.tapCitizen(person),
-    onVisit:active=>{if(active){clearCitizen(false);clearDistrict();void syncProfile();}else{view.invalidate();updateStats();}}
+    onVisit:active=>{if(active){clearCitizen(false);clearDistrict();closeSkyNote();stopFiddlerTune();void syncProfile();}else{view.invalidate();updateStats();}}
   });
   updateStats();
   viewLabels();
@@ -1161,6 +1328,7 @@ async function start() {
     pan(dx,dy,single) {
       if (citizen && !single) return;
       clearCitizen(false);
+      view.cancelEventCamera(false);
       view.pan(dx,dy);
     },
     tap(x,y,type) {
@@ -1180,6 +1348,9 @@ async function start() {
       }
       const person = !design && view.citizenAt(x,y,type !== 'mouse');
       if (person) {
+        if(person.avatarKind==='santa'){void claimSanta();return;}
+        if(person.avatarKind==='duckling'){guideDuckling();return;}
+        if(person.avatarKind==='fiddler'){actOnTownMoment('fiddler');return;}
         chooseCitizen(person);
         return;
       }
@@ -1270,6 +1441,7 @@ async function start() {
     if (!window.AudioContext) return;
     audio ??= new AudioContext();
     muted = !muted;
+    if(muted)stopFiddlerTune();
     if (!muted) void audio.resume().then(() => chime([392,523]));
     el('sound').setAttribute('aria-pressed',String(!muted));
     el('sound').innerHTML = symbol(muted ? 'mute' : 'speaker');
@@ -1282,16 +1454,17 @@ async function start() {
     if (wasDesign) el('guide').focus();
   });
   window.addEventListener('message',event => { void completeLesson(event); });
-  document.addEventListener('visibilitychange',() => { if (document.hidden) void syncProfile(); });
+  document.addEventListener('visibilitychange',() => { if (document.hidden) {stopFiddlerTune();void syncProfile();} });
   window.addEventListener('pagehide',() => { void syncProfile(); });
   window.addEventListener('pageshow',() => { leavingForFamily = allowUnsyncedExit = false; });
   window.addEventListener('keydown',event => {
     if (dialog.open || event.key !== 'Escape') return;
+    if(!el('owlcrest-fact').hidden){closeSkyNote(true);return;}
     if(visits?.visiting){visits.stop();return;}
     if (draft) cancelDraft();
     else if (design) setDesign(false);
     else if (citizen) clearCitizen();
-    else clearDistrict();
+    else {view.cancelEventCamera();clearDistrict();}
   });
 
   let previous = performance.now(), latestStats = 0, lastSave = state.time;

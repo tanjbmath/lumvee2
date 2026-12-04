@@ -170,10 +170,7 @@ function addSea(scene, uniforms) {
   scene.add(new THREE.Mesh(geometry,material));
 }
 
-export function addLandscape(scene) {
-  scene.add(groundMesh());
-  for (const path of roadPaths) scene.add(pathMesh(path, 1.23, '#bd9863'));
-  for (const path of [
+export const branchRoadPaths = [
     [[-10, 0],[-11,-2],[-11,-5.3]], [[8,0],[7,-2.9],[7,-4.8]],
     [[13,-0.05],[12.5,-2.2],[12,-5]], [[-7,0.5],[-7,2.8],[-8,5.1],[-10.5,5.8]],
     [[11,0.05],[12,1.7],[12,3.2],[11.4,5.4]], [[-23,0.84],[-27,0.6],[-30,0.5],[-36,-2.6]],
@@ -183,7 +180,12 @@ export function addLandscape(scene) {
     [[38,2.1],[34.9,5.9],[34.0,11.2],[35.2,13.1]],
     [[1.4,40],[4.6,40.2],[8.6,40.6],[12.8,40.6]],
     [[1.3,45],[-.9,44.5],[-3.2,45.1]],
-  ]) scene.add(pathMesh(path, 0.63, '#b3a064'));
+];
+
+export function addLandscape(scene) {
+  scene.add(groundMesh());
+  for (const path of roadPaths) scene.add(pathMesh(path, 1.23, '#bd9863'));
+  for (const path of branchRoadPaths) scene.add(pathMesh(path, 0.63, '#b3a064'));
   const water = addRiver(scene);
   addSea(scene,water);
 

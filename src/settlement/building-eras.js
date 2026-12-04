@@ -1,7 +1,24 @@
 import { buildings, expansionBuildings, goldStore, healthClinic, sectors, startingBuildings } from './definitions.js';
 
+import { modernDiscoveries } from './modern-discoveries.js';
+import { modernSupport } from './modern-catalog.js';
+
 export const medievalEra = 'medieval';
 export const industrialEra = 'industrial';
+export const modernEra = 'modern';
+export const isIndustrialOrLater = era => era===industrialEra || era===modernEra;
+
+// Preserve the original anchor names and use the authored catalogue for supporting sites.
+const modernNames = {
+  ...Object.fromEntries(Object.entries(modernDiscoveries).map(([kind,{name}])=>[kind,name])),
+  ...Object.fromEntries(Object.entries(modernSupport).map(([kind,[name]])=>[kind,name])),
+  workshop:'Timberworks Repair Workshop', cabin:'Hearthside Roof Garden Homes',
+  field:'Sunmeadow Drip Field', secondField:'Sunmeadow Grow House',
+  farmWell:'Sunmeadow Water Station', camp:'Lantern Green Community Stage',
+  school:'Owlcrest Lens Lab', tradeStall:'Coppercross Dispatch Market',
+  nursery:'Fernbank Rain & Reuse Yard', clinic:'Willowrest Health Centre',
+};
+export const hasModernModel = kind => Object.hasOwn(modernNames,kind);
 const industrialModels = {
   joinery:'mill', workshop:'depot', sawmill:'depot', forge:'foundry', brassForge:'foundry', mine:'depot',
   cabin:'cottage', cottageRed:'rowhouse', cottageBlue:'villa', roseCottage:'gable', guestHouse:'hotel',
@@ -32,11 +49,15 @@ const industrialNames = {
 export const hasIndustrialModel = kind => Object.hasOwn(industrialModels,kind) || Object.hasOwn(industrialOpenSites,kind);
 export const industrialOpenSite = pose => pose.era === industrialEra ? industrialOpenSites[pose.kind] : undefined;
 const districtByKind = Object.fromEntries([
+  ...Object.entries(modernDiscoveries).map(([kind,{sector}])=>[kind,sector]),
   ...Object.entries(sectors).flatMap(([sector,{developments,mature}])=>[...developments,mature].map(kind=>[kind,sector])),
   ...[...startingBuildings,...expansionBuildings,healthClinic].map(({kind,sector})=>[kind,sector]),
   ['secondField','agriculture'], ['pasture','agriculture'], ['lanternPost','residential'], ['smithYard','industry'],
 ]);
-export const buildingName = pose => (pose?.era===industrialEra && industrialNames[pose.kind]) || buildings[pose?.kind]?.name;
+export const modernSite = pose => pose?.era===modernEra && hasModernModel(pose.kind)
+  && districtByKind[pose.kind]===pose.sector && !pose.id?.startsWith('store-') ? pose.kind : undefined;
+export const buildingName = pose => modernNames[modernSite(pose)]
+  || (pose?.era===industrialEra && industrialNames[pose.kind]) || buildings[pose?.kind]?.name;
 
 // The scene model can change while the site's kind, doors and simulation
 // footprint stay fixed. Open fields and standalone props keep their own art.
@@ -59,6 +80,8 @@ const medievalModels = {
 export const hasMedievalModel = kind => Object.hasOwn(medievalModels,kind);
 export function eraModel(pose) {
   if (pose.id?.startsWith('store-') || Object.hasOwn(goldStore,pose.kind)) return null;
+  const modern = modernSite(pose);
+  if (modern) return `modern/${modern}`;
   if (pose.era === industrialEra && hasIndustrialModel(pose.kind) && districtByKind[pose.kind]===pose.sector) {
     return industrialOpenSite(pose) ? 'industrial/open' : `industrial/${industrialModels[pose.kind]}`;
   }

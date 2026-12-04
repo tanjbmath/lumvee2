@@ -1,3 +1,4 @@
+import { modernDiscoveries } from './modern-discoveries.js';
 import { storeLandmarks } from './store-landmarks.js';
 import { storeEffectText } from './store-effects.js';
 
@@ -77,6 +78,7 @@ export const buildAreas = { ...sectors, ...landPlots };
 export const isPlotShelter = pose => Boolean(pose && landPlots[pose.sector]?.kind === pose.kind);
 
 export const buildings = {
+  ...Object.fromEntries(Object.entries(modernDiscoveries).map(([kind,{sector:_,...spec}])=>[kind,{...spec,model:'projectBase'}])),
   ...Object.fromEntries(Object.entries(storeLandmarks).map(([kind,{name,model,size,width,depth}]) =>
     [kind,{name,model,size,width,depth,style:'fair'}])),
   workshop: { name: 'Woodcutters’ shop', model: 'sawmill', size: 5.7, width: 4.6, depth: 4.2, style: 'work', indoor: true },

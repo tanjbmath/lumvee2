@@ -1,4 +1,17 @@
+import {installModernDistrict} from './modern-district-view.js';
+import {installEraRoads,pavingScene} from './era-roads.js';
+import {meteorFlights} from './town-event-cycle.js';
+import {activeModernTownEvent,modernEventGroundClear} from './modern-town-events.js';
+import {createModernTownEventVisual} from './modern-town-event-visual.js';
 import { constructionMaterial } from './construction-material.js';
+import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
+import { createSantaVisual } from './santa-visual.js';
+import { activeDucklingVisit, ducklingRoute, ducklingPose } from './duckling-visit.js';
+import { createDucklingVisual } from './duckling-visual.js';
+import {activeTownMoment, fiddlerClearing, fiddlerPose, owlcrestSky} from './town-moments.js';
+import {createFiddlerVisual} from './fiddler-visual.js';
+import {createShootingStarVisual} from './shooting-star-visual.js';
+import {installMedievalSunmeadow,medievalSunmeadowKind,sunmeadowHasMedievalDressing} from './medieval-sunmeadow.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
@@ -7,7 +20,7 @@ import { occupied } from './simulation.js';
 import { createMedievalWardrobe } from './medieval-citizens.js';
 import { createTownIncidentScene } from './town-incident-scene.js';
 import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
-import { eraModel, industrialEra, industrialOpenSite, medievalEra } from './building-eras.js';
+import { eraModel, industrialEra, industrialOpenSite, medievalEra, modernEra, modernSite } from './building-eras.js';
 import { industrialAssets, installIndustrialSite } from './industrial-view.js';
 import { coveredSites, installIndustrialDistrict } from './industrial-district-view.js';
 import { createFreightRail, railAssets } from './freight-rail-view.js';
@@ -115,6 +128,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   sun.shadow.normalBias = .055;
   scene.add(sun,sun.target,hemi);
   const water = addLandscape(scene);
+  const roads=installEraRoads(scene);
   const decor = landscapeDecor();
 
   const names = new Set([
@@ -566,7 +580,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     scene.remove(group);
     const materials = new Set();
     group.traverse(node => {
-      if (node.userData.ownsGeometry) node.geometry.dispose();
+      if (node.userData.ownsGeometry) {
+        if(node.isInstancedMesh)node.dispose();
+        node.geometry.dispose();
+      }
       if (node.userData.ownsMaterial) {
         for (const material of [node.material].flat()) materials.add(material);
       }
@@ -722,6 +739,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     return { mesh,structure,level:pose.level,era:pose.era,windows:[],waiting,light,animate };
   }
 
+  let sunmeadowMedieval=sunmeadowHasMedievalDressing(state.buildings);
   function buildingMesh(pose, group = scene) {
     const display = storeLandmark(pose.kind);
     if (display) return storeMesh(pose,display,group);
@@ -729,8 +747,33 @@ export async function createSettlementView(container, state, village, {showPlaye
     const mesh = new THREE.Group();
     group.add(mesh);
     const crops = style === 'field' ? addField(mesh, pose) : null;
+    if(modernSite(pose)){
+      let animate=installModernDistrict(pose,mesh,object,village.people,village.visual);
+      const waiting=pose.kind==='joinery'
+        ? ['industrial/roller','woodPlankStack'].filter(asset=>!extras.has(asset)) : [];
+      waiting.forEach(wantExtra);
+      if (pose.kind==='joinery' && !waiting.length) {
+        const machinery=installIndustrialSite(pose,mesh,{
+          extras,object,modern:true,
+          workerAtMill:id=>village.people.find(person=>person.id==='wren' && person.placeId===id),
+          frontOpen:village.millFrontOpen,dust:point=>particles.emit(point,'#e8bb76',4),
+        });
+        animate=machinery.animate;
+      }
+      if (pose.kind==='orchard') plantOrchard(mesh,1);
+      let light=null, ore=null;
+      if (pose.kind==='lanternPost') {
+        light=new THREE.PointLight('#ffe2a3',0,6,2);
+        light.position.set(0,1.77,.38);
+        mesh.add(light);
+      }
+      if (pose.kind==='smithYard') ore=object('flint',.28,mesh,0,0,.51);
+      setPosition(mesh,pose);
+      return {mesh,crops,animate,light,ore,level:pose.level,era:pose.era,windows:[],waiting};
+    }
     const orchard = style === 'orchard';
     const pasture=pose.kind==='pasture';
+    const farmDressing=medievalSunmeadowKind(pose,sunmeadowMedieval);
     const lamp=pose.kind==='lanternPost';
     const smith=pose.kind==='smithYard';
     let light=null, ore=null;
@@ -804,7 +847,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       light.position.copy(mesh.worldToLocal(center));
       mesh.add(light);
     }
-    if(pasture && !industrial){
+    if(pasture && !industrial && !farmDressing){
       object('fence',width,mesh,0,-depth/2,0);
       object('fence',depth,mesh,-width/2,0,0,Math.PI/2);
       object('fence',depth,mesh,width/2,0,0,Math.PI/2);
@@ -812,6 +855,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       object('fence',width*.33,mesh,-width*.33,depth/2,0);
       object('fence',width*.33,mesh,width*.33,depth/2,0);
     }
+    if(farmDressing)installMedievalSunmeadow(pose,mesh,farmDressing,object);
     if (orchard) plantOrchard(mesh,1);
     if (pose.id === 'green' && !industrial) {
       object('crate', .7, mesh, 1.7,1.1);
@@ -910,14 +954,15 @@ export async function createSettlementView(container, state, village, {showPlaye
     const fan = style === 'mill' ? structure?.getObjectByName(eraStructure ? 'Mill_Blades'
       : `building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
     const waiting = [pendingAsset,eraAsset && 'stonePath',entranceAsset,...industryWaiting].filter(asset=>asset && !extras.has(asset));
-    return { mesh, structure, crops, level: pose.level, era:pose.era, wheel, fan, light, ore, windows, waiting, animate };
+    return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate };
   }
   function syncBuildings() {
+    sunmeadowMedieval=sunmeadowHasMedievalDressing(state.buildings);
     for (const pose of state.buildings) {
       let entry = houses.get(pose.id);
       if (!entry) incidentLayout++;
       entry?.waiting.forEach(wantExtra);
-      if (!entry || entry.level !== pose.level || entry.era !== pose.era || entry.waiting.some(asset=>extras.has(asset))) {
+      if (!entry || entry.level !== pose.level || entry.era !== pose.era || entry.farmDressing !== medievalSunmeadowKind(pose,sunmeadowMedieval) || entry.waiting.some(asset=>extras.has(asset))) {
         if (entry) removeOwned(entry.mesh);
         entry = buildingMesh(pose);
         houses.set(pose.id,entry);
@@ -955,7 +1000,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     setPosition(mesh, pose);
     scene.add(mesh);
     const eraAsset = eraModel(pose);
-    if (eraAsset && eraAsset!=='industrial/open') wantExtra(eraAsset);
+    if (eraAsset && eraAsset!=='industrial/open' && pose.era!==modernEra) wantExtra(eraAsset);
     if (pose.era===industrialEra) industrialAssets(pose).forEach(wantExtra);
     if(pose.kind==='lanternPost')wantExtra('lanternPost');
     if(pose.kind==='smithYard')wantExtra('anvil');
@@ -1103,11 +1148,124 @@ export async function createSettlementView(container, state, village, {showPlaye
     playerStyle=key;playerActor?.dispose();
     playerActor=makeAvatarVisual(scene,assets,playerWalk.person,look);
   }
+  let santaWalk=null,santaActor=null,santaStarted=null;
+  const santaPlan=[
+    ['entertainment','Visiting Lantern Green'],['agriculture','Exploring the fields'],
+    ['industry','Passing the workshops'],['residential','Visiting Hearthside'],
+    ['commerce','Walking through the market'],['environment','Visiting Fernbank'],
+    ['healthcare','Visiting Willowrest'],['education','Passing the school'],
+  ];
+  function syncSanta(dt){
+    if(!showPlayerAvatar)return;
+    const visit=activeSantaVisit(state);
+    if(!visit || santaStarted!==visit.startedAt){
+      santaActor?.dispose();santaActor=null;santaWalk=null;santaStarted=visit?.startedAt??null;
+      if(visit){
+        santaWalk=createPlayerWalker(state,{beforeWalk:1.3,routePlan:santaPlan,
+          profile:{id:'santa-visitor',name:'Santa',avatarKind:'santa',x:1.6,z:1.1,facing:.26}});
+        santaActor=createSantaVisual(scene,assets,santaWalk.person);
+      }
+      shadowDirty=true;
+    }
+    if(!santaActor)return;
+    const person=santaWalk.person;
+    if(visit.claimedAt==null || state.time-visit.claimedAt>=santaGiftSeconds)santaWalk.step(dt);
+    else person.moving=false;
+    projection.set(person.x,walkingHeight(person.x,person.z)+.95,person.z).project(camera);
+    santaActor.draw(dt,Math.abs(projection.x)<1.24&&Math.abs(projection.y)<1.25,state.time,reduceMotion.matches);
+  }
+  function santaGiftVisual(){
+    if(!santaActor)return;
+    const drop=santaActor.giftAt(state.time);
+    if(!reduceMotion.matches)particles.emit(new THREE.Vector3(drop.x,walkingHeight(drop.x,drop.z)+.35,drop.z),'#ffd678',10,true);
+    dirty=true;shadowDirty=true;
+  }
+
   function drawAvatar(actor,dt){
     if(!actor)return;
     const p=actor.person;
     projection.set(p.x,walkingHeight(p.x,p.z)+.9,p.z).project(camera);
     actor.draw(dt,Math.abs(projection.x)<1.24&&Math.abs(projection.y)<1.25);
+  }
+
+  let duckActor=null, duckRoute=null, duckStarted=null, duckLayout='', duckReunitedAt=null, nextDuckLayout=0;
+  const duck={id:'lost-duckling',avatarKind:'duckling',x:0,z:0,moving:false,reunited:false};
+  function syncDuckling(){
+    if(!showPlayerAvatar)return;
+    const visit=activeDucklingVisit(state), id=visit?.startedAt??null;
+    if(id===null||duckStarted!==id){
+      if(followed===duck)stopFollowing(true);
+      duckActor?.dispose();duckActor=null;duckRoute=null;duckLayout='';duckStarted=id;duckReunitedAt=null;nextDuckLayout=0;
+    }
+    if(!visit)return;
+    // Recompute only when the layout changes. Save no meshes, transforms or routes.
+    if(state.time>=nextDuckLayout){
+      nextDuckLayout=state.time+.5;
+      const signature=JSON.stringify([state.ownedPlots,state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle]),
+        state.jobs.filter(j=>!j.upgrade).map(j=>[j.id,j.pose.kind,j.pose.x,j.pose.z,j.pose.angle])]);
+      if(signature!==duckLayout){duckLayout=signature;duckRoute=ducklingRoute(state);}
+    }
+    const pose=ducklingPose(duckRoute,visit,state.time);
+    if(!pose){
+      if(followed===duck)stopFollowing(true);
+      duckActor?.dispose();duckActor=null;
+      return;
+    }
+    duckActor??={...createDucklingVisual(scene),person:duck,height:1.13};
+    Object.assign(duck,pose.child,{reunited:pose.reunited});
+    if(pose.reunited&&duckReunitedAt==null)duckReunitedAt=state.time;
+    duckActor.draw(pose,state.time,reduceMotion.matches,duckReunitedAt!=null&&state.time-duckReunitedAt<1.1);
+  }
+
+  let fiddleActor=null,starVisual=null,momentId=null,fiddlePath=null,nextFiddleLayout=0,fiddleLayout='';
+  const fiddler={id:'travelling-fiddler',avatarKind:'fiddler',x:0,z:0,moving:false,facing:0};
+  function syncTownMoment(dt){
+    if(!showPlayerAvatar)return;
+    const event=activeTownMoment(state), id=event?.startedAt??null;
+    if(id!==momentId){
+      if(followed===fiddler)stopFollowing(true);
+      fiddleActor?.dispose();fiddleActor=null;starVisual?.dispose();starVisual=null;
+      fiddlePath=null;nextFiddleLayout=0;fiddleLayout='';momentId=id;
+    }
+    if(!event)return;
+    const age=event.invitedAt==null?null:state.time-event.invitedAt;
+    if(event.kind==='star'){
+      const elapsed=state.time-event.startedAt;
+      const flight=meteorFlights.find(t=>elapsed>=t&&elapsed<t+3.6);
+      if(flight!=null)starVisual??=createShootingStarVisual(scene,owlcrestSky);
+      starVisual?.draw(flight==null?-1:elapsed-flight,reduceMotion.matches);
+      return;
+    }
+    if(state.time>=nextFiddleLayout){
+      nextFiddleLayout=state.time+.5;
+      const signature=JSON.stringify([state.ownedPlots,state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle]),
+        state.jobs.filter(j=>!j.upgrade).map(j=>[j.id,j.pose.kind,j.pose.x,j.pose.z,j.pose.angle])]);
+      if(signature!==fiddleLayout){fiddleLayout=signature;fiddlePath=fiddlerClearing(state);}
+    }
+    const pose=fiddlerPose(fiddlePath,event,state.time);
+    if(!pose){
+      if(followed===fiddler)stopFollowing(true);
+      fiddleActor?.dispose();fiddleActor=null;
+      return;
+    }
+    Object.assign(fiddler,pose);
+    fiddleActor??=createFiddlerVisual(scene,assets,fiddler);
+    projection.set(fiddler.x,walkingHeight(fiddler.x,fiddler.z)+1,fiddler.z).project(camera);
+    fiddleActor.draw(dt,Math.abs(projection.x)<1.3&&Math.abs(projection.y)<1.3,state.time,reduceMotion.matches,age);
+  }
+
+  let modernEventVisual=null,modernEventKey=null,modernEventLayout=-1;
+  function syncModernEvent(){
+    if(!showPlayerAvatar)return;
+    const event=activeModernTownEvent(state);
+    const nextKey=event?event.kind+':'+event.startedAt:null;
+    if(nextKey!==modernEventKey||modernEventLayout!==incidentLayout){
+      const clear=event&&modernEventGroundClear(state,event);
+      if(!clear||nextKey!==modernEventKey){modernEventVisual?.dispose();modernEventVisual=null;}
+      if(clear&&!modernEventVisual)modernEventVisual=createModernTownEventVisual(scene,event,elevation);
+      modernEventKey=nextKey;modernEventLayout=incidentLayout;
+    }
+    if(event)modernEventVisual?.draw(state.time-event.startedAt,reduceMotion.matches);
   }
 
   const followMarker = new THREE.Mesh(new THREE.RingGeometry(.49,.58,32).rotateX(-Math.PI / 2),
@@ -1145,6 +1303,35 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
   }
 
+  // A single representative road worker makes the paving readable. The
+  // real builder's delivery starts it; this visual neither claims a worker
+  // slot nor can delay a project. The road and animation never enter a save.
+  let roadCrew=null,roadCrewId=null,roadTask=null;
+  function syncRoadCrew(dt){
+    const task=roadTask;
+    if(!task){
+      if(roadCrew)roadCrew.group.visible=false;
+      roadCrewId=null;
+      return;
+    }
+    roadCrew??=makeActor(scene,{id:'road-paver',model:'guardian',role:'builder',facing:task.facing,tint:'#ffe6b8'},assets);
+    const {group,clips,tools,mixer}=roadCrew;
+    const floor=elevation(task.x,task.z);
+    projection.set(task.x,floor+.8,task.z).project(camera);
+    group.visible=Math.abs(projection.x)<1.18&&Math.abs(projection.y)<1.18;
+    if(!group.visible)return;
+    group.position.set(task.x,floor,task.z);
+    group.rotation.y=task.facing;
+    const action=reduceMotion.matches?clips.idle:clips.hammer;
+    if(roadCrewId!==task.jobId||roadCrew.running!==action){
+      roadCrew.running?.stop();action.reset().play();
+      if(!reduceMotion.matches)action.setDuration(.94);
+      roadCrew.running=action;roadCrewId=task.jobId;
+    }
+    tools.get('mallet').visible=!reduceMotion.matches;
+    mixer.update(reduceMotion.matches?0:dt);
+  }
+
   function render(dt, interacting = false, animationDt = dt) {
     if (playerWalk && dt) playerWalk.step(dt);
     if (followed && dt) updateFollow(dt);
@@ -1154,7 +1341,13 @@ export async function createSettlementView(container, state, village, {showPlaye
     dirty = false;
     baseTime = state.time;
     syncBuildings();
+    if(roads.sync(state)){shadowDirty=true;roadTask=pavingScene(state);}
+    syncRoadCrew(dt);
     syncPlayerAvatar();
+    syncSanta(dt);
+    syncDuckling();
+    syncTownMoment(dt);
+    syncModernEvent();
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
     while (people.length < village.people.length) {
@@ -1310,7 +1503,7 @@ export async function createSettlementView(container, state, village, {showPlaye
         }
       }
     }
-    followMarker.visible = followed != null && (followed.avatarKind || !village.visual(followed).hidden);
+    followMarker.visible = followed != null && followed !== duck && followed !== fiddler && (followed.avatarKind || !village.visual(followed).hidden);
     if (followMarker.visible) {
       followMarker.position.set(followed.x,elevation(followed.x,followed.z) + .07,followed.z);
     }
@@ -1379,7 +1572,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     const x = clientX - left, y = clientY - top;
     const scale = height / (camera.top - camera.bottom);
     const candidates = [];
-    for (const actor of [...people,playerActor,guestActor]) {
+    for (const actor of [...people,playerActor,guestActor,santaActor,duckActor,fiddleActor]) {
       if (!actor?.group.visible) continue;
       const center = actor.group.position.clone();
       center.y += actor.height * (actor.person.resume === 'rise' && actor.person.phase === 'sleep' ? .28 : .55);
@@ -1454,9 +1647,15 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
   }
   function lookAt(x,z,detail) {
+    if(followed===duck||followed===fiddler)stopFollowing(false);
     target.set(x,0,z);
     if (detail) span = compact() ? 23 : 26;
     projectViewport();
+  }
+  function lookToOwlcrest(){
+    // An establishing shot without changing the user's zoom/orbit defaults.
+    yaw=.18;pitch=.77;
+    lookAt(owlcrestSky.x,owlcrestSky.z,true);
   }
   function resetCamera() {
     yaw = .18;
@@ -1466,18 +1665,20 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   function followCitizen(person) {
     if (followed === person) return;
-    returnView ??= { target:target.clone(),span };
+    returnView ??= { target:target.clone(),span,pitch };
     followed = person;
-    followSpan = compact() ? 8.8 : 11;
+    if(person===fiddler){pitch=.66;dirty=true;}
+    followSpan = person===duck ? (compact() ? 6.8 : 8.5) : person===fiddler ? (compact() ? 6.65 : 9.3) : compact() ? 8.8 : 11;
     updateFollow(0);
   }
   function updateFollow(dt) {
     const point = followed.avatarKind ? followed : village.followPoint(followed);
+    const stage=followed===fiddler ? .85 : 0;
     const y = walkingHeight(point.x,point.z) + .95;
     const weight = reduceMotion.matches ? 1 : 1 - Math.exp(-dt * 8.5);
     target.x = THREE.MathUtils.lerp(target.x,point.x,weight);
     target.y = THREE.MathUtils.lerp(target.y,y,weight);
-    target.z = THREE.MathUtils.lerp(target.z,point.z,weight);
+    target.z = THREE.MathUtils.lerp(target.z,point.z+stage,weight);
     const next = Math.abs(span - followSpan) < .01 ? followSpan : THREE.MathUtils.lerp(span,followSpan,weight);
     if (next !== span) {
       span = next;
@@ -1490,6 +1691,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     if (restore) {
       target.copy(returnView.target);
       span = returnView.span;
+      pitch = returnView.pitch;
       projectViewport();
     } else dirty = true;
     returnView = null;
@@ -1525,8 +1727,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
   return { loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
-    playerAvatar:()=>playerWalk?.person, setVisitorAvatar };
+    resetCamera, lookToOwlcrest, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
+    lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
+    cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };
 }
 
 function addBunting(group) {

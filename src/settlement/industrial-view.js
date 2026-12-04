@@ -71,7 +71,7 @@ export function industrialAssets(pose) {
     : [model];
 }
 
-export function installIndustrialSite(pose, group, { extras, object, workerAtMill, frontOpen, dust }) {
+export function installIndustrialSite(pose, group, { extras, object, workerAtMill, frontOpen, dust, modern = false }) {
   const yard = new THREE.Group();
   group.add(yard);
   const add = (key,size,x,z,y=0,angle=0,parent=yard) => {
@@ -82,15 +82,15 @@ export function installIndustrialSite(pose, group, { extras, object, workerAtMil
     return prop;
   };
   const {feed,output,intake,outlet} = millStations;
-  const mill = add('industrial/mill',4.25,0,0,0,0,group);
-  add('industrial/boiler',1.12,1.91,.18,.04,0,group);
+  const mill = modern ? null : add('industrial/mill',4.25,0,0,0,0,group);
+  if (!modern) add('industrial/boiler',1.12,1.91,.18,.04,0,group);
   for (const x of [feed,output]) for (const z of [2.35,3.40]) add('industrial/roller',1.06,x,z,.02);
   object('wood',1.14,yard,-2.19,2.87,.02,.85);
   object('barrel',.82,yard,2.61,1.42,.02);
   object('bucket',.40,yard,2.38,1.95,.02);
   object('crate',.6,yard,2.37,2.63,.02,.18);
   const {wheel,lever} = fittings(yard,feed-.28);
-  const smoke = chimneyPuffs(group);
+  const smoke = modern ? () => {} : chimneyPuffs(group);
   const log = object('wood',.9,yard,feed,intake,.48,Math.PI/2);
   const planks = add('woodPlankStack',.78,output,outlet,.47,Math.PI/2);
   let rotation = 0, lastBeat = -1;

@@ -9,9 +9,10 @@ import { smithYard, smithPoint, smithPhases, smithLocalPhases, smithPayload } fr
 import { barrowReward, barrowPhases, barrowMoving, planBarrow } from './logistics.js';
 import { sawReward, sawPhases } from './carpentry.js';
 import { fishingReward, fishingPhases, fishingAtBank, fishingWithRod, fishingWithCargo, fishingPlan } from './fishing.js';
-import { buildingName, industrialEra } from './building-eras.js';
+import { buildingName, industrialEra, isIndustrialOrLater, modernEra } from './building-eras.js';
 import { millPhases, millPoint, millStations, millTimes } from './industrial-work.js';
 import { industrialService, industrialServicePhases } from './industrial-services.js';
+import { modernWorkPhases, modernWorkSpecs, modernWorkStation, modernWorkVisual } from './modern-work.js';
 
 export const roster = [
   { id: 'moss', name: 'Moss', role: 'chop', sector: 'industry', model: 'hero', tint: '#ffe0ac', x: -15, z: -8.3, speed: 2.2 },
@@ -54,7 +55,7 @@ const illnessEligible = new Set(['idle','travel','work','door','rest','social'])
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
   'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
   'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft',
-  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...millPhases, ...industrialServicePhases, ...fishingPhases, ...patientPhases]);
+  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...millPhases, ...industrialServicePhases, ...modernWorkPhases, ...fishingPhases, ...patientPhases]);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
@@ -128,7 +129,8 @@ export function createCitizens(state, random = Math.random) {
     const hasPlace = (!interiorPhases.has(saved?.phase) || state.buildings.some(pose => pose.id === saved.placeId))
       && (!barrowPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(barrowReward)))
       && (!sawPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(sawReward) && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery')))
-      && (!millPhases.includes(saved?.phase) || (person.id==='wren' && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery'&&p.era===industrialEra)))
+      && (!millPhases.includes(saved?.phase) || (person.id==='wren' && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery'&&isIndustrialOrLater(p.era))))
+      && (!modernWorkPhases.includes(saved?.phase) || modernWorkStation(state.buildings.find(p=>p.id===saved.placeId)))
       && (!industrialServicePhases.includes(saved?.phase) || industrialService(state.buildings.find(p=>p.id===saved.placeId)))
       && (!fishingPhases.includes(saved?.phase) || (person.id==='recruit-agriculture' && state.discoveries.includes(fishingReward) && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='granary')));
     const start = hasPlace && validRecord(saved) ? saved : fallback;
@@ -301,6 +303,40 @@ export function createCitizens(state, random = Math.random) {
     }
   }
 
+  function startModernWork(person, pose) {
+    const station = modernWorkStation(pose);
+    if (!station || !nav.clear(station.target) || people.some(other => other !== person
+      && other.placeId === pose.id && modernWorkPhases.includes(other.phase))) return false;
+    person.placeId = pose.id;
+    phase(person, 'modernApproach');
+    return true;
+  }
+  function beginCropVisit(person, t) {
+    // Let any existing farmer finish a row already in the reserved field.
+    if (person.recruitSite && people.some(other => other !== person && other.role === 'farm'
+      && other.placeId === person.recruitSite && other.row === t.row)) return false;
+    person.placeId = t.field.id;
+    person.row = t.row;
+    if (person.id==='recruit-agriculture' && fishPlan) person.farmTurns=1;
+    phase(person,'travel');
+    return true;
+  }
+  function afterModernWork(person, station, completed, t) {
+    switch (station.spec.after) {
+      case 'wood':
+        person.placeId=null;
+        phase(person,'travel');
+        break;
+      case 'field':
+        if (!beginCropVisit(person,t)) finish(person);
+        break;
+      case 'social':
+        // Failed staging still gets the original recreation visit.
+        phase(person,completed?'social':'travel',completed?4.2:0);
+        break;
+      default: phase(person,station.spec.after,station.spec.after==='drop'?.95:0);
+    }
+  }
   function stepPerson(person, dt) {
     const t = table(person), { role } = person;
     const project = role === 'builder' ? activeProject(person) : null;
@@ -348,7 +384,9 @@ export function createCitizens(state, random = Math.random) {
           phase(person, 'prepare');
         } else if (role === 'healer') {
           person.placeId = healthClinic.id;
-          phase(person,person.round%2===0 && industrialService(byId(healthClinic.id))?'industrialApproach':'careSupplies');
+          if (!(person.round%2===0 && startModernWork(person,byId(healthClinic.id)))) {
+            phase(person,person.round%2===0 && industrialService(byId(healthClinic.id))?'industrialApproach':'careSupplies');
+          }
         } else if (dueForRest(person) || isBuilder) {
           phase(person, 'rest');
         } else if (person.id==='recruit-agriculture' && fishPlan && person.farmTurns===1) {
@@ -370,29 +408,34 @@ export function createCitizens(state, random = Math.random) {
         } else if (role === 'study' || role === 'trade' || role === 'tend') {
           const place = loops(local,person.round);
           person.placeId = place.id;
-          phase(person,role==='study' && industrialService(place) ? 'industrialApproach' : role==='study' ? 'door' : 'travel');
+          if (role!=='study' || !startModernWork(person,place)) {
+            phase(person,role==='study' && industrialService(place) ? 'industrialApproach' : role==='study' ? 'door' : 'travel');
+          }
         } else if (role === 'home') {
           person.placeId = t.home.id;
-          phase(person,person.round%2===0 && industrialService(t.home)?'industrialApproach':'door');
+          if (!(person.round%2===0 && startModernWork(person,t.home))) {
+            phase(person,person.round%2===0 && industrialService(t.home)?'industrialApproach':'door');
+          }
         } else if (role === 'play') {
           person.placeId = t.venue.id;
-          phase(person, buildings[t.venue.kind].indoor ? 'door' : 'travel');
+          if (!startModernWork(person,t.venue)) phase(person, buildings[t.venue.kind].indoor ? 'door' : 'travel');
         } else {
-          if (role === 'farm') {
-            // Let any existing farmer finish a row already in the reserved field.
-            if (person.recruitSite && people.some(other => other !== person && other.role === 'farm'
-              && other.placeId === person.recruitSite && other.row === t.row)) break;
-            person.placeId = t.field.id;
-            person.row = t.row;
-            if(person.id==='recruit-agriculture'&&fishPlan)person.farmTurns=1;
+          // Station work adds no resources and never reserves a crop row; the usual visit follows it.
+          if (person.id==='moss' && person.round%5===2
+            && startModernWork(person,state.buildings.find(p=>p.kind==='workshop'))) break;
+          if (role==='farm' && person.round%5===2) {
+            const irrigation=state.buildings.find(p=>p.kind==='farmWell');
+            const inspection=person.id==='poppy' && Math.floor(person.round/5)%2===0 ? irrigation : t.field;
+            if (startModernWork(person,inspection)) break;
           }
-          phase(person, 'travel');
+          if (role === 'farm') beginCropVisit(person,t);
+          else phase(person,'travel');
         }
         break;
       case 'travel': {
         if (person.workplace) {
           const joiner = role === 'joiner';
-          if (joiner && namedPlace.era===industrialEra && millFrontOpen(namedPlace)) {
+          if (joiner && isIndustrialOrLater(namedPlace.era) && millFrontOpen(namedPlace)) {
             const feed = millPoint(namedPlace,millStations.feed);
             if (move(person,feed,dt)) {
               face(person,millPoint(namedPlace,millStations.feed,millStations.intake));
@@ -405,7 +448,7 @@ export function createCitizens(state, random = Math.random) {
             face(person,joiner ? entrance(namedPlace,-.08,1.34) : entrance(namedPlace,2.9));
             // Count actual workshop visits, not rest/healthcare rounds.
             let sawing=false;
-            if(joiner && namedPlace.era!==industrialEra && state.discoveries.includes(sawReward)){
+            if(joiner && !isIndustrialOrLater(namedPlace.era) && state.discoveries.includes(sawReward)){
               const visit=person.joinerCycles??0;
               sawing=visit%2===0;
               person.joinerCycles=(visit+1)%2;
@@ -415,6 +458,7 @@ export function createCitizens(state, random = Math.random) {
           break;
         }
         if (role === 'trade' || role === 'tend') {
+          if (role==='tend' && startModernWork(person,namedPlace)) break;
           if (role==='tend' && industrialService(namedPlace)) {
             phase(person,'industrialApproach');
             break;
@@ -438,7 +482,7 @@ export function createCitizens(state, random = Math.random) {
         let destination = site;
         if (role === 'play') {
           const side = person.id === 'pip' ? -1 : 1;
-          if (venue.era===industrialEra) destination = entrance(venue,1.12,side*1.1);
+          if (isIndustrialOrLater(venue.era)) destination = entrance(venue,1.12,side*1.1);
           else if (venue.id === 'green') destination = { x:sites.fire.x + side*1.5, z:sites.fire.z - .45 };
           else if (venue.kind === 'storyPavilion') destination = entrance(venue,2.5,side*1.2);
           else if (isPlotShelter(venue)) destination = entrance(venue,1.5,side*1.2);
@@ -448,7 +492,7 @@ export function createCitizens(state, random = Math.random) {
         if (role === 'farm') phase(person,'farmApproach');
         else {
             const place = venue?.kind === 'storyPavilion' || isPlotShelter(venue) ? entrance(venue) : venue;
-            face(person,role === 'play' ? (venue.id === 'green' && venue.era!==industrialEra ? sites.fire : place) : sites[role]);
+            face(person,role === 'play' ? (venue.id === 'green' && !isIndustrialOrLater(venue.era) ? sites.fire : place) : sites[role]);
           phase(person,role === 'play' ? 'social' : 'work',role === 'play' ? 5.2 : 4.95);
         }
         break;
@@ -610,6 +654,7 @@ export function createCitizens(state, random = Math.random) {
         const point = isBuilder || role === 'trade' ? entrance(target) : delivery(person,t);
         if (move(person,point,dt)) {
           face(person,target);
+          if (role==='trade' && startModernWork(person,namedPlace)) break;
           if (role==='trade' && industrialService(namedPlace)) phase(person,'industrialApproach');
           else phase(person, 'drop', 0.95);
         }
@@ -698,6 +743,28 @@ export function createCitizens(state, random = Math.random) {
           phase(person,'carePour',3);
         }
         break;
+      case 'modernApproach':
+      case 'modernPrepare':
+      case 'modernWork':
+      case 'modernFinish': {
+        const station=modernWorkStation(namedPlace);
+        if (!station) { finish(person); break; }
+        if (!nav.clear(station.target)) { afterModernWork(person,station,false,t); break; }
+        if (person.phase==='modernApproach') {
+          if (person.elapsed>18) { afterModernWork(person,station,false,t); break; }
+          if (move(person,station.target,dt)) {
+            face(person,station.facing);
+            phase(person,'modernPrepare',1.1);
+          } else if (!person.path) afterModernWork(person,station,false,t);
+        } else if (distance(person,station.target)>.08) {
+          phase(person,'modernApproach');
+        } else if (ready) {
+          if (person.phase==='modernPrepare') phase(person,'modernWork',station.spec.time);
+          else if (person.phase==='modernWork') phase(person,'modernFinish',1.1);
+          else afterModernWork(person,station,true,t);
+        }
+        break;
+      }
       case 'industrialApproach':
       case 'industrialService': {
         const station=industrialService(namedPlace);
@@ -834,6 +901,9 @@ export function createCitizens(state, random = Math.random) {
         Object.assign(person,patientSeat(person));
       } else if (movedId && movedId === person.placeId && person.phase === 'carePour') {
         phase(person,'careSupplies');
+      } else if (modernWorkPhases.includes(person.phase)) {
+        Object.assign(person,nav.project(person));
+        if (movedId===person.placeId) phase(person,'modernApproach');
       } else if (movedId && movedId===person.placeId && industrialServicePhases.includes(person.phase)) {
         Object.assign(person,nav.project(person));
         phase(person,'industrialApproach');
@@ -854,12 +924,15 @@ export function createCitizens(state, random = Math.random) {
   function visual(person) {
     const { phase: mode, elapsed: time, role } = person;
     const place = byId(person.placeId);
-    const industrial = place?.era===industrialEra;
+    const industrial = isIndustrialOrLater(place?.era);
+    const modernWork = modernWorkVisual(place,person);
+    const modernSpec = modernWorkSpecs[modernWork?.kind];
+    const modernCargo = modernSpec?.cargo && (modernWork.stage==='approach' || (modernWork.stage==='prepare' && time<.55) || (modernWork.stage==='finish' && time>.55));
     const service = industrialServicePhases.includes(mode) ? industrialService(place)?.spec : null;
     const serviceCrate = service?.tool==='crate' && (mode==='industrialApproach' || time<.58);
-    const millWorker = role==='joiner' && workplace(person)?.era===industrialEra;
+    const millWorker = role==='joiner' && isIndustrialOrLater(workplace(person)?.era);
     const feedLog = millWorker && (mode==='travel' || mode==='millFeed' && time<millTimes.feed*.52);
-    const carry = serviceCrate || feedLog || (mode==='millPick'&&time>millTimes.pick*.62) || fishingWithCargo(mode,time) || (mode==='sawPick'&&time>.62) || mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
+    const carry = Boolean(modernCargo) || serviceCrate || feedLog || (mode==='millPick'&&time>millTimes.pick*.62) || fishingWithCargo(mode,time) || (mode==='sawPick'&&time>.62) || mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
       || mode === 'leaveField' || (mode === 'drop' && time < constructionReleaseTime)
       || (['pick','harvest'].includes(mode) && time > 0.62);
     const project = role==='builder' && carry ? state.jobs.find(job=>job.id===person.projectId) : null;
@@ -915,14 +988,22 @@ export function createCitizens(state, random = Math.random) {
         tool=null;
       }
     }
-    return { motion, tool, hidden: mode === 'inside' || mode === 'standby', sleeping: mode === 'sleep' && dueForRest(person),
+    if (modernWork) {
+      const {stage} = modernWork;
+      if (stage==='prepare') motion=modernSpec.prepare ?? 'pick';
+      if (stage==='work') motion=modernSpec.motion;
+      if (stage==='finish') motion=modernSpec.finish;
+      if (modernCargo) tool='crate';
+      else if (stage==='work' || (stage==='prepare' && time>.52) || (stage==='finish' && time<.52)) tool=modernSpec.tool ?? null;
+    }
+    return { motion, tool, modernWork, hidden: mode === 'inside' || mode === 'standby', sleeping: mode === 'sleep' && dueForRest(person),
       unwell: person.careSlot != null && mode !== 'careRise', carry };
   }
   function details(person) {
     const { phase: mode, role } = person;
     const place = byId(person.placeId);
     const placeName = buildingName(place);
-    const millwright = role==='joiner' && workplace(person)?.era===industrialEra;
+    const millwright = role==='joiner' && isIndustrialOrLater(workplace(person)?.era);
     const job = person.projectId && state.jobs.find(entry => entry.id === person.projectId);
     const district = buildAreas[patientPhases.has(mode) ? 'healthcare' : job?.pose.sector
       ?? (isPlotShelter(place) ? place.sector : person.sector)];
@@ -931,7 +1012,13 @@ export function createCitizens(state, random = Math.random) {
       const service=industrialService(place);
       activity=mode==='industrialService' ? service?.spec.activity : 'Heading to the district work station';
     }
-    if (mode==='water' && place?.era===industrialEra) activity='Opening the irrigation sluice';
+    if (modernWorkPhases.includes(mode)) {
+      const station = modernWorkStation(place);
+      if (station) activity = mode==='modernApproach' ? 'Heading to the district work station'
+        : mode==='modernPrepare' ? 'Setting up at the district work station'
+        : mode==='modernFinish' ? 'Finishing up at the district work station' : station.spec.task;
+    }
+    if (mode==='water' && isIndustrialOrLater(place?.era)) activity='Opening the irrigation sluice';
     switch (mode) {
       case 'arrive': activity = 'Arriving in the village'; break;
       case 'travel': activity = outwardTasks[role]; break;
@@ -943,7 +1030,8 @@ export function createCitizens(state, random = Math.random) {
       case 'exportDrop': activity = `Unloading ${goods[role]} at Coppercross`; break;
       case 'build': activity = 'Working on a surprise project'; break;
       case 'social':
-        activity = place?.era===industrialEra ? (role==='story'?'Performing at the bandstand':'Joining the bandstand performance')
+        activity = place?.era===modernEra ? 'Enjoying a show at the community court'
+          : place?.era===industrialEra ? (role==='story'?'Performing at the bandstand':'Joining the bandstand performance')
           : role === 'story' ? 'Telling a story at the pavilion'
           : place?.kind === 'storyPavilion' ? 'Listening to a story'
           : isPlotShelter(place) ? `Taking a break at the ${placeName}` : actions.social;
