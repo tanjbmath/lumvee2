@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { medievalEra, industrialEra, modernEra } from './building-eras.js';
 import { roadPaths } from './layout.js';
+import { plotRoads } from './plot-roads.js';
 import { branchRoadPaths, elevation } from './landscape.js';
 
 const stages = [null, medievalEra, industrialEra, modernEra];
@@ -93,30 +94,44 @@ const colors = Object.fromEntries(Object.entries({
   road:'#454f59', roadLight:'#4d5964', curb:'#c6bb9e', stripe:'#f8e9c8',
   ochre:'#edbc59', park:'#a89d79', parkLight:'#bdb58f', edging:'#738068',
   farmGate:'#797d6d', farmGateLight:'#8b907c', freightApron:'#687581',
-  prep:'#8b6a4d', prepEdge:'#c59c63',
+  prep:'#a77e52', prepEdge:'#d5a872',
 }).map(([id,hex])=>[id,color(hex)]));
 
-function createDressing(id,{finished,delivered},links) {
-  const vertices=[], tints=[], faces=[];
-  function stamp({curve,length}, d0,d1,l0,l1,tint,lift=0) {
+function createDressing(id,{finished,delivered},links,plot) {
+  const vertices=[], tints=[], quads=[];
+  function stamp({curve,length,from:start,to:end}, d0,d1,l0,l1,tint,lift=0) {
     if(d1-d0<.02)return;
     const base=vertices.length/3;
     for (const d of [d0,d1]) {
       const u=THREE.MathUtils.clamp(d/length,0,1), p=curve.getPointAt(u), t=curve.getTangentAt(u);
       for (const l of [l0,l1]) {
         const x=p.x+t.z*l,z=p.z-t.x*l;
-        vertices.push(x,elevation(x,z)+.112+lift,z);
+        vertices.push(x,elevation(x,z)+.112+finished*.012+lift,z);
         tints.push(tint.r,tint.g,tint.b);
       }
     }
-    faces.push(base,base+2,base+1,base+1,base+2,base+3);
+    const from=start*length, to=end*length;
+    quads.push({base,along:THREE.MathUtils.clamp((d1-from)/(to-from),0,1)});
   }
   function strip(road,a,b,l0,l1,tint,step=.6,lift=0,alternate=tint) {
     let i=0;
     for(let d=a;d<b;d+=step,i++) stamp(road,d,Math.min(d+step,b),l0,l1,i%5===2?alternate:tint,lift);
   }
 
-  for(const road of dressings[id]) {
+  if(plot){
+    const {length,half}=plot;
+    const surface=[colors.prepEdge,colors.stone,colors.gravel,colors.road][finished];
+    const shade=[colors.prep,colors.stoneLight,colors.gravelLight,colors.roadLight][finished];
+    strip(plot,0,length,-half,half,surface,.47,-.027,shade);
+    for(const side of [-1,1]) {
+      const edge=side*half;
+      strip(plot,0,length,edge-.046,edge+.046,
+        [colors.prep,colors.mortar,colors.brick,colors.curb][finished],.39,-.013);
+    }
+    if(finished===1)for(let d=.25;d<length-.06;d+=.34)
+      stamp(plot,d,d+.027,-half,half,colors.mortar,-.018);
+  }
+  for(const road of dressings[id]??[]) {
     const {type,branch,length}=road, a=road.from*length,b=road.to*length;
     const farm=type==='farm', freight=type==='freight';
     const w=branch?.49:.99;
@@ -207,42 +222,138 @@ function createDressing(id,{finished,delivered},links) {
   const geom=new THREE.BufferGeometry();
   geom.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geom.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
-  geom.setIndex(faces);
+  quads.sort((a,b)=>a.along-b.along);
+  geom.setIndex(quads.flatMap(({base})=>[base,base+2,base+1,base+1,base+2,base+3]));
+  geom.userData.segments=quads.map(quad=>quad.along);
   geom.computeVertexNormals();
   return geom;
 }
 
+const plotCurves=new Map();
+function plotCurve(id,points){
+  if(!plotCurves.has(id)){
+    const vertices=points.map(([x,z])=>new THREE.Vector3(x,0,z));
+    // Round tight turns without spline overshoot into building clearings.
+    const route=new THREE.CurvePath();
+    let last=vertices[0];
+    for(let i=1;i<vertices.length-1;i++){
+      const corner=vertices[i], next=vertices[i+1];
+      const inPoint=corner.clone().lerp(last,Math.min(.30/last.distanceTo(corner),.33));
+      const outPoint=corner.clone().lerp(next,Math.min(.30/next.distanceTo(corner),.33));
+      route.add(new THREE.LineCurve3(last,inPoint));
+      route.add(new THREE.QuadraticBezierCurve3(inPoint,corner,outPoint));last=outPoint;
+    }
+    route.add(new THREE.LineCurve3(last,vertices.at(-1)));
+    plotCurves.set(id,{curve:route,length:route.getLength(),from:0,to:1,half:id==='beach'?.22:.38});
+  }
+  return plotCurves.get(id);
+}
+const duration=7.2;
+const revealCount=(geometry,progress)=>{
+  const marks=geometry.userData.segments;
+  let low=0,high=marks.length;
+  while(low<high){const mid=(low+high)>>>1;if(marks[mid]<=progress)low=mid+1;else high=mid;}
+  return low*6;
+};
+
 export function installEraRoads(scene) {
-  const roadGroup=new THREE.Group();
-  roadGroup.name='Era road surfaces';
-  scene.add(roadGroup);
+  const group=new THREE.Group();
+  group.name='Era road surfaces';
+  scene.add(group);
   const material=new THREE.MeshStandardMaterial({roughness:.97,vertexColors:true});
-  const meshes=new Map(), signatures=new Map();
+  const meshes=new Map(), signatures=new Map(), changes=new Map();
+  let initialized=false;
+  function dispose(mesh){
+    if(!mesh)return;
+    group.remove(mesh);mesh.geometry.dispose();
+  }
+  function put(id,key,stage,geometry,route,kind){
+    const previous=signatures.get(id)?.stage??0;
+    signatures.set(id,{key,stage});
+    const pending=changes.get(id);
+    if(pending){dispose(pending.old);changes.delete(id);}
+    const old=meshes.get(id);
+    if(!geometry){dispose(old);meshes.delete(id);return;}
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.name=`Era road: ${id}`;mesh.receiveShadow=true;group.add(mesh);meshes.set(id,mesh);
+    if(kind && route && geometry.index.count){
+      if(old)old.position.y=-.025;
+      mesh.geometry.setDrawRange(0,0);
+      changes.set(id,{id,mesh,old,route,time:0,kind,stage,previous});
+    }else dispose(old);
+  }
   return {
-    sync(state) {
+    sync(state,animate=false) {
       let changed=false;
       const all=roadStages(state);
       for(const [id,status] of Object.entries(all)) {
         const links=status.finished===3?modernLinks.filter(link=>link.owner===id&&all[link.neighbor].finished===3):[];
         const key=status.finished*4+status.delivered+links.length*16;
-        if((signatures.get(id)??0)===key) continue;
-        signatures.set(id,key);
-        const old=meshes.get(id);
-        if(old) {
-          roadGroup.remove(old);
-          old.geometry.dispose();
-          meshes.delete(id);
+        if((signatures.get(id)?.key??0)===key) continue;
+        const previous=signatures.get(id);
+        // A newly connected Modern stretch also gets a reveal, without
+        // relaying an unchanged district's main road.
+        const eraChange=status.finished>(previous?.stage??0);
+        const addedLinks=links.filter(link=>!previous?.links?.includes(link));
+        const kind=animate&&initialized&&(eraChange||addedLinks.length)?'upgrade':null;
+        if(kind&&!eraChange){
+          // Keep the finished district static while its new crossing is paved.
+          const old=meshes.get(id);dispose(old);meshes.delete(id);
+          put(id,key,status.finished,createDressing(id,status,links.filter(link=>!addedLinks.includes(link))),null,null);
+          const linkId=`link-${id}`;
+          put(linkId,key,status.finished,createDressing('',{finished:3,delivered:0},addedLinks),addedLinks[0].road,'upgrade');
+        }else{
+          put(id,key,status.finished,key?createDressing(id,status,links):null,dressings[id][0],kind);
+          if(meshes.has(`link-${id}`))put(`link-${id}`,0,0,null,null,null);
         }
-        if(key) {
-          const mesh=new THREE.Mesh(createDressing(id,status,links),material);
-          mesh.name=`Era road: ${id}`;
-          mesh.receiveShadow=true;
-          roadGroup.add(mesh);
-          meshes.set(id,mesh);
-        }
+        signatures.get(id).links=links;
         changed=true;
       }
+      const active=new Set();
+      for(const [id,,district,points] of plotRoads(state.ownedPlots)){
+        const key=`plot-${id}`,stage=all[district].finished;
+        active.add(key);
+        const previous=signatures.get(key);
+        if(previous?.stage===stage) continue;
+        const route=plotCurve(id,points);
+        put(key,stage,stage,createDressing('',{finished:stage,delivered:0},[],route),route,
+          animate&&initialized?previous?'upgrade':'new':null);
+        changed=true;
+      }
+      for(const id of meshes.keys())if(id.startsWith('plot-')&&!active.has(id)){
+        put(id,0,0,null,null,null);signatures.delete(id);changed=true;
+      }
+      initialized=true;
       return changed;
-    }
+    },
+    step(dt,reduceMotion=false){
+      let actor=null;
+      for(const entry of changes.values()){
+        entry.time+=reduceMotion?duration:Math.max(0,dt);
+        const progress=THREE.MathUtils.clamp((entry.time-1.05)/(duration-1.65),0,1);
+        entry.mesh.geometry.setDrawRange(0,revealCount(entry.mesh.geometry,progress));
+        if(entry.time>=duration){
+          entry.mesh.geometry.setDrawRange(0,Infinity);dispose(entry.old);changes.delete(entry.id);
+          continue;
+        }
+        const {route}=entry;
+        // The paver works at fixed stations, then walks to the next patch.
+        const workTime=THREE.MathUtils.clamp((entry.time-1.05)/1.50,0,3);
+        const fraction=workTime%1;
+        const walking=fraction>.60&&entry.time<5.55;
+        const along=(Math.floor(workTime)+THREE.MathUtils.smoothstep(fraction,.60,1))*.30;
+        const u=THREE.MathUtils.lerp(route.from,route.to,.075+along);
+        const p=route.curve.getPointAt(u), t=route.curve.getTangentAt(u);
+        const start=THREE.MathUtils.lerp(route.from,route.to,.025);
+        const base=route.curve.getPointAt(start), direction=route.curve.getTangentAt(start);
+        const shoulder=entry.id.startsWith('plot-')?.58:.78;
+        if(!actor)actor={x:p.x+t.z*shoulder,z:p.z-t.x*shoulder,
+          facing:walking?Math.atan2(t.x,t.z):Math.atan2(-t.z,t.x),walk:walking,
+          materials:{x:base.x-direction.z*.78,z:base.z+direction.x*.78,
+            facing:Math.atan2(-direction.z,direction.x)},
+          jobId:entry.id,progress,stage:entry.stage,kind:entry.kind,time:entry.time};
+      }
+      return actor;
+    },
   };
 }
