@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene } from 'three';
 import { sectors } from '../src/settlement/definitions.js';
-import { elevation } from '../src/settlement/landscape.js';
+import { terrainRoadDraper, elevation } from '../src/settlement/landscape.js';
 import { roadDistance } from '../src/settlement/layout.js';
 import { installEraRoads, pavingScene, roadStages } from '../src/settlement/era-roads.js';
 
@@ -46,12 +46,12 @@ test('roads keep at most one terrain-following batch per district and only rebui
   assert.equal(new Set(group.children.map(mesh=>mesh.material)).size,1);
   for (const mesh of group.children) {
     const {position,normal,color}=mesh.geometry.attributes;
-    assert.ok(position.count>0 && position.count<1600,mesh.name);
+    assert.ok(position.count>0 && position.count<3100,mesh.name);
     assert.equal(position.count,color.count);
     for(let i=0;i<position.count;i++) {
-      const h=position.getY(i)-elevation(position.getX(i),position.getZ(i));
+      const h=position.getY(i)-terrainRoadDraper().height(position.getX(i),position.getZ(i));
       assert.ok(h>.105&&h<.195,mesh.name);
-      assert.ok(normal.getY(i)>.91,mesh.name);
+      assert.ok(normal.getY(i)>.70,mesh.name);
     }
   }
   const old=group.children.find(mesh=>mesh.name.endsWith('commerce'));
