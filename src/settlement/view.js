@@ -824,13 +824,31 @@ export async function createSettlementView(container, state, village, {showPlaye
       };
     }
     if (structure && pose.kind === 'greatBell') {
-      structure.position.y = .34;
+      // Hang the bell from its crown, not from the floor of its display base.
+      const height=extras.get(model).size.y*structure.scale.y;
+      const crown=.40+height*.90;
+      const pivot=new THREE.Group();
+      pivot.position.y=crown;
+      mesh.add(pivot);pivot.add(structure);
+      structure.position.y=.40-crown;
+      const oak=new THREE.MeshStandardMaterial({color:'#725140',roughness:.85});
+      const cap=oak.clone();cap.color.set('#b68552');
+      for(const [x,y,w,h,d,mat] of [
+        [-1.50,crown*.51,.17,crown+.16,.19,oak],[1.50,crown*.51,.17,crown+.16,.19,oak],
+        [0,crown+.09,3.25,.20,.24,cap],
+      ]){
+        const member=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat.clone());
+        member.position.set(x,y,-.06); member.castShadow=member.receiveShadow=true;
+        member.userData.ownsGeometry=true;member.userData.ownsMaterial=true;
+        mesh.add(member);
+      }
+      oak.dispose();cap.dispose();
       let ringing=Infinity;
       const ring=landmarkPerformance(mesh,pose.id,'doorbellKnock',34,()=>{ringing=0;});
       animate = dt => {
         ring(dt);
         ringing+=dt;
-        structure.rotation.z=reduceMotion.matches||ringing>=2 ? 0 :
+        pivot.rotation.z=reduceMotion.matches||ringing>=2 ? 0 :
           .24*Math.sin(ringing*8.8)*Math.exp(-ringing*2);
       };
     }
@@ -1776,7 +1794,8 @@ export async function createSettlementView(container, state, village, {showPlaye
       });
       for (const window of entry.windows) window.emissiveIntensity = .58 * (1-daylight)**2;
       if (entry.fan) entry.fan.rotation.z = baseTime * .87;
-      if (entry.wheel) entry.wheel.rotation.x = baseTime * .72;
+      // KayKit's waterwheel lies in local XY; its fixed axle is local Z.
+      if (entry.wheel) entry.wheel.rotation.z = reduceMotion.matches ? 0 : baseTime * .72;
     }
     const smith=smithYard(state);
     const smithEntry=smith&&houses.get(smith.id);
