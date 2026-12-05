@@ -40,7 +40,7 @@ test('base roads, upgraded surfaces, purchased approaches and reserves stay abov
   const local=installLocalLaneVisual(scene,newGround,elevation,lanes);
   const bare=scene.children.filter(o=>o.isMesh&&['bd9863','b3a064'].includes(o.material?.color?.getHexString()));
   assert.equal(bare.length,7);
-  for(const mesh of bare)checkMesh({...mesh,name:'base road'},drape,mesh.material.color.getHexString()==='b3a064'?.07799:.08499);
+  for(const mesh of bare)checkMesh({...mesh,name:'base road'},drape,.07799);
   let sum=0;
   const all=fullReserveTown();
   all.ownedPlots=Object.keys(landPlots);

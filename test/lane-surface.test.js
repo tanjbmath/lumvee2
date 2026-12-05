@@ -42,14 +42,14 @@ test('a mixed-era district does not color over an unpaved junction',()=>{
   const isDirt=roads.surfaceAt({x:.35,z:8,baseRoad:'main'});
   assert.equal(isDirt.color.getHexString(),'bd9863');
   const originalSpur=roads.surfaceAt({x:39.7,z:.1,baseRoad:'branch'});
-  assert.equal(originalSpur.color.getHexString(),'b3a064');
+  assert.equal(originalSpur.color.getHexString(),'bd9863');
 });
 test('an owned plot tie-in takes its actual access lane coat, not the plot building era',()=>{
   const scene=new THREE.Scene(),roads=installEraRoads(scene),state=fixture();
   state.ownedPlots.push('eastgate');
   state.buildings.find(p=>p.sector==='commerce').era='modern';
   roads.sync(state);
-  assert.ok(['454f59','4d5964'].includes(roads.surfaceAt({x:60,z:5.85,baseRoad:'plot'}).color.getHexString()));
+  assert.ok(['687581'].includes(roads.surfaceAt({x:60,z:5.85,baseRoad:'plot'}).color.getHexString()));
 });
 
 test('Medieval lanes and approaches use paving, and unreached Forest roads stay earth',()=>{

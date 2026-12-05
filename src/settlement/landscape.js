@@ -100,7 +100,7 @@ function groundMesh() {
   return ground;
 }
 
-export const dirtRoadColor = '#bd9863', fixedBranchColor = '#b3a064';
+export const dirtRoadColor = '#bd9863', fixedBranchColor = dirtRoadColor;
 
 function pathMesh(points, width, color, lift=.085) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));

@@ -2,7 +2,7 @@ import {roadMeshData} from './road-drape.js';
 import * as THREE from 'three';
 import { medievalEra, industrialEra, modernEra, spaceEra } from './building-eras.js';
 import { fixedBranchIndices, roadPaths } from './layout.js';
-import { plotRoads } from './plot-roads.js';
+import { plotRoadFeeder, plotRoads } from './plot-roads.js';
 import { branchRoadPaths, dirtRoadColor, elevation, fixedBranchColor, terrainRoadDraper } from './landscape.js';
 
 const stages = [null, medievalEra, industrialEra, modernEra, spaceEra];
@@ -13,14 +13,14 @@ const branch = i => roadPaths.length + i;
 // [Existing route, axis to clip, start, end, character]. Layout and pathfinding
 // continue to use the original roads; these are surface treatments only.
 const stretches = {
-  industry: [[main(1),'z',-22,-1.35,'street'], [branch(0),'z',-5.2,-1,'lane']],
+  industry: [[main(1),'z',-22,-1.35,'street'], [branch(0),'z',-5.2,-1,'lane'], [main(1),'z',-25.06,-21.94,'street']],
   residential: [[main(0),'x',1.35,15,'street'], [branch(1),'z',-4.7,-1.4,'lane'], [branch(2),'z',-4.9,-1.3,'lane']],
-  agriculture: [[main(0),'x',-20.5,-1.35,'farm'], [branch(3),'z',1.6,5.65,'farm']],
+  agriculture: [[main(0),'x',-20.5,-1.35,'farm'], [branch(3),'z',1.6,5.65,'farm'], [branch(5),'x',-32.10,-29.12,'farm']],
   entertainment: [[main(0),'x',15,25.6,'street'], [branch(4),'z',1.25,5.25,'lane']],
-  education: [[main(3),'x',5,26,'street'], [branch(6),'z',-30.1,-25.6,'lane']],
+  education: [[main(3),'x',5,29,'street'], [branch(6),'z',-30.1,-25.6,'lane'], [main(2),'z',-26.6,-23.67,'lane']],
   commerce: [[main(0),'x',34.5,58,'freight'], [branch(7),'z',-5.65,-1.05,'freight']],
   environment: [[main(2),'z',3.7,24.5,'farm'], [branch(8),'z',1.55,6.95,'farm'], [branch(9),'z',3.9,12.9,'farm']],
-  healthcare: [[main(1),'z',27,43.1,'street'], [branch(10),'x',2.4,12.65,'lane']],
+  healthcare: [[main(1),'z',27,43.1,'street'], [branch(10),'x',2.4,12.65,'lane'],[main(1),'z',43.08,43.92,'street']],
 };
 const districtIds = Object.keys(stretches);
 // The most developed finished site determines the shared frontage. A delivered
@@ -104,7 +104,7 @@ const colors = Object.fromEntries(Object.entries({
 const stonePaving={color:colors.stone,mortar:colors.mortar,
   stones:[colors.stone,colors.stoneLight,colors.stone]};
 
-function createDressing(id,{finished,delivered},links,plot) {
+function createDressing(id,{finished,delivered},links,plot,plotCoat) {
   const vertices=[], tints=[], quads=[], coats=[];
   function stamp({curve,length,from:start,to:end}, d0,d1,l0,l1,tint,lift=0) {
     if(d1-d0<.02)return;
@@ -128,37 +128,33 @@ function createDressing(id,{finished,delivered},links,plot) {
       stamp(road,d,end,l0,l1,shade,lift);
       if(groundCoat&&vertices.length>base)coats.push({base,
         ...(groundCoat===true?{color:shade}:groundCoat),
-        lift:.112+finished*.012+lift,paved:finished>0});
+        lift:.112+finished*.012+lift,paved:finished>0,stage:finished});
     }
   }
 
-  function cobbles(road,a,b,half,lift=0){
-    strip(road,a,b,-half,half,colors.mortar,.45,lift,colors.mortar,stonePaving);
+  function cobbles(road,a,b,half,lift=0,paving=stonePaving){
+    strip(road,a,b,-half,half,paving.mortar,.45,lift,paving.mortar,paving);
     const columns=half>.6?3:1, across=half*2/columns;
     for(let d=a,row=0;d<b;d+=.59,row++){
       for(let col=0;col<columns;col++){
         const left=-half+col*across,offset=col%2?.20:0;
-        const tone=stonePaving.stones[(row+col)%4===2?1:0];
+        const tone=paving.stones[(row+col)%4===2?1:0];
         const from=Math.max(a,d-offset),to=Math.min(b,d-offset+.59);
         stamp(road,from+.025,to-.025,left+.026,left+across-.026,tone,lift+.014);
         if(col%2&&to<b&&d+.59>=b){
-          stamp(road,to+.025,b-.025,left+.026,left+across-.026,colors.stone,lift+.014);
+          stamp(road,to+.025,b-.025,left+.026,left+across-.026,paving.color,lift+.014);
         }
       }
     }
   }
 
-  if(plot&&finished===1)cobbles(plot,0,plot.length,plot.half,-.027);
-  else if(plot){
+  if(plot){
     const {length,half}=plot;
-    const surface=[colors.prepEdge,colors.stone,colors.gravel,colors.road,colors.space][finished];
-    const shade=[colors.prep,colors.stoneLight,colors.gravelLight,colors.roadLight,colors.spaceLight][finished];
-    strip(plot,0,length,-half,half,surface,.47,finished===0?-.020:-.027,shade,true);
-    for(const side of [-1,1]) {
-      const edge=side*half;
-      strip(plot,0,length,edge-.046,edge+.046,
-        [colors.prep,colors.mortar,colors.brick,colors.curb,colors.spaceEdge][finished],.39,-.013);
-    }
+    // A narrower continuation, not a contrasting overlay: no preparation
+    // swatches, paint bars or curb lines on a finished purchased-plot lane.
+    const lift=finished?-.027:-.020;
+    if(plotCoat.stones)cobbles(plot,0,length,half,lift,plotCoat);
+    else strip(plot,0,length,-half,half,plotCoat.color,.49,lift,plotCoat.color,true);
   }
   for(const road of dressings[id]??[]) {
     const {type,branch,length}=road, a=road.from*length,b=road.to*length;
@@ -301,8 +297,8 @@ const revealCount=(geometry,progress)=>{
 };
 
 const bareRoads={
-  main:{color:color(dirtRoadColor),lift:.085,paved:false},
-  branch:{color:color(fixedBranchColor),lift:.078,paved:false},
+  main:{color:color(dirtRoadColor),lift:.085,paved:false,stage:0},
+  branch:{color:color(fixedBranchColor),lift:.078,paved:false,stage:0},
 };
 
 // A junction inherits the coat that is actually laid at its tie-in, not
@@ -346,22 +342,24 @@ export function installEraRoads(scene) {
       changes.set(id,{id,mesh,old,route,time:0,kind,stage,previous});
     }else dispose(old);
   }
+  function surfaceAt({x,z,baseRoad},includePlots=true){
+    let exact=null,near=null;
+    for(const [id,{geometry}] of meshes){
+      if(!includePlots&&id.startsWith('plot-'))continue;
+      const points=geometry.userData.coatPoints;
+      for(const coat of geometry.userData.coats){
+        if(exact&&coat.lift<exact.lift)continue;
+        const {base}=coat;
+        if(Math.abs(x-points[base])>3||Math.abs(z-points[base+2])>3)continue;
+        if(containsCoat(points,base,x,z,.001))exact=coat;
+        else if((!near||coat.lift>=near.lift)&&containsCoat(points,base,x,z,.12))near=coat;
+      }
+    }
+    return exact??near??bareRoads[baseRoad==='branch'?'branch':'main'];
+  }
   return {
     get revision(){return revision;},
-    surfaceAt({x,z,baseRoad}){
-      let exact=null,near=null;
-      for(const {geometry} of meshes.values()){
-        const points=geometry.userData.coatPoints;
-        for(const coat of geometry.userData.coats){
-          if(exact&&coat.lift<exact.lift)continue;
-          const {base}=coat;
-          if(Math.abs(x-points[base])>3||Math.abs(z-points[base+2])>3)continue;
-          if(containsCoat(points,base,x,z,.001))exact=coat;
-          else if((!near||coat.lift>=near.lift)&&containsCoat(points,base,x,z,.12))near=coat;
-        }
-      }
-      return exact??near??bareRoads[baseRoad==='branch'?'branch':'main'];
-    },
+    surfaceAt,
     sync(state,animate=false) {
       let changed=false;
       const all=roadStages(state);
@@ -394,13 +392,17 @@ export function installEraRoads(scene) {
         changed=true;
       }
       const active=new Set();
-      for(const [id,,district,points] of plotRoads(state.ownedPlots)){
-        const key=`plot-${id}`,stage=all[district].finished;
+      const feederCoats=new Map();
+      for(const [id,,,points] of plotRoads(state.ownedPlots)){
+        const key=`plot-${id}`,feeder=plotRoadFeeder(id);
+        if(!feederCoats.has(feeder))feederCoats.set(feeder,surfaceAt(feeder,false));
+        const coat=feederCoats.get(feeder),stage=coat.stage;
+        const finishKey=`${stage}:${coat.color.getHexString()}`;
         active.add(key);
         const previous=signatures.get(key);
-        if(previous?.stage===stage) continue;
+        if(previous?.key===finishKey)continue;
         const route=plotCurve(id,points);
-        put(key,stage,stage,createDressing('',{finished:stage,delivered:0},[],route),route,
+        put(key,finishKey,stage,createDressing('',{finished:stage,delivered:0},[],route,coat),route,
           animate&&initialized?previous?'upgrade':'new':null);
         changed=true;
       }

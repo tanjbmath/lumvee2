@@ -23,6 +23,26 @@ const lanes = [
   ['east-southeast',['hazelGrove','pineRidge'], 'environment',[[71.15,5.85],[71.15,8.15]]],
   ['east-lower',['fernGlade','pineRidge'], 'environment',[[68.85,8.15],[71.15,8.15]]],
 ];
+// Every connected purchase network has a single visual feeder. Its branches
+// and links must not pick independent paint from whichever district is nearest.
+const visualFeeders=Object.freeze({
+  ridge:{x:.42,z:-24.8,baseRoad:'main'},
+  school:{x:28.82,z:-24,baseRoad:'main'},
+  woodland:{x:-31.62,z:-.39,baseRoad:'branch'},
+  freight:{x:57.05,z:-6.68,baseRoad:'main'},
+  coast:{x:1.35,z:43.25,baseRoad:'main'},
+});
+const feedGroups={
+  ridge:['stonewatchRidge'],
+  school:['pineCrown'],
+  woodland:['bridgewood','birchHollow','heronWood','mossGrove','wood-north','wood-west',
+    'wood-northwest','wood-upper','slatePeak','slate-approach'],
+  freight:['eastgate','hazelGrove','fernGlade','pineRidge','east-south','east-east','east-southeast','east-lower'],
+  coast:['beach'],
+};
+const roadFeeder=Object.fromEntries(Object.entries(feedGroups).flatMap(([group,ids])=>ids.map(id=>[id,visualFeeders[group]])));
+export const plotRoadFeeder=id=>roadFeeder[id];
+
 export function plotRoads(ownedPlots=[]) {
   const owned=new Set(ownedPlots);
   return lanes.filter(([,plots])=>plots.every(plot=>owned.has(plot)));
