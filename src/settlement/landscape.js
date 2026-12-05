@@ -259,7 +259,8 @@ export function landscapeDecor() {
   at('crate', [[workSites.tradeCrates.x,workSites.tradeCrates.z,.92,.22]]);
   at('barrel', [[33.65,-4.25,.74,.1],[39.35,-1.52,.73,.4]]);
   at('wheelbarrow', [[40.75,1.42,1.43,.1]]);
-  at('wood', [[17.7,-24.8,1.13,.2]]);
+  // Keep set dressing on the verge, not in the Owlcrest through-lane.
+  at('wood', [[17.7,-22.9,1.13,.2]]);
   at('bench', [[-2.56,2.1,1.62,.5],[2.7,-2.7,1.48,-.37]]);
   at('fence', [[-11.8,23.25,3.5,Math.PI/2],[-15.3,23.25,3.5,Math.PI/2],[-18.7,23.25,3.5,Math.PI/2],
     [27.21,-16.6,3.3,0],[27.21,-13.4,3.3,0],[19.7,23.4,3.2,Math.PI/2],[16.6,23.4,3.2,Math.PI/2],
