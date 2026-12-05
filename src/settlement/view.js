@@ -1025,7 +1025,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     sunmeadowMedieval=sunmeadowHasMedievalDressing(state.buildings);
     for (const pose of state.buildings) {
       let entry = houses.get(pose.id);
-      if (!entry) incidentLayout++;
+      if (!entry||entry.era!==pose.era) incidentLayout++;
       entry?.waiting.forEach(wantExtra);
       if(entry?.pendingSpace)wantSpaceArt();
       if (!entry || entry.level !== pose.level || entry.era !== pose.era || (entry.pendingSpace && spaceArt) || entry.farmDressing !== medievalSunmeadowKind(pose,sunmeadowMedieval) || entry.waiting.some(asset=>extras.has(asset))) {
@@ -1528,10 +1528,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(dt&&!task.walk&&before<strike&&action.time>=strike)worldSound('paving',task.x,task.z);
   }
 
-  function render(dt, interacting = false, animationDt = dt) {
+  function render(dt, interacting = false, animationDt = dt, roadDt = animationDt) {
     if (playerWalk && dt) playerWalk.step(dt);
     if (followed && dt) updateFollow(dt);
-    if (!dt && !dirty) return;
+    if (!dt && !dirty && !(roadDt && doorstepLanes.busy())) return;
     dt=animationDt;
     updateCamera();
     dirty = false;
@@ -1540,8 +1540,8 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(syncLaneScenery())shadowDirty=true;
     if(roads.sync(state,!reduceMotion.matches)){shadowDirty=true;roadTask=pavingScene(state);}
     syncRoadCrew(dt);
-    if(doorstepLanes.sync(state,!reduceMotion.matches))shadowDirty=true;
-    syncDoorstepCrew(dt);
+    if(doorstepLanes.sync(state,!reduceMotion.matches,incidentLayout*32+state.ownedPlots.length))shadowDirty=true;
+    syncDoorstepCrew(roadDt);
     syncPlayerAvatar();
     syncSanta(dt);
     syncDuckling(dt);

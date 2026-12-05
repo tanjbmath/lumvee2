@@ -1,5 +1,5 @@
 import {buildAreas,landPlots,sectors,settlementBounds,freightRail,riverAt,riverHalfWidth,distance} from './definitions.js';
-import {entrance,fieldSpots,makeNavigation,roadPaths,branchRoadPaths,fixedBranchIndices} from './layout.js';
+import {entrance,fieldSpots,footprint,makeNavigation,roadPaths,branchRoadPaths,fixedBranchIndices} from './layout.js';
 import {plotRoads} from './plot-roads.js';
 
 const step=.7, half=.37, searchMargin=4, outerMargin=.36;
@@ -13,7 +13,6 @@ const pointKey=p=>quantize(p.x)+','+quantize(p.z);
 const roadKey=(area,a,b)=>{const k=[pointKey(a),pointKey(b)].sort();return area+':'+k.join('>');};
 const within=(p,[l,r,t,b],margin=0)=>p.x>=l-margin&&p.x<=r+margin&&p.z>=t-margin&&p.z<=b+margin;
 const lerp=(a,b,t)=>({x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z)});
-const midpoint=(a,b)=>lerp(a,b,.5);
 const isGround=p=>Math.abs(p.x-riverAt(p.z))>=riverHalfWidth(p.z)+half
   &&(p.x<freightRail.start-.5||p.x>freightRail.exit+.5||Math.abs(p.z-freightRail.z)>=1.25);
 const excluded=new Set(['lanternPost']);
@@ -58,7 +57,27 @@ function pop(heap){
   }
   heap[i]=item;return first;
 }
-function zoneRouter(id,nav,roads,scenery){
+// Liang–Barsky-style ray clip in the footprint's own rotated coordinates.
+function meetsBox(a,b,box){
+  let enter=0,leave=1;
+  for(let i=0;i<2;i++){
+    const [x,z]=box.axes[i],s=(a.x-box.x)*x+(a.z-box.z)*z,
+      d=(b.x-a.x)*x+(b.z-a.z)*z, limit=box.half[i];
+    if(Math.abs(d)<1e-8){if(Math.abs(s)>limit)return false;continue;}
+    const u=(-limit-s)/d,v=(limit-s)/d;
+    enter=Math.max(enter,Math.min(u,v));leave=Math.min(leave,Math.max(u,v));
+    if(enter>leave)return false;
+  }
+  return true;
+}
+function gapToSegment(p,a,b){
+  const x=b.x-a.x,z=b.z-a.z;
+  const den=x*x+z*z;
+  if(den<.00001)return distance(a,p);
+  const t=Math.max(0,Math.min(1,((p.x-a.x)*x+(p.z-a.z)*z)/den));
+  return Math.hypot(p.x-a.x-t*x,p.z-a.z-t*z);
+}
+function zoneRouter(id,nav,roads,scenery,blocks){
   const bounds=buildAreas[id].bounds,l=Math.max(settlementBounds.left,bounds[0]-searchMargin),
     r=Math.min(settlementBounds.right,bounds[1]+searchMargin),top=Math.max(settlementBounds.top,bounds[2]-searchMargin),
     bottom=Math.min(settlementBounds.bottom,bounds[3]+searchMargin);
@@ -67,12 +86,14 @@ function zoneRouter(id,nav,roads,scenery){
   const points=Array.from({length:w*h},(_,i)=>({x:quantize((left+i%w)*step),z:quantize((up+Math.floor(i/w))*step)}));
   const surroundings=scenery.filter(p=>blockers.has(p.name)&&within(p,bounds,searchMargin+Math.min(8,p.size*.4)))
     .map(p=>({...p,radius:sceneryRadius(p)}));
+  const nearbyBoxes=blocks.map(p=>footprint(p,half+.045));
   const other=Object.entries(sectors).filter(([key])=>key!==id).map(([,spec])=>spec.bounds);
   const atClear=p=>isGround(p)&&nav.clear(p)&&!other.some(rect=>within(p,rect,-outerMargin))
     && !surroundings.some(s=>distance(p,s)<s.radius+half);
   const safe=(a,b)=>{
-    if(!nav.lineClear(a,b))return false;
-    const n=Math.max(1,Math.ceil(distance(a,b)/.33));
+    if(nearbyBoxes.some(box=>meetsBox(a,b,box))
+      ||surroundings.some(s=>gapToSegment(s,a,b)<s.radius+half))return false;
+    const n=Math.max(1,Math.ceil(distance(a,b)/.23));
     for(let i=0;i<=n;i++)if(!atClear(lerp(a,b,i/n)))return false;
     return true;
   };
@@ -102,9 +123,9 @@ function zoneRouter(id,nav,roads,scenery){
       const nx=x+u,nz=z+v;
       if(!inGrid(nx,nz))continue;
       const j=index(nx,nz);
-      if(!clear[j])continue;
+      if(!clear[j]||(u&&v&&(!clear[index(nx,z)]||!clear[index(x,nz)])))continue;
       const trial=d+(u&&v?step*Math.SQRT2:step);
-      if(trial>=cost[j]||!atClear(midpoint(points[i],points[j])))continue;
+      if(trial>=cost[j]||!safe(points[i],points[j]))continue;
       cost[j]=trial;back[j]=i;push(heap,[trial,j]);
     }
   }
@@ -151,11 +172,11 @@ export function localLaneNetwork(state,scenery=[],cache=new Map()){
       ?plots.filter(([,areas])=>areas.includes(id)).flatMap(([, , ,path])=>sample(path,1.53))
       :[...baseRoots,...plotRoots];
     if(!roots.length)continue;
-    const signature=JSON.stringify([state.ownedPlots,blocks.filter(p=>within(p,spec.bounds,searchMargin+7))
-      .map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.era])]);
+    const blockers=blocks.filter(p=>within(p,spec.bounds,searchMargin+7));
+    const signature=JSON.stringify([state.ownedPlots,blockers.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.era])]);
     const saved=cache.get(id);
     if(saved?.signature===signature){zones[id]=saved.zone;Object.assign(routes,saved.routes);continue;}
-    const route=zoneRouter(id,nav,roots,scenery),localRoutes={};
+    const route=zoneRouter(id,nav,roots,scenery,blockers),localRoutes={};
     const stage=poses.reduce((rank,p)=>Math.max(rank,grade(p.era)),0),surface=id==='agriculture'||id==='environment'||ownsPlot?'garden':'lane';
     const edges=new Map();zones[id]={stage,surface,edges};
     for(const pose of poses){

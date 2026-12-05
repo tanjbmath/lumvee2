@@ -1,9 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {sectors,landPlots} from '../src/settlement/definitions.js';
-import {newSettlement,decodeSettlement} from '../src/settlement/simulation.js';
+import {newSettlement,decodeSettlement,storeBuildSites} from '../src/settlement/simulation.js';
 import {fixedBranchIndices,makeNavigation,placementProblem} from '../src/settlement/layout.js';
 import {laneChanges,laneLayoutStamp,localLaneHalfWidth,localLaneNetwork} from '../src/settlement/local-lanes.js';
+import {landscapeDecor} from '../src/settlement/landscape.js';
 import {plotRoads} from '../src/settlement/plot-roads.js';
 import {snapshot} from '../preview/modern/fixture.js';
 
@@ -60,4 +61,52 @@ test('owned plot access is separate, and hills do not route off their approaches
   assert.ok(now.some(([id])=>id==='stonewatchRidge'));
   assert.deepEqual(fixedBranchIndices,[5,7,11]);
   assert.equal(localLaneNetwork(state).zones.stonewatchRidge,undefined);
+});
+
+test('with actual world scenery, valid confirmed moves reroute each district',t=>{
+  const state=newSettlement(), scenery=landscapeDecor(),cache=new Map(),start=performance.now();
+  let before=localLaneNetwork(state,scenery,cache), buildingCount=0;
+  const initial=performance.now()-start,warm=performance.now();
+  for(const id of Object.keys(sectors)){
+    const site=state.buildings.find(p=>p.sector===id);
+    const original={...site};
+    const plans=[[.52,0],[0,-.8],[.98,.25],[-.8,.3],[0,1.1],[-1.8,-1.8],[1.8,1.8]]
+      .map(([dx,dz])=>({...site,x:site.x+dx,z:site.z+dz}));
+    let accepted=false;
+    for(const tryPose of plans){
+      if(placementProblem(tryPose,state.buildings,state.ownedPlots))continue;
+      Object.assign(site,tryPose);
+      const after=localLaneNetwork(state,scenery,cache);
+      const delta=laneChanges(before,after).find(change=>change.id===id);
+      if(!delta?.added.length||!delta?.removed.length){Object.assign(site,original);continue;}
+      const nav=makeNavigation(state.buildings,state.ownedPlots,localLaneHalfWidth+.04);
+      assert.ok(after.routes[site.id]?.length>=2,id+' route missing');
+      assert.ok([...after.zones[id].edges.values()].every(({a,b})=>nav.lineClear(a,b)),id+' geometry clipped');
+      before=after;accepted=true;buildingCount++;break;
+    }
+    assert.ok(accepted,id+' no move rerouted both directions');
+  }
+  const ms=Math.round((performance.now()-warm)/buildingCount);
+  t.diagnostic('Router with real scenery: start '+Math.round(initial)+' ms; confirmed edits incl placement '+ms+' ms/area on this runner.');
+});
+
+test('a moved Gold Store landmark on purchased land keeps the plot access fixed',()=>{
+  const state=newSettlement();state.ownedPlots.push('bridgewood');
+  const first=storeBuildSites(state,'trailStone')[0];
+  assert.ok(first);
+  state.buildings.push(first);
+  const existing=plotRoads(state.ownedPlots), scenery=landscapeDecor();
+  const before=localLaneNetwork(state,scenery);
+  assert.ok(before.routes[first.id]?.length>=2);
+  let delta=null;
+  for(const [x,z] of [[-36,-3],[-40,3],[-39,2],[-40,-2],[-37,1],[-36,2],[-42,-2]]){
+    const changed={...first,x,z,angle:.24};
+    if(placementProblem(changed,state.buildings,state.ownedPlots))continue;
+    state.buildings[state.buildings.length-1]=changed;
+    const after=localLaneNetwork(state,scenery);
+    const plan=laneChanges(before,after).find(region=>region.id==='bridgewood');
+    if(plan.added.length&&plan.removed.length){delta=plan;break;}
+  }
+  assert.ok(delta,'no local change survived the guard');
+  assert.deepEqual(plotRoads(state.ownedPlots),existing);
 });

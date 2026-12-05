@@ -63,46 +63,50 @@ function crewTask(piece,remove,elevation,camera){
 export function installLocalLaneVisual(scene,scenery,elevation){
   const parent=new THREE.Group();parent.name='Alderbrook doorstep lanes';scene.add(parent);
   const cache=new Map();
-  let stamp=null,network=null,art=[],active=[];
-  function clear(){
-    for(const item of art)item.dispose();
-    active=[];art=[];
+  let stamp=null,network=null;
+  const baked=new Map(),active=new Map();
+  function clear(id){
+    for(const item of baked.get(id)??[])item.dispose();
+    baked.delete(id);active.delete(id);
   }
-  function batch(...args){
+  function batch(id,...args){
     const item=buildBatch(parent,...args,elevation);
-    if(item)art.push(item);
+    if(item){
+      if(!baked.has(id))baked.set(id,new Set());
+      baked.get(id).add(item);
+    }
     return item;
   }
   return {
-    sync(state,animate){
-      const nextStamp=laneLayoutStamp(state);
+    busy(){return active.size>0;},
+    sync(state,animate,revision){
+      const nextStamp=revision??laneLayoutStamp(state);
       if(nextStamp===stamp)return false;
       const next=localLaneNetwork(state,scenery,cache), prior=network;network=next;stamp=nextStamp;
-      clear();
-      if(!prior||!animate){
-        for(const {edges,stage,surface} of Object.values(network.zones))batch([...edges.values()],stage,surface);
+      if(!prior){
+        for(const [id,{edges,stage,surface}] of Object.entries(network.zones))batch(id,[...edges.values()],stage,surface);
         return true;
       }
       const open=laneOpenGround(state);
       for(const step of laneChanges(prior,next)){
-        const {added,shared,stage,previousStage,surface}=step;
+        const {id,added,shared,stage,previousStage,surface}=step;
+        if(!step.removed.length&&!added.length&&stage===previousStage)continue;
+        clear(id);
+        if(!animate){batch(id,[...shared,...added],stage,surface);continue;}
         const removed=step.removed.filter(open);
-        batch(shared,stage,surface);
-        const lost=batch(removed,previousStage,surface), made=batch(added,stage,surface);
-        if(lost||made){
-          made?.show(0,0);active.push({added,removed,lost,made,time:0});
-        }
+        batch(id,shared,stage,surface);
+        const lost=batch(id,removed,previousStage,surface), made=batch(id,added,stage,surface);
+        if(lost||made){made?.show(0,0);active.set(id,{added,removed,lost,made,time:0});}
       }
       return true;
     },
     step(dt,reduced,camera){
       const tasks=[null,null];
-      for(let i=active.length-1;i>=0;i--){
-        const s=active[i];s.time+=reduced?duration:Math.max(0,dt);
+      for(const [id,s] of active){
+        s.time+=reduced?duration:Math.max(0,dt);
         if(s.time>=duration){
-          s.lost?.dispose();
-          if(s.lost)art.splice(art.indexOf(s.lost),1);
-          s.made?.show(0,s.added.length);active.splice(i,1);continue;
+          if(s.lost){s.lost.dispose();baked.get(id)?.delete(s.lost);}
+          s.made?.show(0,s.added.length);active.delete(id);continue;
         }
         const cut=Math.floor(s.removed.length*THREE.MathUtils.clamp((s.time-.5)/(duration-1.1),0,1)),
           laid=Math.floor(s.added.length*THREE.MathUtils.clamp((s.time-.6)/(duration-1.0),0,1));

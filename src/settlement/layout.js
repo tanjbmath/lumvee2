@@ -88,7 +88,7 @@ const sampleRoad = path => path.slice(1).flatMap(([bx,bz],i)=>{
   const [ax,az]=path[i], count=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.26));
   return Array.from({length:count+1},(_,j)=>({x:ax+(bx-ax)*j/count,z:az+(bz-az)*j/count}));
 });
-const mainRoadSamples=roadPaths.flatMap(sampleRoad), branchRoadSamples=fixedBranchIndices.flatMap(i=>sampleRoad(branchRoadPaths[i]));
+const mainRoadSamples=roadPaths.flatMap(sampleRoad), branchRoadSamples=branchRoadPaths.flatMap(sampleRoad);
 const plotRoadSamples=new Map();
 export function landmarkRoadClear(pose,ownedPlots) {
   const box=footprint(pose);
