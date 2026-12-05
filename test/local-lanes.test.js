@@ -99,8 +99,9 @@ test('a moved Gold Store landmark on purchased land keeps the plot access fixed'
   const before=localLaneNetwork(state,scenery);
   assert.ok(before.routes[first.id]?.length>=2);
   let delta=null;
-  for(const [x,z] of [[-36,-3],[-40,3],[-39,2],[-40,-2],[-37,1],[-36,2],[-42,-2]]){
-    const changed={...first,x,z,angle:.24};
+  for(const [dx,dz,angle] of [[.57,0,0],[-.67,0,.08],[0,.65,0],[0,-.74,0],
+     [1.05,.65,.06],[-1.05,-.65,0],[0,1.23,-.02],[0,-1.35,0]]){
+    const changed={...first,x:first.x+dx,z:first.z+dz,angle:first.angle+angle};
     if(placementProblem(changed,state.buildings,state.ownedPlots))continue;
     state.buildings[state.buildings.length-1]=changed;
     const after=localLaneNetwork(state,scenery);

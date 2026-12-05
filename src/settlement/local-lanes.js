@@ -1,6 +1,6 @@
 import {buildAreas,landPlots,sectors,settlementBounds,freightRail,riverAt,riverHalfWidth,distance} from './definitions.js';
 import {entrance,fieldSpots,footprint,makeNavigation,roadPaths,branchRoadPaths,fixedBranchIndices} from './layout.js';
-import {plotRoads} from './plot-roads.js';
+import {plotRoads,plotRoadScenery} from './plot-roads.js';
 
 const step=.7, half=.37, searchMargin=4, outerMargin=.36;
 export const localLaneHalfWidth=half;
@@ -15,6 +15,7 @@ const within=(p,[l,r,t,b],margin=0)=>p.x>=l-margin&&p.x<=r+margin&&p.z>=t-margin
 const lerp=(a,b,t)=>({x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z)});
 const isGround=p=>Math.abs(p.x-riverAt(p.z))>=riverHalfWidth(p.z)+half
   &&(p.x<freightRail.start-.5||p.x>freightRail.exit+.5||Math.abs(p.z-freightRail.z)>=1.25);
+const sceneryLanes=new WeakMap();
 const excluded=new Set(['lanternPost']);
 const blockers=new Set(['pine','treeLarge','treeSmall','mountain','rockTall','rock','fence']);
 const physical=state=>[...state.buildings,...state.jobs.filter(job=>!job.upgrade).map(job=>job.pose)];
@@ -77,7 +78,7 @@ function gapToSegment(p,a,b){
   const t=Math.max(0,Math.min(1,((p.x-a.x)*x+(p.z-a.z)*z)/den));
   return Math.hypot(p.x-a.x-t*x,p.z-a.z-t*z);
 }
-function zoneRouter(id,nav,roads,scenery,blocks){
+function zoneRouter(id,nav,roads,scenery,blocks,activePlotLanes){
   const bounds=buildAreas[id].bounds,l=Math.max(settlementBounds.left,bounds[0]-searchMargin),
     r=Math.min(settlementBounds.right,bounds[1]+searchMargin),top=Math.max(settlementBounds.top,bounds[2]-searchMargin),
     bottom=Math.min(settlementBounds.bottom,bounds[3]+searchMargin);
@@ -85,7 +86,12 @@ function zoneRouter(id,nav,roads,scenery,blocks){
   const index=(i,j)=>i+j*w,inGrid=(i,j)=>i>=0&&j>=0&&i<w&&j<h;
   const points=Array.from({length:w*h},(_,i)=>({x:quantize((left+i%w)*step),z:quantize((up+Math.floor(i/w))*step)}));
   const surroundings=scenery.filter(p=>blockers.has(p.name)&&within(p,bounds,searchMargin+Math.min(8,p.size*.4)))
-    .map(p=>({...p,radius:sceneryRadius(p)}));
+    .filter(p=>{
+      if(!activePlotLanes.size)return true;
+      let lanes=sceneryLanes.get(p);
+      if(!lanes){lanes=plotRoadScenery(p);sceneryLanes.set(p,lanes);}
+      return !lanes.some(id=>activePlotLanes.has(id));
+    }).map(p=>({...p,radius:sceneryRadius(p)}));
   const nearbyBoxes=blocks.map(p=>footprint(p,half+.045));
   const other=Object.entries(sectors).filter(([key])=>key!==id).map(([,spec])=>spec.bounds);
   const atClear=p=>isGround(p)&&nav.clear(p)&&!other.some(rect=>within(p,rect,-outerMargin))
@@ -161,6 +167,7 @@ function destinations(pose){
 // records, Gold, quiz choices, citizen task routes or shared infrastructure change.
 export function localLaneNetwork(state,scenery=[],cache=new Map()){
   const plots=plotRoads(state.ownedPlots),blocks=physical(state),nav=makeNavigation(blocks,state.ownedPlots,half+.04);
+  const activePlotLanes=new Set(plots.map(([id])=>id));
   const plotRoots=plots.flatMap(([, , , path])=>sample(path,1.75));
   const zones={}, routes={};
   for(const [id,spec] of Object.entries(buildAreas)){
@@ -176,7 +183,7 @@ export function localLaneNetwork(state,scenery=[],cache=new Map()){
     const signature=JSON.stringify([state.ownedPlots,blockers.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.era])]);
     const saved=cache.get(id);
     if(saved?.signature===signature){zones[id]=saved.zone;Object.assign(routes,saved.routes);continue;}
-    const route=zoneRouter(id,nav,roots,scenery,blockers),localRoutes={};
+    const route=zoneRouter(id,nav,roots,scenery,blockers,activePlotLanes),localRoutes={};
     const stage=poses.reduce((rank,p)=>Math.max(rank,grade(p.era)),0),surface=id==='agriculture'||id==='environment'||ownsPlot?'garden':'lane';
     const edges=new Map();zones[id]={stage,surface,edges};
     for(const pose of poses){
