@@ -1564,7 +1564,10 @@ async function start() {
       }
       if(!visits?.visiting){
         input.flush();
-        view.render(moving ? dt : 0,input.active());
+        // Let confirmed doorstep work finish during Design without advancing the
+        // town, residents or other work sites while editing.
+        view.render(moving ? dt : 0,input.active(),moving ? dt : 0,
+          moving || (design&&!dialog.open&&!leavingForFamily) ? dt : 0);
         viewLabels();
       }
       if (now - latestStats > 200) {

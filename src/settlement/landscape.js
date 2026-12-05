@@ -1,6 +1,6 @@
 import {highlandHeight,summits} from './highlands.js';
 import * as THREE from 'three';
-import { branchRoadPaths, roadDistance, roadPaths } from './layout.js';
+import { branchRoadPaths, fixedBranchIndices, roadDistance, roadPaths } from './layout.js';
 import { freightRail, landPlots, riverAt as river, riverHalfWidth as riverWidth, sectorAt, shoreline, workSites } from './definitions.js';
 
 export function randomSource(seed) {
@@ -83,6 +83,8 @@ function groundMesh() {
   ground.receiveShadow = true;
   return ground;
 }
+
+export const dirtRoadColor = '#bd9863', fixedBranchColor = '#b3a064';
 
 function pathMesh(points, width, color) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
@@ -177,8 +179,8 @@ export { branchRoadPaths } from './layout.js';
 
 export function addLandscape(scene) {
   scene.add(groundMesh());
-  for (const path of roadPaths) scene.add(pathMesh(path, 1.23, '#bd9863'));
-  for (const path of branchRoadPaths) scene.add(pathMesh(path, 0.63, '#b3a064'));
+  for (const path of roadPaths) scene.add(pathMesh(path, 1.23, dirtRoadColor));
+  for (const index of fixedBranchIndices) scene.add(pathMesh(branchRoadPaths[index], 0.63, fixedBranchColor));
   const water = addRiver(scene);
   addSea(scene,water);
 

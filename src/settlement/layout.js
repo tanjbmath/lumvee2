@@ -22,6 +22,8 @@ export const branchRoadPaths = [
     [[1.4,40],[4.6,40.2],[8.6,40.6],[12.8,40.6]],
     [[1.3,45],[-.9,44.5],[-3.2,45.1]],
 ];
+// Freight, bridge and purchased-plot approaches are never doorway spurs.
+export const fixedBranchIndices = Object.freeze([5,7,11]);
 const roadSegments = roads.flatMap(path => path.slice(1).map((end,i) => [path[i],end]));
 
 function segmentDistance(x, z, [ax, az], [bx, bz]) {
