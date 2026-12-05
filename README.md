@@ -91,3 +91,7 @@ Three small summits use the existing Land Plots screen. Stonewatch Ridge and Pin
 With a completed Medieval Timberworks site, a player who owns Stonewatch can commission its sorting yard from the plot panel. It becomes a working industry district outpost, adding a 6% multiplier to Timberworks output without adding a quiz, currency, or era requirement. At Timberworks level 10 with a finished Modern or Space site, a road-and-stone crew removes the rocky crown in stages. The existing yard does not move. A new Materials Lab then uses the ordinary construction system; it brings the total boost to 12% and opens the flat upper ground to regular Gold Store placement. None of these projects is required to progress an existing district.
 
 For the isolated scenic and construction review, run `npm run dev`, then open `/preview/highlands/`. The gallery is not part of the published build. The district-road reroute storyboard is a separate preview and is not implemented by this branch.
+
+### Doorstep lanes
+
+Thin district lanes follow completed building entrances. Confirming a move (or undo) updates only the local connections; arrows, bridge, freight, arterial roads and purchased-plot access are unchanged. The crew removes unused stretches and lays new ones while shared stretches stay. The lane network is derived from the layout, so it does not add Gold costs, saved road jobs, quiz rules or infrastructure gates. Reduced-motion mode settles the lanes without crew animation.

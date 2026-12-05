@@ -22,6 +22,8 @@ export const branchRoadPaths = [
     [[1.4,40],[4.6,40.2],[8.6,40.6],[12.8,40.6]],
     [[1.3,45],[-.9,44.5],[-3.2,45.1]],
 ];
+// Freight, bridge and purchased-plot approaches are never doorway spurs.
+export const fixedBranchIndices = Object.freeze([5,7,11]);
 const roadSegments = roads.flatMap(path => path.slice(1).map((end,i) => [path[i],end]));
 
 function segmentDistance(x, z, [ax, az], [bx, bz]) {
@@ -86,7 +88,7 @@ const sampleRoad = path => path.slice(1).flatMap(([bx,bz],i)=>{
   const [ax,az]=path[i], count=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.26));
   return Array.from({length:count+1},(_,j)=>({x:ax+(bx-ax)*j/count,z:az+(bz-az)*j/count}));
 });
-const mainRoadSamples=roadPaths.flatMap(sampleRoad), branchRoadSamples=branchRoadPaths.flatMap(sampleRoad);
+const mainRoadSamples=roadPaths.flatMap(sampleRoad), branchRoadSamples=fixedBranchIndices.flatMap(i=>sampleRoad(branchRoadPaths[i]));
 const plotRoadSamples=new Map();
 export function landmarkRoadClear(pose,ownedPlots) {
   const box=footprint(pose);

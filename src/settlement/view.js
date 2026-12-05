@@ -1,3 +1,4 @@
+import {installLocalLaneVisual} from './local-lane-view.js';
 import {createHighlandView,ridgeBuilding} from './highland-view.js';
 import {activeTownShow,showGroundClear} from './town-shows.js';
 import {createTownShowVisual} from './town-show-art.js';
@@ -135,6 +136,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   const water = addLandscape(scene);
   const roads=installEraRoads(scene);
   const decor = landscapeDecor();
+  const doorstepLanes=installLocalLaneVisual(scene,decor,elevation);
 
   const names = new Set([
     ...Object.entries(buildings).filter(([kind,{model}])=>!storeLandmark(kind)?.lazy && !['lanternPost','anvil'].includes(model))
@@ -1469,6 +1471,28 @@ export async function createSettlementView(container, state, village, {showPlaye
     const mix=screenSound(soundPoint.x,soundPoint.y,span);
     return Boolean(mix&&onWorldSound(kind,mix));
   }
+  const doorstepCrew=[null,null];
+  function syncDoorstepCrew(dt){
+    const tasks=doorstepLanes.step(dt,reduceMotion.matches,camera);
+    for(const [i,task] of tasks.entries()){
+      if(!task){if(doorstepCrew[i])doorstepCrew[i].group.visible=false;continue;}
+      const actor=doorstepCrew[i]??=makeActor(scene,{id:'doorstep-crew-'+i,
+        model:i?'keeper':'guardian',role:'builder',facing:task.facing,tint:i?'#f9dbad':'#f3c88e'},assets);
+      const {group,clips,tools,mixer}=actor,action=task.remove?clips.mine:clips.hammer;
+      group.visible=true;group.position.set(task.x,elevation(task.x,task.z),task.z);group.rotation.y=task.facing;
+      if(actor.running!==action){
+        actor.running?.stop();action.reset().play();action.setDuration(task.remove?.88:.92);actor.running=action;
+        tools.get('pickaxe').visible=task.remove;tools.get('mallet').visible=!task.remove;
+      }
+      const before=action.time,strike=.55*action.getClip().duration;
+      mixer.update(dt);
+      if(dt&&before<strike&&action.time>=strike){
+        const {impactX:x,impactZ:z}=task;
+        particles.emit(new THREE.Vector3(x,elevation(x,z)+.25,z),task.remove?'#c49762':'#debf8b',task.remove?6:4);
+        worldSound(task.remove?'mine':'paving',x,z);
+      }
+    }
+  }
   function syncRoadCrew(dt){
     const task=roads.step(dt,reduceMotion.matches)??roadTask;
     if(!task||reduceMotion.matches){
@@ -1516,6 +1540,8 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(syncLaneScenery())shadowDirty=true;
     if(roads.sync(state,!reduceMotion.matches)){shadowDirty=true;roadTask=pavingScene(state);}
     syncRoadCrew(dt);
+    if(doorstepLanes.sync(state,!reduceMotion.matches))shadowDirty=true;
+    syncDoorstepCrew(dt);
     syncPlayerAvatar();
     syncSanta(dt);
     syncDuckling(dt);

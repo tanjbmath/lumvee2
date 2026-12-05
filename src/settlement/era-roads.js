@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { medievalEra, industrialEra, modernEra, spaceEra } from './building-eras.js';
-import { roadPaths } from './layout.js';
+import { fixedBranchIndices, roadPaths } from './layout.js';
 import { plotRoads } from './plot-roads.js';
 import { branchRoadPaths, elevation } from './landscape.js';
 
@@ -56,7 +56,7 @@ function prepareStretch([route,axis,start,end,type]) {
   }
   return {curve,length,from:active[0],to:active.at(-1),type,branch:route>=roadPaths.length};
 }
-const dressings = Object.fromEntries(Object.entries(stretches).map(([id,list])=>[id,list.map(prepareStretch)]));
+const dressings = Object.fromEntries(Object.entries(stretches).map(([id,list])=>[id,list.filter(([route])=>route<roadPaths.length||fixedBranchIndices.includes(route-roadPaths.length)).map(prepareStretch)]));
 
 // Join up two completed Modern approaches, but leave the old road in place
 // where the next district is not ready. These still sample the original paths.
