@@ -85,6 +85,10 @@ export function createHighlandView(scene,actorFactory,emitDust){
       mesh.rotation.y=angle;
     }
   });
+  const spoil=new THREE.Group();scene.add(spoil);
+  build(spoil,g=>{
+    for(let i=0;i<7;i++)cylinder(g,i%2?'#a39679':'#867b66',.15*(i-3),.16+.025*i,.11*Math.sin(i*2.4),.10,.18,.22,5);
+  });
   let team=[], lastCut=-1, previousStage;
   return (state,dt,reduced,onScreen)=>{
     const stage=highlandStage(state), works=state.highlandWorks;
@@ -99,6 +103,10 @@ export function createHighlandView(scene,actorFactory,emitDust){
     });
     const station=state.buildings.find(p=>p.kind==='ridgeStation'&&p.sector===stonewatch);
     const active=onScreen&&(cutting||station)&&!reduced;
+    const cutSite=ridgeDigs[cut];
+    const workX=Math.max(-11.78,cutSite.x+.76),workZ=Math.max(-35.15,cutSite.z+1.57);
+    spoil.visible=cutting;
+    if(cutting)spoil.position.set(workX,elevation(workX,workZ),workZ);
     if(active&&!team.length)team=[actorFactory(0),actorFactory(1)];
     for(const [i,actor] of team.entries()){
       const {group,mixer,tools,clips}=actor;
@@ -107,10 +115,10 @@ export function createHighlandView(scene,actorFactory,emitDust){
       const target=cutting?ridgeDigs[cut]:station;
       const cycle=(state.time*.42+i*.38)%1;
       const hauling=i===1&&cycle>.32&&cycle<.88;
-      const x=cutting?target.x+(i?2.15:-1.98)+(hauling?Math.sin((cycle-.32)/.56*Math.PI)*1.32:0):station.x+.17;
-      const z=cutting?target.z+2.40+(hauling?.61:0):station.z+1.43;
+      const x=cutting?workX+(i?1.39:-.42)+(hauling?Math.sin((cycle-.32)/.56*Math.PI)*1.44:0):station.x+.17;
+      const z=cutting?workZ+(i?1.39:.67)+(hauling?.61:0):station.z+1.43;
       group.position.set(x,elevation(x,z),z);
-      group.rotation.y=Math.atan2(target.x-x,target.z-z);
+      group.rotation.y=Math.atan2((cutting?workX:target.x)-x,(cutting?workZ:target.z)-z);
       const name=cutting?(hauling?'walk':i?'pick':'mine'):'hammer';
       for(const item of tools.values())item.visible=false;
       tools.get(hauling?'flint':cutting?'pickaxe':'mallet').visible=true;
@@ -120,7 +128,7 @@ export function createHighlandView(scene,actorFactory,emitDust){
       mixer.setTime((name==='pick'?cycle:state.time+i*.17)*.88);
       if(hauling)actor.lockCarry();
     }
-    if(active&&cutting&&cut!==lastCut&&dt){const t=ridgeDigs[cut];emitDust(t);lastCut=cut;}
+    if(active&&cutting&&cut!==lastCut&&dt){emitDust({x:workX,z:workZ});lastCut=cut;}
     if(stage!==previousStage){previousStage=stage;return true;}
     return false;
   };
