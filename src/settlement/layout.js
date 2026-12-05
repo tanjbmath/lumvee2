@@ -1,3 +1,4 @@
+import {ridgeApron,ridgeGrade,stonewatch} from './highlands.js';
 import { plotRoads } from './plot-roads.js';
 import { spaceLandmarks } from './space-landmarks.js';
 import { bridgeLane, buildings, buildAreas, distance, goldStore, landPlots, riverAt, riverHalfWidth, settlementBounds, tradeRoad, workSites } from './definitions.js';
@@ -121,7 +122,7 @@ const inBounds = ({x,z}) => x >= left && x <= right && z >= top && z <= bottom;
 export function makeNavigation(placements, ownedPlots = [], padding=clearance) {
   const boxes = obstacles(placements);
   const lockedPlots = Object.entries(landPlots).filter(([id])=>!ownedPlots.includes(id)).map(([,plot])=>plot.bounds);
-  const walkable = point => clear(point,boxes,padding) && !lockedPlots.some(([left,right,top,bottom])=>
+  const walkable = point => ((point.z>-23)||ridgeGrade(point.x,point.z)<1.57) && clear(point,boxes,padding) && !lockedPlots.some(([left,right,top,bottom])=>
     point.x > left && point.x < right && point.z > top && point.z < bottom);
   const available = new Uint8Array(nodes);
   function cellClear(id) {
@@ -217,13 +218,20 @@ export function placementProblem(pose, placements, ownedPlots = []) {
   if (Object.hasOwn(goldStore,pose.kind) && !ownedPlots.includes(pose.sector)) return 'Choose an extra plot you own.';
   const sector = buildAreas[pose.sector], spec = buildings[pose.kind];
   if (!sector || !spec || ![pose.x, pose.z, pose.angle].every(Number.isFinite)) return 'Choose a spot in this district.';
-  const [left, right, top, bottom] = sector.buildBounds ?? sector.bounds;
+  const summitCommission=pose.kind===ridgeApron.kind&&pose.sector===stonewatch&&pose.id===ridgeApron.id
+    &&pose.x===ridgeApron.x&&pose.z===ridgeApron.z&&pose.angle===ridgeApron.angle;
+  const summitOpen=pose.sector===stonewatch&&placements.some(p=>p.kind===ridgeApron.kind&&p.sector===stonewatch);
+  const summitBounds=[-19.25,-7.7,-41.3,-31.7];
+  const [left, right, top, bottom] = summitCommission||summitOpen?summitBounds:sector.buildBounds ?? sector.bounds;
   const box = footprint(pose, 0.19);
   const width = project(box, [1, 0]), depth = project(box, [0, 1]);
   if (pose.x - width < left || pose.x + width > right || pose.z - depth < top || pose.z + depth > bottom) {
     return Object.hasOwn(landPlots,pose.sector) ? 'Keep the whole building in the plot’s clearing.' : 'Keep the whole building inside its district.';
   }
-  if (Object.hasOwn(spaceLandmarks,pose.kind) && !landmarkRoadClear(pose,ownedPlots)) return 'Keep the landmark clear of the road.';
+  if (sector.mountain && (!ownedPlots.includes(pose.sector) || box.axes.some(([ax,az],i)=>
+    box.axes.some(([bx,bz],j)=>i!==j&&[-1,1].some(a=>[-1,1].some(b=>
+      ridgeGrade(pose.x+ax*box.half[i]*a+bx*box.half[j]*b,pose.z+az*box.half[i]*a+bz*box.half[j]*b)>.22))))))return 'Keep the building on the flat summit.';
+  if ((Object.hasOwn(spaceLandmarks,pose.kind)||sector.mountain) && !landmarkRoadClear(pose,ownedPlots)) return 'Keep the landmark clear of the road.';
   const others = placements.filter(item => item.id !== pose.id);
   const spacingBox = footprint(pose,.26);
   if (others.some(item => overlaps(spacingBox,footprint(item,.26)))

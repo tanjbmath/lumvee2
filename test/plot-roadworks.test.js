@@ -10,7 +10,7 @@ test('owned plots have one local lane each and neighboring links need both plots
   for(const id of Object.keys(landPlots))assert.equal(plotRoads([id]).length,1,id);
   assert.deepEqual(plotRoads(['birchHollow','mossGrove']).map(road=>road[0]),
     ['birchHollow','mossGrove','wood-northwest']);
-  assert.equal(plotRoads(Object.keys(landPlots)).length,17);
+  assert.equal(plotRoads(Object.keys(landPlots)).length,21);
 });
 
 test('a real purchase progressively lays a road, without mutating the save or charging again',()=>{

@@ -1,3 +1,4 @@
+import {highlandStage,stonewatch,terraceLevel} from './highlands.js';
 import { spaceLandmarks, spaceLandmarkKinds } from './space-landmarks.js';
 import {createWorldSounds} from './world-sounds.js';
 import { modernDiscoveries } from './modern-discoveries.js';
@@ -327,19 +328,27 @@ function drawPlotDetails(id) {
   const shelterId = `plot-${id}`;
   const finished = state.buildings.some(pose=>pose.id === shelterId);
   const working = state.jobs.some(job=>job.pose.id === shelterId);
-  const price = owned ? building.price : plotPrice(state);
-  const description = finished ? 'Villagers can visit to unwind. Rest places lower village stress.'
+  const price = owned ? building.price : plotPrice(state,id);
+  const stateOfRidge=id===stonewatch?highlandStage(state):null;
+  const ridgeCopy={wild:'Buy this summit to open the uphill lane. Medieval Timberworks can establish the Stonewatch district here.',
+    owned:'This summit is yours. Finish a Medieval Timberworks upgrade to open the sorting yard.',
+    ready:'Build a sorting yard to establish Stonewatch’s hill district. It helps Timberworks produce supplies.',
+    station:`Stonewatch is sorting stone for Timberworks. Modern Timberworks level ${terraceLevel} unlocks summit terracing.`,
+    grading:'Workers are cutting back the rocky crown and leaving the existing yard intact.',
+    building:state.jobs.some(job=>job.pose.kind==='ridgeAnnex')?'The crown is level. Builders are putting up a materials lab on the new terrace.':'The crown is level. Keep the sorting yard’s access clear so builders can reach the terrace.',
+    complete:'The materials lab helps Timberworks. Use the remaining flat areas to place your own store landmarks.'};
+  const description = stateOfRidge&&!working ? ridgeCopy[stateOfRidge] : finished ? 'Villagers can visit to unwind. Rest places lower village stress.'
     : working ? 'The crew is building a place for villagers to rest.'
     : owned ? `Build a ${building.name} to give villagers a place to unwind and lower village stress.`
     : `Add this plot to your town. A ${building.name} costs another ${count(building.price)} Gold.`;
   districtInfo.style.setProperty('--district',plot.color);
   districtInfo.innerHTML = `
     <div class="panel-top">
-      <span class="pin-icon">${symbol(plot.icon)}</span><div><strong>${plot.name}</strong><span>${owned ? 'Owned land' : 'Land for sale'}</span></div>
+      <span class="pin-icon">${symbol(plot.icon)}</span><div><strong>${plot.name}</strong><span>${owned ? (id===stonewatch&&finished?'Highland industry district':'Owned land') : 'Land for sale'}</span></div>
       <button id="close-district" class="panel-dismiss" type="button" aria-label="Close land details">${symbol('close')}</button>
     </div>
     <p class="selection-copy">${description}</p>
-    ${!working && !finished ? `<button id="plot-action" class="primary-btn" type="button" data-price="${price}">
+    ${!working && !finished && (!owned||!stateOfRidge||stateOfRidge==='ready') ? `<button id="plot-action" class="primary-btn" type="button" data-price="${price}">
       ${symbol('coin')} ${owned ? `Build ${building.name}` : 'Buy land'} · ${count(price)} Gold</button>` : ''}`;
   bind('close-district',clearDistrict);
   if (el('plot-action')) bind('plot-action',() => { void purchasePlotItem(id,owned); });
@@ -457,6 +466,7 @@ function positionEditControls(){
 }
 
 function startPlacement(pose, fromStore = false, focus = true) {
+  if(pose?.kind==='ridgeAnnex'){notice('The materials lab is anchored to its terrace.');return;}
   if(placementPending)return;
   draftSites = Object.hasOwn(goldStore,pose.kind) ? storeBuildSites(state,pose.kind) : [];
   if (Object.hasOwn(goldStore,pose.kind) && !draftSites.length) {
@@ -803,7 +813,7 @@ function openDistricts() {
       <button class="district-entry" type="button" data-district="${id}" style="--district:${plot.color}">
         <span class="pin-icon">${symbol(state.ownedPlots.includes(id) ? plot.icon : 'plus')}</span>
         <span><strong>${plot.name}</strong><small>${state.ownedPlots.includes(id) ? 'Owned'
-          : `${count(plotPrice(state))} Gold`}</small></span>
+          : `${count(plotPrice(state,id))} Gold`}</small></span>
         ${symbol('arrow')}
       </button>`).join('')}</div>`);
   for (const item of dialog.querySelectorAll('[data-district]')) item.addEventListener('click', () => {
@@ -1508,7 +1518,14 @@ async function start() {
         const activeBefore = incidentsBefore?.active;
         const nextIncidentBefore = incidentsBefore?.nextAt;
         const cartBefore = state.trade.cart;
+        const ridgeBefore=highlandStage(state);
         const completed = stepSettlement(state,dt);
+        const ridgeAfter=highlandStage(state);
+        if(ridgeBefore!==ridgeAfter){
+          if(selected===stonewatch)drawPlotDetails(stonewatch);
+          if(ridgeAfter==='grading')notice('Stonewatch crews have started terracing the summit.');
+          void save();
+        }
         if (finishFirstShipmentGuide(state, cartBefore)) updateFirstPlay();
         const activeAfter = state.incidents?.active;
         const recoveryGold = activeAfter && activeAfter !== activeBefore ? activeAfter.cost.gold : 0;

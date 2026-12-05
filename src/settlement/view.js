@@ -1,3 +1,4 @@
+import {createHighlandView,ridgeBuilding} from './highland-view.js';
 import {activeTownShow,showGroundClear} from './town-shows.js';
 import {createTownShowVisual} from './town-show-art.js';
 import {createMomentCue,screenSound} from './world-sounds.js';
@@ -39,7 +40,7 @@ import { fishingReward, fishingAssets, fishingWithRod, fishingMotion, waterHeigh
 import { animations } from './citizens.js';
 import { fieldSpots } from './layout.js';
 import { pickBuilding, insideFootprint, footprintAnchor } from './design-controls.js';
-import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, freightRail, isPlotShelter, landPlots, orchardTrees,
+import { bridgeLane, buildings, buildingFinishes, buildAreas, clamp, freightRail, isPlotShelter, landPlots, orchardTrees, riverAt,
   settlementBounds, tuning, workSites } from './definitions.js';
 import { addInstances, addLandscape, elevation, landscapeDecor, onFreightRightOfWay, randomSource } from './landscape.js';
 import { cartPosition, trainPosition, freightYard, marketOpen, horseMotion, horsePosition, railServiceOpen } from './trade.js';
@@ -787,6 +788,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     const { model, size, style, width, depth } = buildings[pose.kind];
     const mesh = new THREE.Group();
     group.add(mesh);
+    if(style==='ridgeStation'||style==='ridgeAnnex'){
+      ridgeBuilding(pose,mesh,object);setPosition(mesh,pose);
+      return {mesh,structure:mesh,crops:null,level:pose.level,era:pose.era,windows:[],waiting:[]};
+    }
     const crops = style === 'field' ? addField(mesh, pose) : null;
     const isSpace=spaceSite(pose)||spaceLandmark(pose);
     if(isSpace && spaceArt){
@@ -1389,7 +1394,23 @@ export async function createSettlementView(container, state, village, {showPlaye
     new THREE.MeshBasicMaterial({ color:'#ffe092', side:THREE.DoubleSide }));
   followMarker.visible = false;
   scene.add(followMarker);
+  let estuaryFlock=null;
+  function syncEstuary(){
+    const t=state.time, still=reduceMotion.matches;
+    const phase=(t%85)/85, z=33+(still?.35:phase)*19;
+    projection.set(riverAt(z),0,z).project(camera);
+    const visible=Math.abs(projection.x)<1.18&&Math.abs(projection.y)<1.18&&(still||phase>.07&&phase<.94);
+    if(!visible){estuaryFlock?.draw({},t,true,false);return;}
+    estuaryFlock??=createDucklingVisual(scene);
+    estuaryFlock.draw({family:[0,1,2].map((_,i)=>{
+      const zz=z-i*.98;
+      return {x:riverAt(zz)+.42*Math.sin(t*.55-i*.64),z:zz,facing:.17,swim:1,moving:!still};
+    })},t,still,false);
+  }
   const smoke = makeSmoke(scene);
+  const drawHighland=createHighlandView(scene,i=>makeActor(scene,{
+    id:'highland-crew-'+i,model:i?'keeper':'guardian',role:'builder',facing:0,tint:i?'#f0c48c':'#d8e0b6',
+  },assets),p=>particles.emit(new THREE.Vector3(p.x,elevation(p.x,p.z)+.56,p.z),'#d0a572',12));
   const random = randomSource(26);
   const sunDay = new THREE.Color('#ffe0a0'), sunNight = new THREE.Color('#c9d9fe');
   const skyDay = new THREE.Color('#b8cfae'), skyNight = new THREE.Color('#4d6385');
@@ -1501,6 +1522,9 @@ export async function createSettlementView(container, state, village, {showPlaye
     syncTownMoment(dt);
     syncModernEvent(dt);
     syncTownShow();
+    syncEstuary();
+    projection.set(-13.4,elevation(-13.4,-37)+1,-37).project(camera);
+    if(drawHighland(state,dt,reduceMotion.matches,Math.abs(projection.x)<1.4&&Math.abs(projection.y)<1.4))shadowDirty=true;
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
     while (people.length < village.people.length) {
@@ -1720,6 +1744,25 @@ export async function createSettlementView(container, state, village, {showPlaye
     setRay(clientX - bounds.left,clientY - bounds.top);
     const ray = raycast.ray;
     const hit = new THREE.Vector3();
+    const flat=ray.at(-ray.origin.y/ray.direction.y,new THREE.Vector3());
+    // Find the nearest terrain crossing when tapping high ground. The
+    // lowland four-step shortcut can land behind a steep ridge at low tilt.
+    if(flat.z < -19){
+      const start=Math.max(0,(14-ray.origin.y)/ray.direction.y);
+      const end=(-3-ray.origin.y)/ray.direction.y;
+      let prev=start;
+      for(let i=1;i<=19;i++){
+        let b=start+(end-start)*i/19;
+        ray.at(b,hit);
+        if(hit.y>elevation(hit.x,hit.z)){prev=b;continue;}
+        let a=prev;
+        for(let j=0;j<9;j++){
+          const mid=(a+b)*.5;ray.at(mid,hit);
+          if(hit.y>elevation(hit.x,hit.z))a=mid;else b=mid;
+        }
+        return ray.at((a+b)*.5,hit);
+      }
+    }
     let y = 0;
     for (let i = 0; i < 4; i++) {
       ray.at((y - ray.origin.y) / ray.direction.y,hit);

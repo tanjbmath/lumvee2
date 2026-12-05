@@ -1,3 +1,4 @@
+import {mountainPlots} from './highlands.js';
 import { spaceLandmarks } from './space-landmarks.js';
 import { modernDiscoveries } from './modern-discoveries.js';
 import { storeLandmarks } from './store-landmarks.js';
@@ -59,6 +60,7 @@ export const sectors = {
 };
 
 export const landPlots = {
+  ...mountainPlots,
   beach: { name: 'Alder Beach', bounds: [-18,-1,42,51.5], entry: true, kind: 'beachPavilion', icon: 'waves', color: '#f4d599' },
   bridgewood: { name: 'Bridgewood', bounds: [-46,-32,-7,7], entry: true, kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
   heronWood: { name: 'Heron Wood', bounds: [-46,-32,-21,-7], kind: 'woodlandShelter', icon: 'land', color: '#c8dda7' },
@@ -72,7 +74,7 @@ export const landPlots = {
 
 for (const plot of Object.values(landPlots)) {
   const [left,right,top,bottom] = plot.bounds;
-  plot.badge = [(left + right) / 2,(top + bottom) / 2];
+  plot.badge ??= [(left + right) / 2,(top + bottom) / 2];
   if (plot.kind === 'woodlandShelter') plot.buildBounds = [left + 2.1,right - 2.1,top + 2.1,bottom - 2.1];
 }
 export const buildAreas = { ...sectors, ...landPlots };
@@ -134,6 +136,9 @@ export const buildings = {
   trailStone: { name: 'Trailkeepers’ Waystone', model: 'tent', size: 4.75, width: 5.35, depth: 4.55, style: 'fair' },
   irrigationWheel: { name: 'Sunmeadow Waterwheel', model: 'irrigationWheel', size: 6.1, width: 5.95, depth: 5.95, style: 'frame' },
   moonbellHall: { name: 'Moonbell Hall', model: 'moonbellHall', size: 7.65, width: 6.6, depth: 6.35, style: 'frame' },
+  ridgeShelter: { name:'Summit Shelter',model:'tent',size:4.5,width:4.2,depth:4.1,style:'fair',price:220 },
+  ridgeStation: { name:'Stonewatch Sorting Yard',model:'mine',size:4.7,width:4.1,depth:2.35,style:'ridgeStation',price:220 },
+  ridgeAnnex: { name:'Stonewatch Materials Lab',model:'projectBase',size:4.6,width:3.8,depth:3.9,style:'ridgeAnnex' },
   beachPavilion: { name: 'Beach Pavilion', model: 'tent', size: 5.4, width: 5, depth: 4.85, style: 'fair', price: 220 },
   woodlandShelter: { name: 'Woodland Shelter', model: 'tent', size: 5, width: 4.75, depth: 4.6, style: 'fair', price: 220 },
 };
@@ -239,6 +244,9 @@ export const tuning = {
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const riverAt = z => -27 + 2.25 * Math.sin(z / 9) + 1.6 * Math.cos(z / 15);
-export const riverHalfWidth = z => 2.65 + Math.cos(z / 11) * .47;
+export const riverHalfWidth = z => {
+  const mouth=clamp((z-41)/13,0,1);
+  return 2.65+Math.cos(z/11)*.47+2.45*mouth*mouth*(3-2*mouth);
+};
 export const bridgeLane = (x,z) => x >= -29.1 && x <= -21.2 && Math.abs(z - .72) < .92;
 export const shoreline = x => 56 + 1.8 * Math.sin(x * .115) + 1.1 * Math.cos(x * .21);
