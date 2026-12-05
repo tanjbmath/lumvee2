@@ -1,3 +1,4 @@
+import {landmarkExpansion} from './store-expansion.js';
 import { storeEffectText } from './store-effects.js';
 
 // Permanently styled Gold Store landmarks. The props use the same units as
@@ -89,6 +90,7 @@ export const storeLandmarks = {
     extraProps:[['scarecrow',1.83,-1.34,.57,0,.38],['scarecrow',1.83,1.34,.57,0,-.38]],
     props:[['sack',.79,.46,1.04],['barrel',.72,-.4,1.08]],
   },
+  ...Object.fromEntries(Object.entries(landmarkExpansion).map(([kind, spec]) => [kind,{...spec,effect:storeEffectText(kind)}])),
 };
 
 export const storeLandmark = kind => Object.hasOwn(storeLandmarks,kind) ? storeLandmarks[kind] : undefined;

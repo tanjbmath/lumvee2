@@ -689,8 +689,8 @@ test('difficulty changes actual surprise selection without bypassing eligibility
 });
 
 
-test('the twenty premium landmarks keep their models and persist after purchase and placement', () => {
-  assert.equal(Object.keys(goldStore).length,20);
+test('all forty Gold Store landmarks keep their models and persist after purchase and placement', () => {
+  assert.equal(Object.keys(goldStore).length,40);
   assert.ok(Object.values(goldStore).every(({price})=>price>=3500));
   for (const kind of Object.keys(goldStore)) {
     const state = ample();

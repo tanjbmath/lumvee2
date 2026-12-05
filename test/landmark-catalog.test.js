@@ -28,3 +28,9 @@ test('categories describe the structure or site rather than its bonus',()=>{
   for(const kind of ['irrigationWheel','scarecrowCouncil','runawayBarrow']) assert.equal(categoryOf(kind),'farming');
   for(const kind of ['jesterCorner','festivalBeacon']) assert.equal(categoryOf(kind),'entertainment');
 });
+
+test('all four Gold Store shelves stock exactly ten structures',()=>{
+  assert.deepEqual(groupedLandmarks().map(({label,items})=>[label,items.length]),[
+    ['Artwork',10],['Facilities',10],['Entertainment',10],['Farming',10],
+  ]);
+});

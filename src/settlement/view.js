@@ -681,7 +681,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   function storeMesh(pose, display, group) {
     const mesh = new THREE.Group();
     group.add(mesh);
-    const { model,size,lazy,props,extraProps = [],glow } = display;
+    const { model,size,lazy,props,extraProps = [],glow,clip } = display;
     if (lazy) wantExtra(model);
     const waiting = lazy && !extras.has(model) ? [model] : [];
     const structure = waiting.length ? null : lazy ? extraObject(model,size,mesh) : object(model,size,mesh);
@@ -690,6 +690,21 @@ export async function createSettlementView(container, state, village, {showPlaye
       if (extras.has(name)) extraObject(name,maximum,mesh,x,z,y).rotation.y = angle;
     }
     let animate;
+    const rideClip = structure && clip && extras.get(model)?.animations.find(animation=>animation.name===clip);
+    if (rideClip) {
+      const mixer = new THREE.AnimationMixer(structure);
+      const action = mixer.clipAction(rideClip);
+      animate = dt => {
+        if (reduceMotion.matches) {
+          if (action.isRunning()) action.stop();
+          return;
+        }
+        if (dt > 0) {
+          if (!action.isRunning()) action.play();
+          mixer.update(dt);
+        }
+      };
+    }
     if (structure && pose.kind === 'dancingHen') {
       structure.position.y = .29;
       const mixer = new THREE.AnimationMixer(structure);
