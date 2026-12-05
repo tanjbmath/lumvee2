@@ -1,6 +1,10 @@
 // Local lanes hug plot edges, outside every woodland building clearing.
 // Conditional links never open a road through an unpurchased plot.
 const lanes = [
+  ['stonewatchRidge',['stonewatchRidge'],'industry',[[.42,-24.8],[-3.4,-26.7],[-6.4,-29.8],[-9.3,-31.0],[-12.8,-31.25],[-14.5,-31.69]]],
+  ['slatePeak',['slatePeak'],'industry',[[-52.5,-26.1],[-50,-28.7],[-47.2,-30.0],[-44.7,-31.0]]],
+  ['slate-approach',['slatePeak','birchHollow'],'industry',[[-58.85,5.85],[-60.25,4.8],[-60.6,-9.3],[-59.1,-20.6],[-55,-24.5],[-52.5,-26.1]]],
+  ['pineCrown',['pineCrown'],'education',[[28.82,-24.0],[31.8,-25.4],[35.0,-28.5],[39.3,-30.7],[43,-31.35]]],
   ['bridgewood',['bridgewood'], 'agriculture',[[-31.95,-.55],[-33.15,-.7],[-33.15,-5.85],[-44.85,-5.85]]],
   ['heronWood',['heronWood'], 'agriculture',[[-33.15,-8.15],[-33.15,-19.85],[-44.85,-19.85],[-44.85,-8.15]]],
   ['birchHollow',['birchHollow'], 'agriculture',[[-47.15,-5.85],[-58.85,-5.85],[-58.85,5.85]]],

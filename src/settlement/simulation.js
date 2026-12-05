@@ -1,3 +1,4 @@
+import {advanceHighland,highlandStage,restoreHighlandWorks,ridgeApron,ridgeOperational,ridgeTerraced,stonewatch} from './highlands.js';
 import { spaceLandmarks, spaceLandmarkKinds, spaceLandmarkChance } from './space-landmarks.js';
 import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, goldStore, healthClinic, isPlotShelter,
   landPlots, sectors, startingBuildings, tuning } from './definitions.js';
@@ -41,7 +42,7 @@ export function newSettlement() {
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
-    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, avatar:newAvatar(),
+    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, highlandWorks:null, avatar:newAvatar(),
   };
 }
 
@@ -59,6 +60,8 @@ export function decodeSettlement(raw) {
     if (discovery && Object.hasOwn(modernDiscoveries,item.kind))return item.sector===discovery.sector && item.era===modernEra;
     if (item.kind==='lanternPost') return item.sector==='residential';
     if (item.kind==='smithYard') return item.sector==='industry';
+    if(item.kind==='ridgeAnnex')return owned.includes(stonewatch)&&item.sector===stonewatch
+      &&item.id===ridgeApron.id&&item.x===ridgeApron.x&&item.z===ridgeApron.z&&item.angle===ridgeApron.angle;
     if (Object.hasOwn(sectors,item.sector)) return buildings[item.kind].price == null;
     return owned.includes(item.sector) && item.id === `plot-${item.sector}` && isPlotShelter(item);
   };
@@ -134,6 +137,7 @@ export function decodeSettlement(raw) {
   state.townEventCycle = restoreTownEventCycle(state.townEventCycle,state.time);
   state.modernTownEvent = restoreModernTownEvent(state.modernTownEvent,state.time);
   state.townShow = restoreTownShow(state.townShow,state.time);
+  state.highlandWorks = restoreHighlandWorks(state.highlandWorks,state);
   if (!Number.isInteger(state.forestMilestoneFloor) || state.forestMilestoneFloor < 0 || state.forestMilestoneFloor > 3) {
     state.forestMilestoneFloor = existingMilestone(state);
   }
@@ -148,10 +152,10 @@ export function conditions(state, perks = placedStorePerks(state.buildings)) {
   const demand = Math.max(0, presence('industry') - presence('entertainment') * 0.72 - 0.32);
   const food = clamp(0.83 + (presence('agriculture') - presence('residential') * 0.78) * 0.23 + stewardship * .05, 0.48, 1.22);
   const workers = clamp(0.8 + (presence('residential') - presence('industry') * 0.63) * 0.22, 0.51, 1.25);
-  const restPlaces = state.buildings.filter(isPlotShelter).length;
+  const restPlaces = state.buildings.filter(p=>isPlotShelter(p)&&p.kind!=='ridgeStation').length;
   return {
     food, workers, stressTarget: Math.max(.06,clamp(.1 + demand * .22 * (1 - perks.stress / 100),.06,.83) - Math.min(.12,restPlaces * .06)),
-    industry: food * workers * (1 - state.stress * 0.44) * (1 + Math.min(.22,research * .055)),
+    industry: food * workers * (1 - state.stress * 0.44) * (1 + Math.min(.22,research * .055)) * (ridgeTerraced(state)?1.12:ridgeOperational(state)?1.06:1),
     agriculture: workers * clamp(0.85 + presence('industry') * 0.16 + stewardship * .05, 0.75, 1.35),
     residential: food * (1 - state.stress * 0.27),
     entertainment: clamp(0.71 + workers * 0.29 + trade * .045,.75,1.32),
@@ -211,6 +215,7 @@ export function stepSettlement(state, seconds) {
   }
   if (completed.length) state.jobs = state.jobs.filter(job => !completed.includes(job));
   if (dt > 0) {
+    advanceHighland(state,pose=>!placementProblem(pose,occupied(state),state.ownedPlots));
     stepIncidents(state);
     advanceTownEventCycle(state);
   }
@@ -261,13 +266,14 @@ export function plotNeighbors(id) {
 }
 
 export function canReachPlot(state,id) {
-  return Object.hasOwn(landPlots,id) && (landPlots[id].entry || plotNeighbors(id).some(key=>state.ownedPlots.includes(key)));
+  return Object.hasOwn(landPlots,id) && (landPlots[id].entry || (landPlots[id].approach&&state.ownedPlots.includes(landPlots[id].approach)) || plotNeighbors(id).some(key=>state.ownedPlots.includes(key)));
 }
 
-export const plotPrice = state => tuning.baseLandGold * 2 ** state.ownedPlots.length;
+export const plotPrice = (state,id) => landPlots[id]?.landPrice ??
+  tuning.baseLandGold * 2 ** state.ownedPlots.filter(plot=>!landPlots[plot]?.mountain).length;
 
 export function buyPlot(state,id) {
-  const price = plotPrice(state);
+  const price = plotPrice(state,id);
   if (!canReachPlot(state,id) || state.ownedPlots.includes(id) || state.gold < price) return false;
   state.gold -= price;
   state.ownedPlots.push(id);
@@ -276,6 +282,7 @@ export function buyPlot(state,id) {
 
 export function startPlotBuilding(state,id) {
   if (!Object.hasOwn(landPlots,id) || !state.ownedPlots.includes(id)) return null;
+  if(id===stonewatch&&highlandStage(state)!=='ready')return null;
   const { kind,badge:[x,z] } = landPlots[id];
   const item = { id:`plot-${id}`,kind,sector:id };
   const price = buildings[kind].price;
@@ -308,7 +315,7 @@ function findPlacement(item,preferred,placements,ownedPlots,angle=0,spacing=1.6)
     if (fits(x,z)) return pose(x,z);
   }
   const area = buildAreas[item.sector];
-  const [left,right,top,bottom] = area.buildBounds ?? area.bounds;
+  const [left,right,top,bottom] = item.sector===stonewatch&&placements.some(p=>p.kind===ridgeApron.kind)?[-19.25,-7.7,-41.3,-31.7]:area.buildBounds ?? area.bounds;
   for (let z = bottom - 2; z > top + 1; z -= spacing) {
     for (let x = left + 2; x < right - 1; x += spacing) {
       if (fits(x,z)) return pose(x,z);

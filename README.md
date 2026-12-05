@@ -83,3 +83,11 @@ Alderbrook has 120 additional autonomous scenes: 20 that can turn up in any era 
 After the first completed district upgrade, the new scenes use some of the quiet gaps in the original event cycle. One scene plays for about 28 seconds. A saved shuffle avoids repeats within each pool when the right district and clear ground are available. Mixed-era towns can host local scenes from several eras, but a district needs completed buildings of the matching era. Dense or edited layouts can postpone a show. Nothing triggers or piles up while away.
 
 For development review, run `npm run dev`, then open `/preview/town-shows/`. The selector can stage any scene in an isolated town using the actual renderer. This gallery is not part of the production build and does not modify player saves.
+
+### Northern highlands (draft)
+
+Three small summits use the existing Land Plots screen. Stonewatch Ridge and Pine Crown have direct approaches; buy Birch Hollow to reach Slate Peak. Mountain prices are separate from the existing plot-price ladder. Pine Crown and Slate Peak retain free placement space and can have an optional summit shelter.
+
+With a completed Medieval Timberworks site, a player who owns Stonewatch can commission its sorting yard from the plot panel. It becomes a working industry district outpost, adding a 6% multiplier to Timberworks output without adding a quiz, currency, or era requirement. At Timberworks level 10 with a finished Modern or Space site, a road-and-stone crew removes the rocky crown in stages. The existing yard does not move. A new Materials Lab then uses the ordinary construction system; it brings the total boost to 12% and opens the flat upper ground to regular Gold Store placement. None of these projects is required to progress an existing district.
+
+For the isolated scenic and construction review, run `npm run dev`, then open `/preview/highlands/`. The gallery is not part of the published build. The district-road reroute storyboard is a separate preview and is not implemented by this branch.

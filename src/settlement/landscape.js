@@ -1,3 +1,4 @@
+import {highlandHeight,summits} from './highlands.js';
 import * as THREE from 'three';
 import { branchRoadPaths, roadDistance, roadPaths } from './layout.js';
 import { freightRail, landPlots, riverAt as river, riverHalfWidth as riverWidth, sectorAt, shoreline, workSites } from './definitions.js';
@@ -30,7 +31,7 @@ export function elevation(x, z) {
   const outer = THREE.MathUtils.smoothstep(rim,0,19);
   const meadow = 0.075 * (Math.sin(x * 0.32 + z * 0.2) + Math.cos(z * 0.4 - x * 0.19));
   const land = meadow + outer * (1.3 + Math.cos(x / 6 + z / 8) * 0.82 + Math.sin(z / 9 - x / 6) * 0.88);
-  return THREE.MathUtils.lerp(land,shoreHeight,THREE.MathUtils.smoothstep(z,43,51));
+  return THREE.MathUtils.lerp(land,shoreHeight,THREE.MathUtils.smoothstep(z,43,51))+highlandHeight(x,z);
 }
 
 const groundColors = {
@@ -70,6 +71,8 @@ function groundMesh() {
     const sand = THREE.MathUtils.smoothstep(z,sandLine(x)-2,sandLine(x)+4);
     grass.lerp(groundColors.sand,sand);
     grass.lerp(groundColors.wetSand,sand * THREE.MathUtils.smoothstep(z,shoreline(x)-2,shoreline(x)+1) * .77);
+    const ridge=highlandHeight(x,z);
+    if(ridge>1.05)grass.lerp(ridge>5.45?groundColors.grass:groundColors.woodland,ridge>5.45?.19:.27);
     grass.multiplyScalar(0.92 + random() * 0.14 + Math.sin(x * 0.23 + z * 0.39) * 0.055);
     for (let corner = 0; corner < 3; corner++) grass.toArray(colors, (i + corner) * 3);
   }
@@ -201,6 +204,7 @@ export function landscapeDecor() {
     const ring = Math.max(Math.abs(x * 0.85), Math.abs(z));
     if (sectorAt(x,z,1.55) || ring < 18.1 || (z > 10 && ring < 24 && random() < 0.72)) continue;
     const name = random() < .47 ? 'pine' : random() < .63 ? 'treeLarge' : 'treeSmall';
+    if(Object.values(summits).some(m=>Math.abs(x-m.x)<m.flatX+.9&&Math.abs(z-m.z)<m.flatZ+.9))continue;
     if (decor.some(obj => Math.hypot(obj.x - x, obj.z - z) < 2.3)) continue;
     add(name, x, z, 3.2 + random() * (z > 12 ? 3.25 : 6), undefined,
       ['#fff3c6','#c0e4b1','#e0edb0','#fff7da'][i % 4]);
@@ -213,12 +217,34 @@ export function landscapeDecor() {
     const name = random() < .23 ? 'flowers' : random() < .49 ? 'grass' : random() < .67 ? 'bush' : 'rock';
     add(name, x, z, name === 'rock' ? 0.45 + random() * 0.42 : 0.52 + random() * 0.55);
   }
-  for (const [x,z,size] of [[-43,-29,12],[-37,-49,17],[-13,-57,18],[1,-62,12],[22,-59,17],[43,-41,14],[66,-22,16]]) {
-    add('mountain', x, z, size, random(), '#d4d8ad');
+  for (const [x,z,size] of [[-74,-55,20],[-40,-56,19],[-62,-72,27],[-44,-87,32],[-13,-66,19],[-9,-90,32],
+    [7,-60,17],[21,-69,24],[35,-90,32],[54,-57,23],[66,-31,17],[78,-54,26],[87,-78,36],[94,-19,17],[-85,-17,19]]) {
+    add('mountain', x, z, size, random(), ['#9eb0a5','#c0cba6','#90a79c'][Math.floor(random()*3)]);
+  }
+  // Layer the far riverbanks so the water runs into a wooded notch instead
+  // of looking as if it stops at a bare map edge.
+  for(const [z,offset,size] of [[-52,8.7,9.0],[-59,10.9,12.4],[-70,13.0,18.2],[-83,17.2,22.0]]){
+    for(const side of [-1,1]){
+      const x=river(z)+offset*side;
+      add('mountain',x,z,size,side*.34,'#9eb0a5');
+    }
+  }
+  // Sparse silhouettes towards the horizon, instanced with the foreground pines.
+  for(let grove=0;grove<12;grove++){
+    const center=-84+grove*15, deep=-52-random()*26;
+    for(let tree=0;tree<11;tree++){
+      const x=center+random()*14,z=deep+random()*17;
+      if(waterDistance(x,z)>1.05)add('pine',x,z,4.1+random()*4.1,undefined,'#b1cead');
+    }
   }
   for (let i = 0; i < 25; i++) {
     const z = -32 + i * 2.15 + random(), x = river(z) + (i % 2 ? 1 : -1) * riverWidth(z) * (0.61 + random() * .25);
     add('lily',x,z,0.5 + random() * 0.8);
+  }
+  // Keep the river mouth natural without taking any purchasable clearing.
+  for(let i=0;i<29;i++){
+    const z=30+i*.78,side=i%2?-1:1,x=river(z)+side*(riverWidth(z)+.38+random()*.62);
+    if(z<shoreline(x)-1.5)add(i%4?'grass':'bush',x,z,.60+random()*.67,undefined,'#b7bb75');
   }
   const at = (name, points) => points.forEach(([x,z,size,angle]) => add(name,x,z,size,angle));
   at('treeLarge', [[-22.6,-15.5,6.9],[22.4,-46.4,5.1],[55.5,13.2,5.4],[16.4,25,5.7],[-20.4,24.4,4.9],
