@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#233c2d" />
     <link rel="manifest" href="./lumvee.webmanifest" />
-    <link rel="icon" type="image/svg+xml" href="./forest-icon.svg" />
+    <link rel="icon" type="image/svg+xml" href="./icons/epochs-emblem-v1.svg" />
+    <link rel="apple-touch-icon" href="./icons/epochs-emblem-v1-180.png" />
+    <link rel="stylesheet" href="/src/settlement/map-loader.css" />
     <title>Lumvee: Epochs · Alderbrook</title>
   </head>
   <body>
@@ -104,13 +106,21 @@
         <button id="close-dialog" class="dialog-close" type="button" aria-label="Close" data-symbol="close"></button>
         <div id="dialog-content"></div>
       </dialog>
-      <div id="loading" class="loading">
-        <span class="epoch-mark" data-symbol="leaf"></span>
-        <h2>Lumvee: Epochs</h2>
-        <p id="loading-text" role="status">Waking Alderbrook…</p>
-        <a id="load-family" href="./family.html" hidden>Open Family lodge</a>
-        <button id="load-retry" class="text-btn" type="button" hidden>Retry Alderbrook</button>
-      </div>
+      <section id="loading" class="map-loader" aria-label="Entering Alderbrook">
+        <div class="map-loader-brand" aria-label="Lumvee: Epochs">
+          <img class="map-loader-emblem" src="./icons/epochs-emblem-v1.svg" width="64" height="64" alt="" />
+          <h2>Lumvee<span>Epochs</span></h2>
+        </div>
+        <picture class="map-loader-scene">
+          <img src="/src/assets/settlement/alderbrook-arrival.webp" width="900" height="830" alt="" fetchpriority="high" />
+        </picture>
+        <div class="map-loader-footer">
+          <span class="map-loader-stones" aria-hidden="true"><i></i><i></i><i></i></span>
+          <p id="loading-text" role="status">Waking Alderbrook…</p>
+          <a id="load-family" href="./family.html" hidden>Open Family Lodge</a>
+          <button id="load-retry" type="button" hidden>Retry Alderbrook</button>
+        </div>
+      </section>
     </main>
     <script type="module" src="/src/settlement/main.js"></script>
   </body>
