@@ -12,7 +12,8 @@ export const flowerDay=24*60*60*1000;
 export const zodiacChance=.05;
 export const duplicateFlowerGold=50;
 export const maxDisplayedFlowers=36;
-const seedCap=99,storeCap=999,bedCap=3;
+const seedCap=10000,legacySeedCap=99,storeCap=999,bedCap=3;
+export const mysterySeedPrice=120;
 const ranks=['Common','Uncommon','Rare','Epic','Exceptional'];
 const weights=[40,26,18,10,6];
 const familyIds=[...new Set(flowerCatalogue.map(r=>r[2]))];
@@ -21,13 +22,16 @@ export const flowers=Object.freeze(Object.fromEntries([
   ...flowerCatalogue.map(([id,name,family,tier])=>[id,{id,name,family,tier:ranks[tier],zodiac:false}]),
   ...zodiacCatalogue.map(([sign,name,collection])=>['zodiac-'+idOf(sign),{id:'zodiac-'+idOf(sign),name,sign,tier:'Zodiac',zodiac:true,collection}]),
 ]));
-export const seedOptions=Object.freeze(Object.fromEntries([
-  ...familyIds.map((family,i)=>[idOf(family),{id:idOf(family),label:family,family,price:120+i*15,collection:'Flowers'}]),
-  ...zodiacCatalogue.map(([sign,,collection],i)=>['zodiac-'+idOf(sign),{id:'zodiac-'+idOf(sign),label:sign,family:familyIds[i%familyIds.length],price:340,collection}]),
-]));
-const validSeed=id=>typeof id==='string'&&Object.hasOwn(seedOptions,id);
+// Old seed IDs are accepted only to migrate already-owned stock and locked-in blooms.
+const legacySeeds=Object.fromEntries([
+  ...familyIds.map(family=>[idOf(family),family]),
+  ...zodiacCatalogue.map(([sign],i)=>['zodiac-'+idOf(sign),familyIds[i%familyIds.length]]),
+]);
+const zodiacIds=Object.values(flowers).filter(f=>f.zodiac).map(f=>f.id);
+const normalByRank=weights.map((_,tier)=>flowerCatalogue.filter(r=>r[3]===tier).map(r=>r[0]));
+const isLegacySeed=id=>typeof id==='string'&&Object.hasOwn(legacySeeds,id);
 const validFlower=id=>typeof id==='string'&&Object.hasOwn(flowers,id);
-const fresh=()=>({seeds:{sunbell:1},gift:true,beds:[],stored:{},placed:[],observed:[],serial:1});
+const fresh=()=>({seeds:{mystery:1},beds:[],stored:{},placed:[],observed:[],serial:1});
 const active=state=>Array.isArray(state.buildings)?state.buildings:[];
 const ownedBuilds=state=>[...active(state),...(state.storedBuildings??[])];
 export function fernbankSpace(state){return ownedBuilds(state).some(p=>p.sector==='environment'&&p.era===spaceEra);}
@@ -49,17 +53,18 @@ function boundedMap(raw,valid,limit){
   return out;
 }
 const accepted=(id)=>validFlower(id)&&flowers[id].zodiac;
-const targetMatch=(seed,bloom)=>validSeed(seed)&&validFlower(bloom)
-  && (flowers[bloom].zodiac?seed===bloom:flowers[bloom].family===seedOptions[seed].family);
+const targetMatch=(seed,bloom)=>validFlower(bloom) && (seed==='mystery'||(isLegacySeed(seed)
+  && (flowers[bloom].zodiac?seed===bloom:flowers[bloom].family===legacySeeds[seed])));
 const finitePoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.abs(p.x)<150&&Math.abs(p.z)<150;
 const timestamp=t=>Number.isSafeInteger(t)&&t>=0&&t<8.64e15;
 export function restoreGarden(raw,state){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
   if(!raw.seeds||!Array.isArray(raw.placed)||!Array.isArray(raw.beds))return null;
   const g=fresh();
-  g.seeds=boundedMap(raw.seeds,validSeed,seedCap);
+  // Preserve each prior packet and convert the unused legacy free seed to one Mystery Seed.
+  const inventory=boundedMap(raw.seeds,id=>id==='mystery'||isLegacySeed(id),id=>id==='mystery'?seedCap:legacySeedCap);
+  g.seeds={mystery:Math.min(seedCap,Object.values(inventory).reduce((a,b)=>a+b,0)+(raw.gift===true?1:0))};
   g.stored=boundedMap(raw.stored,validFlower,id=>accepted(id)?1:storeCap);
-  g.gift=raw.gift===true;
   const ids=new Set();
   const takeId=id=>typeof id==='string'&&/^flower-[1-9][0-9]{0,8}$/.test(id)&&!ids.has(id);
   const collection=new Set(Object.keys(g.stored).filter(accepted));
@@ -78,8 +83,8 @@ export function restoreGarden(raw,state){
     if(!v||!takeId(v.id)||!targetMatch(v.seed,v.bloom))continue;
     const plantedAt=timestamp(v.plantedAt)?v.plantedAt:null;
     const point=finitePoint(v)&&flowerSpot(state,v,g.placed,g.beds,'environment')?v:findFernBed(viable);
-    if(!point)g.beds.push({id:v.id,seed:v.seed,bloom:v.bloom,x:null,z:null,plantedAt});
-    else g.beds.push({id:v.id,seed:v.seed,bloom:v.bloom,x:point.x,z:point.z,plantedAt});
+    if(!point)g.beds.push({id:v.id,seed:'mystery',bloom:v.bloom,x:null,z:null,plantedAt});
+    else g.beds.push({id:v.id,seed:'mystery',bloom:v.bloom,x:point.x,z:point.z,plantedAt});
     ids.add(v.id);
   }
   g.observed=[...new Set((Array.isArray(raw.observed)?raw.observed:[]).filter(validFlower))].slice(0,74);
@@ -129,31 +134,36 @@ export function findFernBed(state,reach){
   const at=(state.garden?.beds??[]).find(finitePoint)??(nursery?entrance(nursery,2.8):{x:42.6,z:13.6});
   return findFlowerSpot(state,at,{only:'environment',reach});
 }
-export function chooseBloom(seed,roll){
-  if(!validSeed(seed))return null;
-  const x=Number.isFinite(roll)?Math.min(.999999999,Math.max(0,roll)):0;
-  if(accepted(seed)&&x>=1-zodiacChance)return seed;
-  let n=100*(accepted(seed)?x/(1-zodiacChance):x);
-  const group=flowerCatalogue.filter(r=>r[2]===seedOptions[seed].family);
-  for(let i=0;i<weights.length;i++){if(n<weights[i]||i===weights.length-1)return group[i][0];n-=weights[i];}
+export function chooseBloom(roll){
+  const x=Number.isFinite(roll)?Math.min(.9999999999,Math.max(0,roll)):0;
+  if(x>=1-zodiacChance){
+    const i=Math.floor((x-(1-zodiacChance))*zodiacIds.length/zodiacChance);
+    return zodiacIds[Math.min(zodiacIds.length-1,i)];
+  }
+  let n=100*x/(1-zodiacChance);
+  for(let i=0;i<weights.length;i++){
+    if(n<weights[i]||i===weights.length-1){
+      const group=normalByRank[i];
+      return group[Math.min(group.length-1,Math.floor(n/weights[i]*group.length))];
+    }
+    n-=weights[i];
+  }
 }
-export function buyFlowerSeed(state,id){
-  if(!validSeed(id)||!flowersUnlocked(state))return false;
+export function buyFlowerSeed(state){
+  if(!flowersUnlocked(state)||state.gold<mysterySeedPrice)return false;
   const g=openGarden(state);
-  if((g.seeds[id]??0)>=seedCap)return false;
-  const gift=accepted(id)&&g.gift;
-  if(!gift&&state.gold<seedOptions[id].price)return false;
-  if(gift)g.gift=false;else state.gold-=seedOptions[id].price;
-  g.seeds[id]=(g.seeds[id]??0)+1;
+  if((g.seeds.mystery??0)>=seedCap)return false;
+  state.gold-=mysterySeedPrice;
+  g.seeds.mystery=(g.seeds.mystery??0)+1;
   return true;
 }
-export function sowFlower(state,seed,point,roll=Math.random){
+export function sowFlower(state,point,roll=Math.random){
   const g=openGarden(state);
-  if(!g||g.beds.length>=bedCap||!validSeed(seed)||!(g.seeds[seed]>0))return null;
+  if(!g||g.beds.length>=bedCap||!(g.seeds.mystery>0))return null;
   const legal=point&&flowerSpot(state,point,undefined,undefined,'environment');
   if(!legal)return null;
-  const bed={id:'flower-'+g.serial++,seed,bloom:chooseBloom(seed,roll()),x:legal.x,z:legal.z,plantedAt:null};
-  g.beds.push(bed);g.seeds[seed]--;
+  const bed={id:'flower-'+g.serial++,seed:'mystery',bloom:chooseBloom(roll()),x:legal.x,z:legal.z,plantedAt:null};
+  g.beds.push(bed);g.seeds.mystery--;
   return bed;
 }
 export const flowerRipe=(bed,now=Date.now())=>bed.plantedAt!==null&&now>=bed.plantedAt+flowerDay;
@@ -172,7 +182,7 @@ export function pluckFlower(state,id,now=Date.now()){
   g.beds=g.beds.filter(p=>p.id!==id);
   if(duplicate)state.gold+=duplicateFlowerGold;
   else g.stored[bed.bloom]=(g.stored[bed.bloom]??0)+1;
-  g.seeds[bed.seed]=Math.min(seedCap,(g.seeds[bed.seed]??0)+1);
+  g.seeds.mystery=Math.min(seedCap,(g.seeds.mystery??0)+1);
   return {kind:bed.bloom,gold:duplicate?duplicateFlowerGold:0};
 }
 export function placeFlower(state,kind,pose,id=null){

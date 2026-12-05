@@ -1,5 +1,5 @@
 import {flowerDay,flowerRipe,flowerAreas,flowerSpot,findFlowerSpot,findFernBed,flowersUnlocked,fernbankSpace,
-  flowers,seedOptions,buyFlowerSeed,openGarden,sowFlower,pluckFlower,placeFlower,storeFlower,maintainGarden,duplicateFlowerGold} from './flowers.js';
+  flowers,mysterySeedPrice,buyFlowerSeed,sowFlower,pluckFlower,placeFlower,storeFlower,maintainGarden} from './flowers.js';
 import './flowers-ui.css';
 import {landmarkPlanPose} from './chapter-rewards.js';
 import {clearTownTreesAt} from './town-trees.js';
@@ -78,7 +78,6 @@ const storageDomains={
   industry:'Industry', residential:'Housing', agriculture:'Farming', entertainment:'Recreation',
   education:'Education', commerce:'Commerce', environment:'Environment', healthcare:'Healthcare',
 };
-let flowerShelf='Flowers';
 let leavingForFamily = false, allowUnsyncedExit = false, avatarPurchasePending=false;
 
 fillSymbols();
@@ -181,6 +180,53 @@ const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
 const sectorButtons = Object.fromEntries(areaMarkers.map(({id,button}) => [id,button]));
 
 const citizenTags = [];
+const fernPlantingLeaf=document.createElement('span');
+fernPlantingLeaf.className='fern-planting-leaf';
+fernPlantingLeaf.id='fern-planting-leaf';
+fernPlantingLeaf.setAttribute('role','img');
+fernPlantingLeaf.setAttribute('aria-label','Fern is planting a flower');
+fernPlantingLeaf.innerHTML=symbol('leaf');
+fernPlantingLeaf.hidden=true;
+el('activity-effects').append(fernPlantingLeaf);
+let fernFocus=null, fernFollowing=false;
+
+function stopFernFocus(){
+  fernFocus=null;
+  if(fernFollowing){view?.stopFollowing(false);fernFollowing=false;}
+}
+function watchFernBed(bed){
+  clearCitizen(false);
+  view.cancelEventCamera(false);
+  view.lookAt(bed.x,bed.z+.25,8);
+  if(bed.plantedAt===null){
+    fernFocus={id:bed.id,until:state.time+65};
+    // An idle worker can start at once; existing tasks, travel and care are not interrupted.
+    village.offerFlowerWork();
+    updateFernFocus();
+  }
+}
+function updateFernFocus(){
+  if(!fernFocus)return;
+  const bed=state.garden?.beds.find(p=>p.id===fernFocus.id);
+  if(!bed||bed.plantedAt!==null||state.time>fernFocus.until||design||dialog.open||visits?.visiting){
+    stopFernFocus();return;
+  }
+  const fern=village.people.find(p=>p.id==='fern');
+  if(fern?.treeSite?.flower===bed.id&&!fernFollowing){
+    view.followCitizen(fern);
+    fernFollowing=true;
+  }
+}
+function positionFernLeaf(){
+  const fern=village.people.find(p=>p.id==='fern');
+  const bed=fern?.treeSite?.flower&&state.garden?.beds.find(p=>p.id===fern.treeSite.flower);
+  const allowed=bed&&bed.plantedAt===null&&!design&&!dialog.open&&!visits?.visiting
+    && !root.classList.contains('hud-hidden')&&!village.visual(fern).hidden;
+  const p=allowed?view.project(fern.x,fern.z,1.95):null;
+  fernPlantingLeaf.hidden=!p?.visible;
+  if(p?.visible)fernPlantingLeaf.style.transform=`translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
+}
+
 function citizenTag(index) {
   if (citizenTags[index]) return citizenTags[index];
   const tag = document.createElement('span');
@@ -258,6 +304,7 @@ function clearDistrict() {
 }
 
 function clearCitizen(restore = true) {
+  stopFernFocus();
   if (!citizen) return;
   watchTask(null);
   citizen = null;
@@ -266,6 +313,7 @@ function clearCitizen(restore = true) {
 }
 
 function chooseCitizen(person) {
+  stopFernFocus();
   if (selected) clearDistrict();
   citizen = person;
   sawTap = true;
@@ -905,53 +953,41 @@ function openGoldStore(tab='landmarks') {
 const flowerRemaining=ms=>ms<=0?'Ready to pluck':ms>3600000?`${Math.ceil(ms/3600000)} h left`:`${Math.max(1,Math.ceil(ms/60000))} min left`;
 function openSeedShelf(){
   if(!flowersUnlocked(state))return;
-  const g=state.garden,free=g?.gift??true;
-  const seeds=g?.seeds??{sunbell:1},beds=g?.beds??[];
-  const groups=['Flowers','Chinese Zodiac','Western Zodiac'];
-  const options=Object.values(seedOptions).filter(p=>p.collection===flowerShelf);
-  const ready=Date.now(), isSpace=fernbankSpace(state);
-  const seedCard=p=>{
-    const n=seeds[p.id]??0, zodiac=Object.hasOwn(flowers,p.id)&&flowers[p.id].zodiac;
-    const gifted=zodiac&&free, price=gifted?'Free first Zodiac seed':`${count(p.price)} Gold`;
-    return `<article class="flower-seed"><h3>${p.label}</h3><small>${n} owned · ${price}</small>
-    ${zodiac?`<small>5% ${p.label} bloom · otherwise ${p.family}</small>`:''}
-    <button class="primary-btn" type="button" data-sow-seed="${p.id}" ${n&&beds.length<3?'':'disabled'}>Plant with Fern</button>
-    <button class="text-btn" type="button" data-buy-seed="${p.id}" ${gifted||state.gold>=p.price?'':'disabled'}>${gifted?'Claim seed':'Buy seed'}</button></article>`;
-  };
+  const g=state.garden,n=g?.seeds.mystery??1,beds=g?.beds??[],now=Date.now();
   setDialog(`
     <h2 id="dialog-title">Gold Store</h2>${goldTabs('seeds')}
     <div class="store-balance">${symbol('coin')} ${count(state.gold)} Gold</div>
-    <h3>Fernbank’s Pollinator Walk</h3>
-    <p>Fern plants and waters each seed. Then it grows for 24 hours, even while you’re away. Pluck when ready to store the bloom and get another seed.</p>
+    <article class="flower-seed mystery-seed">
+      <div class="mystery-heading"><span aria-hidden="true">${symbol('leaf')}</span>
+        <div><h3>Mystery Seed</h3><small>${n} owned · A surprise bloom in 24h</small></div></div>
+      <div class="mystery-actions">
+        <button class="text-btn" type="button" id="buy-mystery-seed" ${state.gold<mysterySeedPrice?'disabled':''}>Buy · ${mysterySeedPrice} Gold</button>
+        <button class="primary-btn" type="button" id="plant-mystery-seed" ${n&&beds.length<3&&!design?'':'disabled'}>Plant</button>
+      </div>
+    </article>
     ${beds.length?`<ul class="flower-beds">${beds.map(b=>{
-      const ripe=flowerRipe(b,ready),status=ripe?`${flowers[b.bloom].name} is ready`:b.x===null?'Waiting for an open bed':b.plantedAt===null?'Waiting for Fern':flowerRemaining(b.plantedAt+flowerDay-ready);
-      return `<li><span>${seedOptions[b.seed].label} · ${status}</span>
+      const ripe=flowerRipe(b,now),status=ripe?'Ready to pluck':b.x===null?'Needs space':b.plantedAt===null?'Waiting for Fern':flowerRemaining(b.plantedAt+flowerDay-now);
+      return `<li><span>${status}</span>
         ${ripe?`<button class="primary-btn" type="button" data-pluck-flower="${b.id}">Pluck</button>`:
-        b.x!==null?`<button class="text-btn" type="button" data-find-bed="${b.id}">Watch Fern</button>`:''}</li>`;}).join('')}</ul>`:''}
-    <p class="store-perk-note">Keep one of each Zodiac bloom. Plucking another sells it for ${duplicateFlowerGold} Gold. Other flowers stack in Building Storage.</p>
-    ${isSpace?`<details><summary>Space field notes · ${g?.observed.length??0} bloom types visited</summary>
-      ${g?.observed.length?`<ul class="flower-notes">${g.observed.map(id=>`<li>Pollinator seen at ${flowers[id].name}</li>`).join('')}</ul>`:
-        '<p>Place a flower and give the observation station time to spot its visitors.</p>'}</details>`:''}
-    <div class="flower-groups" role="group" aria-label="Seed varieties">${groups.map((group,i)=>`<button type="button" class="text-btn" data-seed-group="${i}" aria-pressed="${group===flowerShelf}">${group}</button>`).join('')}</div>
-    <div class="flower-seed-list">${options.map(seedCard).join('')}</div>`);
+        b.x!==null?`<button class="text-btn" type="button" data-find-bed="${b.id}">Watch</button>`:''}</li>`;}).join('')}</ul>`:''}`);
   bindGoldTabs();
-  for(const b of dialog.querySelectorAll('[data-seed-group]'))b.onclick=()=>{if(placementPending)return;flowerShelf=groups[Number(b.dataset.seedGroup)];openSeedShelf();};
-  for(const b of dialog.querySelectorAll('[data-buy-seed]'))b.onclick=async()=>{
+  bind('buy-mystery-seed',async()=>{
     if(placementPending)return;
-    const result=await layoutChange(()=>buyFlowerSeed(state,b.dataset.buySeed),'Could not save the seed purchase.');
-    if(result&&b.isConnected){openSeedShelf();updateStats();}
-  };
+    const button=el('buy-mystery-seed');
+    const result=await layoutChange(()=>buyFlowerSeed(state),'Could not save the seed purchase.');
+    if(result&&button.isConnected){openSeedShelf();updateStats();}
+  });
   for(const b of dialog.querySelectorAll('[data-find-bed]'))b.onclick=()=>{
     const bed=state.garden?.beds.find(p=>p.id===b.dataset.findBed);if(!bed||bed.x===null)return;
-    dialog.close();clearCitizen(false);view.lookAt(bed.x,bed.z+.25,8);
+    dialog.close();watchFernBed(bed);
   };
-  for(const b of dialog.querySelectorAll('[data-sow-seed]'))b.onclick=async()=>{
-    if(placementPending||design){notice('Resume Play before planting.');return;}
+  bind('plant-mystery-seed',async()=>{
+    if(placementPending||design)return;
     const point=findFernBed(state,p=>village.canReachFernBed(p));
-    if(!point){notice('Fern needs a little clear space near the nursery. Your seed is safe.');return;}
-    const result=await layoutChange(()=>sowFlower(state,b.dataset.sowSeed,point),'Could not save the planting.');
-    if(result){dialog.close();clearCitizen(false);view.lookAt(result.x,result.z,8);notice('Seed set aside for Fern. She’ll plant it when free.');}
-  };
+    if(!point){notice('Fern needs a clear spot near the nursery. Your seed is safe.');return;}
+    const result=await layoutChange(()=>sowFlower(state,point),'Could not save the planting.');
+    if(result){dialog.close();watchFernBed(result);if(!fernFollowing)notice('Seed set aside for Fern.');}
+  });
   for(const b of dialog.querySelectorAll('[data-pluck-flower]'))b.onclick=()=>void collectFlower(b.dataset.pluckFlower,true);
 }
 async function collectFlower(id,redraw=false){
@@ -1230,7 +1266,10 @@ function openAdvisor() {
   const tip=chapter || (path&&rowanPathLine(path,advisorPrevious.language));
   const pathMarkup=tip ? `<p lang="${advisorPrevious.language}" id="rowan-era-hint">${tip}</p>` : '';
   const gardenLink=flowersUnlocked(state)?'<button id="rowan-flowers" type="button" class="text-btn">Fernbank’s Pollinator Walk</button>':'';
-  setDialog(`<h2 id="dialog-title">Rowan</h2><p lang="${advisorPrevious.language}">${advisorPrevious.message}</p>${pathMarkup}${gardenLink}${topic === 'welcome'
+  const observed=state.garden?.observed??[];
+  const fieldNotes=fernbankSpace(state)?`<details><summary>Pollinator field notes · ${observed.length}</summary>
+    ${observed.length?`<ul class="flower-notes">${observed.map(id=>`<li>Pollinator seen at ${flowers[id].name}</li>`).join('')}</ul>`:'<p>Place a flower for the observation station to watch.</p>'}</details>`:'';
+  setDialog(`<h2 id="dialog-title">Rowan</h2><p lang="${advisorPrevious.language}">${advisorPrevious.message}</p>${pathMarkup}${gardenLink}${fieldNotes}${topic === 'welcome'
     ? '<button id="rowan-action" class="primary-btn" type="button">Village guide</button>'
     : `<button id="rowan-action" class="primary-btn" type="button">Visit ${sectors[topic].name}</button>`}`);
   el('rowan-flowers')?.addEventListener('click',openSeedShelf);
@@ -1613,6 +1652,7 @@ function viewLabels() {
   positionSantaGift();
   positionDuckling();
   positionTownMoments();
+  positionFernLeaf();
   positionEditControls();
   let hint;
   if (!coach.hidden && !design && !dialog.open) {
@@ -1685,6 +1725,7 @@ async function start() {
   let dragOffset;
   const input = bindWorldInput(world,view,{
     markerLayer,
+    manualCamera:stopFernFocus,
     dragDraft(x,y,type) {
       if (!draft || placementPending || !(draft.flowerKind?nearFlowerScreen(draft,x,y,28):view.touchesPreview(x,y))) return false;
       const point = view.groundPoint(x,y);
@@ -1780,14 +1821,15 @@ async function start() {
     view.lookAt(incident.site.x,incident.site.z,true);
   });
   bind('close-dialog',() => dialog.close());
-  bind('zoom-in',() => view.zoom(.81));
-  bind('zoom-out',() => view.zoom(1.24));
+  bind('zoom-in',() => {stopFernFocus();view.zoom(.81);});
+  bind('zoom-out',() => {stopFernFocus();view.zoom(1.24);});
   bind('close-citizen',() => clearCitizen());
   bind('center-camera',() => {
     clearCitizen(false);
     view.resetCamera();
   });
   bind('hide-hud',() => {
+    stopFernFocus();
     root.classList.add('hud-hidden');
     el('show-hud').hidden = false;
     el('show-hud').focus();
@@ -1840,6 +1882,7 @@ async function start() {
     if (draft) cancelDraft();
     else if (design && storageOpen){storageOpen=false;drawLayout();el('open-building-storage')?.focus();}
     else if (design) setDesign(false);
+    else if(fernFocus)stopFernFocus();
     else if (citizen) clearCitizen();
     else {view.cancelEventCamera();clearDistrict();}
   });
@@ -1919,6 +1962,7 @@ async function start() {
       }
       if(!visits?.visiting){
         input.flush();
+        updateFernFocus();
         view.render(moving ? dt : 0,input.active());
         viewLabels();
       }

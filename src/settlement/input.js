@@ -1,6 +1,6 @@
 const dragThreshold = 4;
 
-export function bindWorldInput(world, view, { markerLayer, dragDraft, placeDraft, pan, tap }) {
+export function bindWorldInput(world, view, { markerLayer, dragDraft, placeDraft, pan, tap, manualCamera }) {
   const pointers = new Map();
   let mode = null, pending = null, pair = null, draftPoint = null;
   let dx = 0, dy = 0, yaw = 0, pitch = 0, scale = 1, zoomAnchor = null, singlePan = false;
@@ -14,6 +14,7 @@ export function bindWorldInput(world, view, { markerLayer, dragDraft, placeDraft
   }
 
   function flush() {
+    if(dx||dy||yaw||pitch||scale!==1)manualCamera?.();
     if (dx || dy) pan(dx,dy,singlePan);
     if (yaw || pitch) view.orbit(yaw,pitch);
     if (scale !== 1) view.zoom(scale,zoomAnchor);
@@ -114,6 +115,7 @@ export function bindWorldInput(world, view, { markerLayer, dragDraft, placeDraft
     const scroll = { ArrowUp: [0,24],ArrowDown: [0,-24],ArrowLeft: [24,0],ArrowRight: [-24,0] }[event.key];
     if (!scroll) return;
     event.preventDefault();
+    manualCamera?.();
     if (event.shiftKey) view.orbit(...scroll);
     else pan(...scroll,true);
   });
