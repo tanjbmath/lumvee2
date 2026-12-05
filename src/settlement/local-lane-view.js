@@ -10,18 +10,17 @@ const inside=(camera,x,z,y)=>{
 function buildBatch(parent,pieces,surfaceAt,elevation){
   if(!pieces.length)return null;
   const vertices=[],tints=[],steps=[],coats=new Map();
-  let root,coat;
+  let root,coat,tint,tileLift;
   const add=(x,z)=>{
     const radius=Math.hypot(x-root.x,z-root.z);
     // Bury the cap under the through-road and ease out of it. A paved
     // junction cuts cleanly across the thin curb without painting the center.
     const rise=THREE.MathUtils.smoothstep(radius,coat.paved?.33:.52,coat.paved?1.05:1.50);
     const lift=THREE.MathUtils.lerp(coat.lift-.017,Math.max(.128,coat.lift+(coat.paved?.031:.018)),rise);
-    const {color}=coat;
-    vertices.push(x,elevation(x,z)+lift,z);
-    tints.push(color.r,color.g,color.b);
+    vertices.push(x,elevation(x,z)+lift+tileLift,z);
+    tints.push(tint.r,tint.g,tint.b);
   };
-  function band(a,b,w){
+  function band(a,b,w,round=true){
     const x=b.x-a.x,z=b.z-a.z,len=Math.hypot(x,z);
     if(len<.035)return;
     const dx=z*w/len,dz=-x*w/len;
@@ -35,7 +34,7 @@ function buildBatch(parent,pieces,surfaceAt,elevation){
       for(const k of [0,2,1,2,3,1])add(...corners[k]);
     }
     // Rounded intersections keep the grid used for routing from showing.
-    for(const p of [a,b])for(let i=0;i<7;i++){
+    if(round)for(const p of [a,b])for(let i=0;i<7;i++){
       add(p.x,p.z);
       for(const j of [i+1,i]){
         const q=j*Math.PI*2/7;
@@ -43,11 +42,24 @@ function buildBatch(parent,pieces,surfaceAt,elevation){
       }
     }
   }
-  for(const {a,b,origin} of pieces){
+  for(const {a,b,origin,along} of pieces){
     root=origin;
     if(!coats.has(root))coats.set(root,surfaceAt(root));
     coat=coats.get(root);
+    tint=coat.mortar??coat.color;
+    tileLift=0;
     band(a,b,localLaneHalfWidth);
+    if(coat.stones){
+      const span=.59,gap=.054,len=Math.hypot(b.x-a.x,b.z-a.z),from=along-len;
+      const sample=d=>({x:a.x+(b.x-a.x)*(d-from)/len,z:a.z+(b.z-a.z)*(d-from)/len});
+      tileLift=.016;
+      for(let k=Math.floor((from+.00001)/span);k*span<along;k++){
+        const start=Math.max(from,k*span+gap/2),end=Math.min(along,(k+1)*span-gap/2);
+        if(end-start<.036)continue;
+        tint=coat.stones[k%coat.stones.length]??coat.color;
+        band(sample(start),sample(end),localLaneHalfWidth-.042,false);
+      }
+    }
     steps.push(vertices.length/3);
   }
   const g=new THREE.BufferGeometry();

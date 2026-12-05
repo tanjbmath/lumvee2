@@ -135,7 +135,7 @@ function zoneRouter(id,nav,roads,scenery,blocks,activePlotLanes){
       cost[j]=trial;back[j]=i;push(heap,[trial,j]);
     }
   }
-  return destinations=>{
+  const direct=destinations=>{
     let best=-1,score=Infinity,door=null;
     for(const p of destinations)if(atClear(p)){
       for(const i of candidates(p,1.42)){
@@ -157,6 +157,40 @@ function zoneRouter(id,nav,roads,scenery,blocks,activePlotLanes){
     }
     return route.reverse();
   };
+  return {direct,safe};
+}
+
+// A short fork is preferable to two parallel driveways. Reuse an existing
+// trunk only when the connector is clear and the detour remains small.
+const runLengths=points=>points.reduce((all,p,i)=>{
+  all.push(i?all[i-1]+distance(points[i-1],p):0);
+  return all;
+},[]);
+function shareApproach(direct,approaches,safe){
+  const lengths=runLengths(direct),full=lengths.at(-1);
+  let best=null;
+  for(const path of approaches){
+    if(distance(direct[0],path[0])>6||distance(direct[0],path[0])<.06)continue;
+    const older=runLengths(path);
+    for(let i=1;i<direct.length;i++){
+      if(lengths[i]<2||full-lengths[i]<.20)continue;
+      for(let j=1;j<path.length;j++){
+        if(older[j]<1.75||older.at(-1)-older[j]<.48)continue;
+        const gap=distance(direct[i],path[j]);
+        if(gap>3.2||lengths[i]-gap<1.35)continue;
+        const total=older[j]+gap+full-lengths[i];
+        if(total>full+Math.min(3.2,full*.38))continue;
+        const gain=lengths[i]-gap-Math.max(0,total-full)*.65;
+        if((best&&gain<=best.gain)||!safe(direct[i],path[j]))continue;
+        const suffix=direct.slice(i+(gap<.06?1:0));
+        const prefix=path.slice(0,j+1);
+        const prefixPoints=new Set(prefix.map(pointKey));
+        if(suffix.some(p=>prefixPoints.has(pointKey(p))))continue;
+        best={gain,points:[...prefix,...suffix]};
+      }
+    }
+  }
+  return best?.points??direct;
 }
 
 const baseRoots=fixedRoads.flatMap((path,i)=>sample(path,2.6,i<roadPaths.length?'main':'branch'));
@@ -187,12 +221,15 @@ export function localLaneNetwork(state,scenery=[],cache=new Map()){
     const signature=JSON.stringify([state.ownedPlots,blockers.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.era])]);
     const saved=cache.get(id);
     if(saved?.signature===signature){zones[id]=saved.zone;Object.assign(routes,saved.routes);continue;}
-    const route=zoneRouter(id,nav,roots,scenery,blockers,activePlotLanes),localRoutes={};
+    const router=zoneRouter(id,nav,roots,scenery,blockers,activePlotLanes),localRoutes={};
+    const approaches=[];
     const stage=poses.reduce((rank,p)=>Math.max(rank,grade(p.era)),0),surface=id==='agriculture'||id==='environment'||ownsPlot?'garden':'lane';
     const edges=new Map();zones[id]={stage,surface,edges};
     for(const pose of poses){
-      const points=route(destinations(pose));
-      if(!points||points.length<2)continue;
+      const route=router.direct(destinations(pose));
+      if(!route||route.length<2)continue;
+      const points=shareApproach(route,approaches,router.safe);
+      approaches.push(points);
       localRoutes[pose.id]=routes[pose.id]=points;
       let length=0;
       for(let i=1;i<points.length;i++){

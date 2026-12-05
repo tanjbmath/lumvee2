@@ -111,3 +111,28 @@ test('a moved Gold Store landmark on purchased land keeps the plot access fixed'
   assert.ok(delta,'no local change survived the guard');
   assert.deepEqual(plotRoads(state.ownedPlots),existing);
 });
+
+test('nearby parallel approaches share a single safe trunk and keep both entrances',()=>{
+  const state=newSettlement(), scenery=landscapeDecor();
+  const east=state.buildings.find(p=>p.id==='home-east'),west=state.buildings.find(p=>p.id==='home-west');
+  Object.assign(east,{x:12.2,z:-12,angle:1.4});
+  Object.assign(west,{x:10.2,z:-7.3,angle:1.4});
+  for(const home of [east,west])assert.equal(placementProblem(home,state.buildings,[]),'');
+  const network=localLaneNetwork(state,scenery);
+  const a=network.routes[east.id],b=network.routes[west.id];
+  assert.deepEqual(a[0],b[0],'nearby main-road entrances consolidate into one');
+  assert.notDeepEqual(a.at(-1),b.at(-1),'each home keeps a different doorstep');
+  const shared=[...network.zones.residential.edges.values()].filter(part=>part.users.length===2);
+  assert.ok(shared.length>4,'one shared trunk replaces the two separate approaches');
+  assert.ok(Math.abs(shared.at(-1).b.z)>2);
+  const nav=makeNavigation(state.buildings,[],localLaneHalfWidth+.04);
+  for(const route of [a,b])for(let i=1;i<route.length;i++)assert.ok(nav.lineClear(route[i-1],route[i]));
+  const qty=state.gold;
+  const alternate={...west,x:9,z:-6.3};
+  assert.equal(placementProblem(alternate,state.buildings,[]),'');
+  Object.assign(west,alternate);
+  const next=localLaneNetwork(state,scenery);
+  const diff=laneChanges(network,next).find(area=>area.id==='residential');
+  assert.ok(diff.shared.some(part=>part.users.includes(east.id)), 'retains unaffected access after a move');
+  assert.equal(state.gold,qty);
+});

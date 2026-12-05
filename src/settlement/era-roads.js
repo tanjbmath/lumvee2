@@ -58,9 +58,9 @@ function prepareStretch([route,axis,start,end,type]) {
 }
 const dressings = Object.fromEntries(Object.entries(stretches).map(([id,list])=>[id,list.filter(([route])=>route<roadPaths.length||fixedBranchIndices.includes(route-roadPaths.length)).map(prepareStretch)]));
 
-// Join up two completed Modern approaches, but leave the old road in place
-// where the next district is not ready. These still sample the original paths.
-const modernLinks=[
+// Join finished Medieval stone roads and Modern/Space approaches without
+// repaving a connection whose next district is still in Forest.
+const roadLinks=[
   ['agriculture','residential',[main(0),'x',-1.40,1.40,'farm']],
   ['industry','education',[main(1),'z',-25.5,-21.95,'street']],
   ['education','industry',[main(3),'x',.26,5.04,'street']],
@@ -100,6 +100,9 @@ const colors = Object.fromEntries(Object.entries({
   spaceStripe:'#c7e8dd', spaceGate:'#748d85', spaceGateLight:'#89a298', spaceApron:'#5e7c84',
 }).map(([id,hex])=>[id,color(hex)]));
 
+const stonePaving={color:colors.stone,mortar:colors.mortar,
+  stones:[colors.stone,colors.stoneLight,colors.stone]};
+
 function createDressing(id,{finished,delivered},links,plot) {
   const vertices=[], tints=[], quads=[], coats=[];
   function stamp({curve,length,from:start,to:end}, d0,d1,l0,l1,tint,lift=0) {
@@ -122,12 +125,30 @@ function createDressing(id,{finished,delivered},links,plot) {
       const end=Math.min(d+step,b), shade=i%5===2?alternate:tint;
       const base=vertices.length;
       stamp(road,d,end,l0,l1,shade,lift);
-      if(groundCoat&&vertices.length>base)coats.push({base,color:groundCoat===true?shade:groundCoat,
-        lift:.112+finished*.012+lift, paved:finished>0});
+      if(groundCoat&&vertices.length>base)coats.push({base,
+        ...(groundCoat===true?{color:shade}:groundCoat),
+        lift:.112+finished*.012+lift,paved:finished>0});
     }
   }
 
-  if(plot){
+  function cobbles(road,a,b,half,lift=0){
+    strip(road,a,b,-half,half,colors.mortar,.45,lift,colors.mortar,stonePaving);
+    const columns=half>.6?3:1, across=half*2/columns;
+    for(let d=a,row=0;d<b;d+=.59,row++){
+      for(let col=0;col<columns;col++){
+        const left=-half+col*across,offset=col%2?.20:0;
+        const tone=stonePaving.stones[(row+col)%4===2?1:0];
+        const from=Math.max(a,d-offset),to=Math.min(b,d-offset+.59);
+        stamp(road,from+.025,to-.025,left+.026,left+across-.026,tone,lift+.014);
+        if(col%2&&to<b&&d+.59>=b){
+          stamp(road,to+.025,b-.025,left+.026,left+across-.026,colors.stone,lift+.014);
+        }
+      }
+    }
+  }
+
+  if(plot&&finished===1)cobbles(plot,0,plot.length,plot.half,-.027);
+  else if(plot){
     const {length,half}=plot;
     const surface=[colors.prepEdge,colors.stone,colors.gravel,colors.road,colors.space][finished];
     const shade=[colors.prep,colors.stoneLight,colors.gravelLight,colors.roadLight,colors.spaceLight][finished];
@@ -137,28 +158,13 @@ function createDressing(id,{finished,delivered},links,plot) {
       strip(plot,0,length,edge-.046,edge+.046,
         [colors.prep,colors.mortar,colors.brick,colors.curb,colors.spaceEdge][finished],.39,-.013);
     }
-    if(finished===1)for(let d=.25;d<length-.06;d+=.34)
-      stamp(plot,d,d+.027,-half,half,colors.mortar,-.018);
   }
   for(const road of dressings[id]??[]) {
     const {type,branch,length}=road, a=road.from*length,b=road.to*length;
     const farm=type==='farm', freight=type==='freight';
     const w=branch?.49:.99;
-    // Farms and nature paths keep broad dirt shoulders. Early surfaces are
-    // short frontage patches rather than resurfacing every rural lane.
     if(finished===1) {
-      const junctionLength=farm?4.4:freight?5.8:6.2;
-      const c=id==='agriculture'&&!branch?b-junctionLength*.5:(a+b)*.5;
-      const x=Math.max(a,c-junctionLength/2),y=Math.min(b,c+junctionLength/2);
-      strip(road,x,y,-w*.82,w*.82,colors.mortar,.6,0,colors.mortar,colors.stone);
-      for(let d=x;d<y;d+=.42) {
-        const shift=(Math.round(d/.42)%2)*.06;
-        for(let side=-1;side<=1;side++) {
-          const mid=w*.53*side+shift;
-          stamp(road,d+.025,Math.min(y,d+.385),mid-w*.235,mid+w*.235,
-            side===0?colors.stoneLight:colors.stone,.015);
-        }
-      }
+      cobbles(road,a,b,w*(farm?.84:.98));
     } else if(finished===2) {
       const inner=farm?w*.68:w*.9;
       strip(road,a,b,-inner,inner,colors.gravel,.57,0,colors.gravelLight,true);
@@ -211,6 +217,7 @@ function createDressing(id,{finished,delivered},links,plot) {
   for(const {road,stage} of links){
     const future=stage===4;
     const a=road.from*road.length,b=road.to*road.length, farm=road.type==='farm';
+    if(stage===1){cobbles(road,a,b,farm?.83:.97,.006);continue;}
     const inner=farm?.69:.855;
     strip(road,a,b,-inner,inner,farm?(future?colors.spacePark:colors.park):(future?colors.space:colors.road),.67,.008,
       farm?(future?colors.spaceParkLight:colors.parkLight):(future?colors.spaceLight:colors.roadLight),true);
@@ -336,8 +343,11 @@ export function installEraRoads(scene) {
       let changed=false;
       const all=roadStages(state);
       for(const [id,status] of Object.entries(all)) {
-        const links=status.finished>=3?modernLinks.filter(link=>link.owner===id&&all[link.neighbor].finished>=3)
-          .map(link=>({...link,stage:Math.min(status.finished,all[link.neighbor].finished)})):[];
+        const links=roadLinks.filter(link=>{
+          if(link.owner!==id)return false;
+          const next=all[link.neighbor].finished;
+          return (status.finished===1&&next===1)||(status.finished>=3&&next>=3);
+        }).map(link=>({...link,stage:Math.min(status.finished,all[link.neighbor].finished)}));
         const key=status.finished||status.delivered
           ? [status.finished,status.delivered,...links.map(link=>link.neighbor+link.stage)].join(':') : 0;
         if((signatures.get(id)?.key??0)===key) continue;

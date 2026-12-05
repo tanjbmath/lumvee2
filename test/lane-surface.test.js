@@ -51,3 +51,25 @@ test('an owned plot tie-in takes its actual access lane coat, not the plot build
   roads.sync(state);
   assert.ok(['454f59','4d5964'].includes(roads.surfaceAt({x:60,z:5.85,baseRoad:'plot'}).color.getHexString()));
 });
+
+test('Medieval lanes and approaches use paving, and unreached Forest roads stay earth',()=>{
+  const scene=new THREE.Scene(),roads=installEraRoads(scene),state=fixture(),scenery=landscapeDecor();
+  state.buildings[0].era='medieval';
+  roads.sync(state);
+  const alongDistrict=roads.surfaceAt({x:-.15,z:-5.2,baseRoad:'main'});
+  assert.ok(alongDistrict.stones?.length,'stone surface should extend past the old short patch');
+  assert.equal(roads.surfaceAt({x:2.5,z:-24.79,baseRoad:'main'}).stones,undefined);
+  state.buildings.find(p=>p.sector==='education').era='medieval';
+  roads.sync(state);
+  assert.ok(roads.surfaceAt({x:2.5,z:-24.79,baseRoad:'main'}).stones,'join two Medieval roads');
+  const lanes=installLocalLaneVisual(scene,scenery,elevation,roads);
+  lanes.sync(state,false);
+  const origin=localLaneNetwork(state,scenery).routes['junction-mill'][0];
+  const {stones,mortar}=roads.surfaceAt(origin);
+  const swatches=new Set();
+  for(const mesh of scene.getObjectByName('Alderbrook doorstep lanes').children){
+    const colors=mesh.geometry.getAttribute('color'),tone=new THREE.Color();
+    for(let i=0;i<colors.count;i++)swatches.add(tone.fromBufferAttribute(colors,i).getHexString());
+  }
+  assert.ok([mortar,...stones].every(tone=>swatches.has(tone.getHexString())));
+});
