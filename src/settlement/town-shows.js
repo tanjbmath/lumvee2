@@ -5,6 +5,10 @@ import {showEras,showPools,townShows} from './town-show-catalog.js';
 
 export const showDuration=28;
 const radius=1.98, maxSerial=8_000_000;
+// Shows have only even slots. If a tiny layout can host only recent shows,
+// leave at least one entire show slot quiet before replaying any of them.
+const smallPoolReplayGap=4;
+const serialOK=n=>Number.isInteger(n)&&n>=0&&n<maxSerial;
 const lifetime=Object.keys(showPools);
 const offsets=[Math.PI,Math.PI*.5,-Math.PI*.5,Math.PI*.75,-Math.PI*.75,Math.PI*.25,-Math.PI*.25,0];
 const roadSegments=paths=>paths.flatMap(path=>path.slice(1).map((end,i)=>[path[i],end]));
@@ -83,18 +87,24 @@ export function activeTownShow(state){
   return event;
 }
 export function restoreTownShow(raw,time){
-  if(!raw||!Number.isInteger(raw.serial)||raw.serial<0||raw.serial>=maxSerial)return null;
+  if(!raw||!serialOK(raw.serial))return null;
   const seen=Object.fromEntries(lifetime.map(era=>[era,
     Array.isArray(raw.seen?.[era])?[...new Set(raw.seen[era].slice(0,20).filter(id=>specFor(id)?.era===era))]:[]]));
   const recent=Array.isArray(raw.recent)?[...new Set(raw.recent.slice(0,5).filter(specFor))]:[];
   const data=raw.event, spec=specFor(data?.id);
+  // Old records only stored the last attempt. Use it conservatively once
+  // when migrating a nonempty recent list; keep the actual time thereafter.
+  const lastShownSerial=recent.length
+    ? (serialOK(raw.lastShownSerial)?raw.lastShownSerial:raw.serial)
+    : null;
+  const saved={serial:raw.serial,seen,recent,lastShownSerial};
   if(!spec||!showEras.includes(data.era)||(spec.era!=='shared'&&spec.era!==data.era)
     ||typeof data.siteId!=='string'||data.siteId.length>90
     ||![data.x,data.z,data.siteX,data.siteZ,data.siteAngle,data.angle,data.startedAt].every(Number.isFinite)
     ||data.startedAt<0||data.startedAt>time||time-data.startedAt>=showDuration||!fitsDistrict(data,spec.sector))
-    return {serial:raw.serial,seen,recent,event:null};
+    return {...saved,event:null};
   const {id,x,z,siteId,siteX,siteZ,siteAngle,angle,era,startedAt}=data;
-  return {serial:raw.serial,seen,recent,event:{id,x,z,siteId,siteX,siteZ,siteAngle,angle,era,startedAt}};
+  return {...saved,event:{id,x,z,siteId,siteX,siteZ,siteAngle,angle,era,startedAt}};
 }
 
 export function tryTownShow(state,cycle,originalGap,legacyActive){
@@ -106,8 +116,11 @@ export function tryTownShow(state,cycle,originalGap,legacyActive){
   const delay=serial===0?27+draw%10:45+draw%39;
   if(nextAt-state.time>originalGap-delay)return;
   const previous=state.townShow??{seen:{},recent:[]};
-  const seen={...previous.seen}, recent=previous.recent;
-  state.townShow={serial,seen,recent,event:null};
+  const seen={...previous.seen},recent=previous.recent;
+  const lastShownSerial=serialOK(previous.lastShownSerial)?previous.lastShownSerial
+    : recent.length&&serialOK(previous.serial)?previous.serial:null;
+  const attempt={serial,seen,recent,lastShownSerial,event:null};
+  state.townShow=attempt;
   if(serial&&draw%8===0)return; // Occasionally leave a quiet interval.
   const already=eraOf(state.buildings.filter(venue));
   const pools=showEras.slice(0,already+1).reverse();
@@ -120,20 +133,42 @@ export function tryTownShow(state,cycle,originalGap,legacyActive){
   else pools.splice(1,0,'shared');
   const all=occupied(state),clear=baseGuard(state,all);
   const spots=new Map();
+  function spotFor(spec){
+    const key=spec.era+':'+spec.sector;
+    if(!spots.has(key))spots.set(key,lookForSpot(state,spec,clear,draw));
+    return spots.get(key);
+  }
+  function play(spec,spot){
+    // Keep chronological history for each pool. Blocked shows never count
+    // as shown; a later town edit can introduce them even after many repeats.
+    seen[spec.era]=[...(seen[spec.era]??[]).filter(id=>id!==spec.id),spec.id];
+    state.townShow={...attempt,lastShownSerial:serial,
+      recent:[spec.id,...recent.filter(id=>id!==spec.id)].slice(0,5),event:record(state,spec,spot)};
+  }
+  const recentlyShown=new Set(recent);
   for(const pool of pools){
-    const row=showPools[pool];
-    if(seen[pool]?.length===row.length)seen[pool]=[];
     const tried=new Set(seen[pool]);
-    const order=row.slice().sort((a,b)=>mix(draw^Math.imul(a.index+41,0x85ebca6b))-mix(draw^Math.imul(b.index+41,0x85ebca6b)));
+    const order=showPools[pool].slice().sort((a,b)=>mix(draw^Math.imul(a.index+41,0x85ebca6b))-mix(draw^Math.imul(b.index+41,0x85ebca6b)));
     for(const spec of order){
-      if(tried.has(spec.id)||recent.includes(spec.id))continue;
-      const key=spec.era+':'+spec.sector;
-      if(!spots.has(key))spots.set(key,lookForSpot(state,spec,clear,draw));
-      const spot=spots.get(key);
-      if(!spot)continue;
-      seen[pool]=[...tried,spec.id];
-      state.townShow={serial,seen,recent:[spec.id,...recent].slice(0,5),event:record(state,spec,spot)};
-      return;
+      if(tried.has(spec.id)||recentlyShown.has(spec.id))continue;
+      const spot=spotFor(spec);
+      if(spot){play(spec,spot);return;}
     }
+  }
+  // Restart from the oldest eligible shows, not from a count of the entire
+  // catalogue. With a blocked venue, requiring all 20 permanently stalls.
+  for(const pool of pools)for(const id of seen[pool]??[]){
+    if(recentlyShown.has(id))continue;
+    const spec=specFor(id),spot=spec&&spotFor(spec);
+    if(spot){play(spec,spot);return;}
+  }
+  if(lastShownSerial===null||(serial-lastShownSerial+maxSerial)%maxSerial<smallPoolReplayGap)return;
+  // Only genuinely small available pools reach this fallback. Keep the
+  // normal time slots and a quiet interval rather than repeating immediately.
+  for(const id of recent.slice().reverse()){
+    const spec=specFor(id);
+    if(!spec||!pools.includes(spec.era))continue;
+    const spot=spotFor(spec);
+    if(spot){play(spec,spot);return;}
   }
 }
