@@ -300,11 +300,13 @@ function developmentOptions(state, sector) {
   const builds = occupied(state);
   const { plots, extraPlots, developments, mature } = sectors[sector];
   const catalog = forestProgress(state).stageIndex >= townshipMilestone ? [...developments,mature] : developments;
-  const commissioned = kind => builds.some(item => item.id.startsWith('building-') && item.kind === kind && item.sector === sector);
+  // Starter buildings and queued foundations count too, regardless of era or ID.
+  const taken = new Set(builds.filter(item=>item.sector === sector).map(item=>item.kind));
   const id = `building-${state.nextId}`;
-  const placement = (kind,preferred) => findPlacement({id,kind,sector},preferred,builds,state.ownedPlots);
+  const placement = (kind,preferred) => findPlacement({id,kind,sector},preferred,builds,state.ownedPlots)
+    ?? findPlacement({id,kind,sector},preferred,builds,state.ownedPlots,Math.PI/2);
 
-  return catalog.filter(kind=>!commissioned(kind))
+  return catalog.filter(kind=>!taken.has(kind))
     .map(kind=>placement(kind,kind === mature ? [...extraPlots,...plots] : [...plots,...extraPlots])).filter(Boolean);
 }
 
