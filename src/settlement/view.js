@@ -1,3 +1,5 @@
+import {createPassingTraffic,trafficPose} from './passing-traffic.js';
+import {makePassingVehicle} from './passing-traffic-art.js';
 import {footprint} from './layout.js';
 import {treeGrowthSeconds,treeModel} from './town-trees.js';
 import { openReserveLots, reserveRoads, reserveScenery } from './district-reserves.js';
@@ -78,7 +80,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false}={}) {
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null}={}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -390,6 +392,43 @@ export async function createSettlementView(container, state, village, {showPlaye
     loadUpgradeAsset(name).then(asset=>{extras.set(name,asset);dirty=true;shadowDirty=true;})
       .catch(error=>{retryExtras.set(name,performance.now()+15000);console.warn('District model unavailable:',name,error);})
       .finally(()=>loadingExtras.delete(name));
+  }
+  const passingTraffic=showPlayerAvatar ? (trafficPreview??createPassingTraffic()) : null;
+  let passingVehicle=null, passingEra=null;
+  function syncPassingTraffic(dt,activeDt){
+    if(!passingTraffic)return;
+    const allow=!reduceMotion.matches;
+    const event=passingTraffic.advance(activeDt,state,allow,incidentLayout);
+    if(!allow||!event){
+      if(passingVehicle?.root.visible){passingVehicle.root.visible=false;shadowDirty=true;}
+      return;
+    }
+    const {era,route,distance,backwards}=event;
+    if((era==='forest'||era==='medieval')&&!extras.has('horse')){
+      wantExtra('horse');return;
+    }
+    if(passingEra!==era){
+      passingVehicle?.dispose();
+      passingVehicle=makePassingVehicle(era,assets,extras.get('horse'));
+      passingEra=era;scene.add(passingVehicle.root);shadowDirty=true;
+    }
+    const {root}=passingVehicle;
+    const pose=trafficPose(route,distance,backwards);
+    root.visible=true;
+    const surface=era==='forest'?.09:era==='medieval'?.14:.155;
+    const ground=walkingHeight(pose.x,pose.z);
+    root.position.set(pose.x,ground+surface+(era==='space'?.55+Math.sin(distance*1.4)*.055:0),pose.z);
+    if(passingVehicle.horse){
+      const ahead=trafficPose(route,distance+1.30,backwards);
+      const dx=ahead.x-pose.x,dz=ahead.z-pose.z;
+      const sin=Math.sin(pose.angle),cos=Math.cos(pose.angle);
+      passingVehicle.horse.position.set(dx*cos-dz*sin,
+        walkingHeight(ahead.x,ahead.z)-ground,dx*sin+dz*cos);
+      passingVehicle.horse.rotation.y=ahead.angle-pose.angle;
+    }
+    root.rotation.y=pose.angle;
+    passingVehicle.fade(pose.envelope);
+    passingVehicle.update(distance,Math.min(dt,.12),!allow);
   }
   let spaceArt, loadingSpaceArt, spaceRetry=0;
   function wantSpaceArt(){
@@ -1669,6 +1708,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     if (playerWalk && dt) playerWalk.step(dt);
     if (followed && dt) updateFollow(dt);
     if (!dt && !dirty) return;
+    const activeDt=dt;
     dt=animationDt;
     updateCamera();
     dirty = false;
@@ -1686,6 +1726,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     syncTownMoment(dt);
     syncModernEvent(dt);
     syncTownShow();
+    syncPassingTraffic(dt,activeDt);
     syncEstuary();
     projection.set(-13.4,elevation(-13.4,-37)+1,-37).project(camera);
     if(drawHighland(state,dt,reduceMotion.matches,Math.abs(projection.x)<1.4&&Math.abs(projection.y)<1.4))shadowDirty=true;
