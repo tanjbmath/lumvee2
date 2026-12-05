@@ -44,6 +44,13 @@ import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,meetChieftai
 const el = id => document.getElementById(id);
 const bind = (id, callback) => el(id).addEventListener('click', callback);
 bind('load-retry', () => location.reload());
+
+function showMapLoadError(message, action) {
+  el('loading').hidden = false;
+  el('loading').classList.add('map-loader-failed');
+  el('loading-text').textContent = message;
+  el(action).hidden = false;
+}
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const count = value => number.format(Math.floor(value));
 const compactGold = new Intl.NumberFormat(undefined,{ notation:'compact',maximumFractionDigits:1 });
@@ -117,9 +124,8 @@ async function loadStorage() {
 }
 
 const storage = await loadStorage().catch(error => {
-  el('loading-text').textContent = error.code ? 'This village could not be opened. Return to Family lodge to try again.'
-    : error.message;
-  el('load-family').hidden = false;
+  showMapLoadError(error.code ? 'This village could not be opened. Return to Family Lodge to try again.'
+    : error.message, 'load-family');
   return { state:newSettlement(), unavailable:true };
 });
 const { state } = storage;
@@ -1721,7 +1727,6 @@ async function start() {
   });
   updateStats();
   viewLabels();
-  el('loading').hidden = true;
   let dragOffset;
   const input = bindWorldInput(world,view,{
     markerLayer,
@@ -1975,10 +1980,10 @@ async function start() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+  el('loading').hidden = true;
 }
 
 if (!storage.unavailable) start().catch(error => {
   console.error(error);
-  el('loading-text').textContent = 'Alderbrook could not load. Check that WebGL is available and reload to try again.';
-  el('load-retry').hidden = false;
+  showMapLoadError('Alderbrook could not load. Check that WebGL is available and reload to try again.', 'load-retry');
 });

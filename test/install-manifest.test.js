@@ -10,12 +10,22 @@ test('Android installation opens the live game without browser controls',()=>{
   assert.equal(manifest.display,'standalone');
   for(const entry of ['id','scope','start_url'])assert.equal(new URL(manifest[entry],uri).href,origin);
   assert.ok(new URL('family.html',uri).href.startsWith(new URL(manifest.scope,uri).href));
-  assert.deepEqual(manifest.icons.map(icon=>icon.sizes),['192x192','512x512']);
+  assert.deepEqual(manifest.icons.map(icon=>[icon.sizes,icon.purpose]),[['192x192','any'],['512x512','any'],['512x512','maskable']]);
   for(const icon of manifest.icons){
     const size=Number(icon.sizes.split('x')[0]),bytes=source('public/'+icon.src);
     assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
     assert.equal(bytes.readUInt32BE(16),size);
     assert.equal(bytes.readUInt32BE(20),size);
+    if(icon.purpose==='maskable') assert.equal(bytes[25],2,'maskable artwork is opaque RGB');
   }
-  for(const page of ['index.html','family.html'])assert.match(source(page).toString(),/rel="manifest" href="\.\/lumvee\.webmanifest"/);
+  for(const page of ['index.html','family.html']){
+    const html=source(page).toString();
+    assert.match(html,/rel="manifest" href="\.\/lumvee\.webmanifest"/);
+    assert.match(html,/rel="icon" type="image\/svg\+xml" href="\.\/icons\/epochs-emblem-v1\.svg"/);
+    assert.match(html,/rel="apple-touch-icon" href="\.\/icons\/epochs-emblem-v1-180\.png"/);
+  }
+  assert.match(source('public/icons/epochs-emblem-v1.svg').toString(), /Lumvee: Epochs/);
+  const touch=source('public/icons/epochs-emblem-v1-180.png');
+  assert.equal(touch.readUInt32BE(16),180);
+  assert.equal(touch.readUInt32BE(20),180);
 });
