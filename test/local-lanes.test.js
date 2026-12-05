@@ -33,8 +33,9 @@ test('confirm, undo and reload derive identical geometry; a stationary mill keep
   assert.notEqual(editStart,laneLayoutStamp(state));
   const changed=localLaneNetwork(state,[],cache), delta=laneChanges(before,changed).find(x=>x.id==='industry');
   assert.ok(delta.added.length&&delta.removed.length);
-  assert.equal(delta.removed.some(part=>part.users.includes(fixed.id)),false);
+  assert.equal(delta.removed.some(part=>!part.connector&&part.users.includes(fixed.id)),false);
   assert.ok(delta.shared.some(part=>part.users.includes(fixed.id)));
+  assert.deepEqual(changed.routes[fixed.id],before.routes[fixed.id],'optional joins never replace the stationary access');
   assert.deepEqual(changed,localLaneNetwork(decodeSettlement(JSON.stringify(state))));
   Object.assign(pose,origin);
   assert.deepEqual(localLaneNetwork(state,[],cache),before);

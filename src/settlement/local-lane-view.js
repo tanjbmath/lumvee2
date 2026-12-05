@@ -102,7 +102,9 @@ export function installLocalLaneVisual(scene,scenery,elevation,roads){
   }
   return {
     busy(){return active.size>0;},
-    sync(state,animate,revision){
+    sync(state,animate,revision,paused=false){
+      // Keep the last playing layout and crew positions until Play resumes.
+      if(paused&&network)return false;
       const nextStamp=revision??laneLayoutStamp(state);
       const newCoats=roadRevision!==roads.revision;
       if(nextStamp===stamp&&!newCoats)return false;
@@ -130,6 +132,7 @@ export function installLocalLaneVisual(scene,scenery,elevation,roads){
     },
     step(dt,reduced,camera){
       const tasks=[null,null];
+      if(dt<=0)return tasks;
       for(const [id,s] of active){
         s.time+=reduced?duration:Math.max(0,dt);
         if(s.time>=duration){
