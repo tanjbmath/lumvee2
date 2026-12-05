@@ -1,8 +1,8 @@
 /**
  * Original low-poly Alderbrook civic landmark models. No third-party geometry or textures.
  * npm ci; node scripts/landmark-expansion/facilities.mjs
- * Box/roof/cylinder shells are deliberately faceted, with solid linear vertex colours so each
- * complete landmark is one draw call. Small bevels, feet, timber joinery and signs carry the style.
+ * Box/roof/cylinder shells are deliberately faceted with linear vertex colours, one draw call
+ * for each static shell. Clock hands and water droplets are independent animated nodes.
  */
 import * as T from 'three';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
@@ -22,7 +22,24 @@ const P={
  glass:'#779b9e',paper:'#f6e5bc',ink:'#484440',leaf:'#72915d',leafDark:'#53744f',grain:'#e8c576',
 };
 const power=(i)=>[1,.89,1.035,.965,1.075,.93,1.015][i%7];
-let parts=[];
+let parts=[], moving=[], tracks=[], clipName='';
+const material=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.87});
+function mergedGeometry(items){
+  const merged=mergeGeometries(items,false);
+  const optimized=mergeVertices(merged);
+  merged.dispose();
+  for(const geo of items)geo.dispose();
+  return optimized;
+}
+function movingMesh(name,draw){
+  const shell=parts;
+  parts=[];
+  try {
+    draw();
+    const mesh=new T.Mesh(mergedGeometry(parts),material);
+    mesh.name=name;moving.push(mesh);return mesh;
+  } finally {parts=shell;}
+}
 function g(mesh,c,tx=[0,0,0],ry=0,tone=1){
   if(mesh.index){const old=mesh;mesh=old.toNonIndexed();old.dispose();}
   mesh.deleteAttribute('uv');mesh.deleteAttribute('uv1');
@@ -158,9 +175,29 @@ function clock(cx,cy,cz,r,angle){
     const a=i*Math.PI/6,v=i%3===0?.142:.086;
     pin(side(Math.cos(a)*(r-.10),Math.sin(a)*(r-.10),.137),side(Math.cos(a)*(r-.10-v),Math.sin(a)*(r-.10-v),.137),i%3===0?.038:.026,'ink',5);
   }
-  const pivot=side(0,0,.16);
-  pin(pivot,side(-r*.37,r*.41,.16),.054,'tealDark',5);pin(pivot,side(r*.62,r*.24,.175),.033,'ink',5);
-  ball(...side(0,0,.20),.09,'copper');
+  // Both faces show the same time. Hold the watchmaker's familiar 10:10 pose
+  // without a mixer. On Play the hands turn at a true 12:1 ratio; a complete
+  // compressed 12-hour period makes the loop seam invisible on both faces.
+  clipName='BrasshourLoop';
+  const face=angle===0?'Front':'Side', cycle=192;
+  const turnAxis=V(0,0,1), mounting=new T.Quaternion().setFromAxisAngle(V(0,1,0),angle);
+  function hand(label,t,length,width,color,rate,depth){
+    const name=face+label+'Hand';
+    const mesh=movingMesh(name,()=>shape([
+      [-width*.48,-.07],[width*.48,-.07],[width*.36,length*.79],[width*.62,length*.79],
+      [0,length],[-width*.62,length*.79],[-width*.36,length*.79],
+    ],-.017,.034,color));
+    mesh.position.set(...side(0,0,depth));
+    const spin=offset=>mounting.clone().multiply(new T.Quaternion().setFromAxisAngle(turnAxis,t-offset));
+    mesh.quaternion.copy(spin(0));
+    const divisions=rate*4;
+    const samples=Array.from({length:divisions+1},(_,i)=>cycle*i/divisions);
+    tracks.push(new T.QuaternionKeyframeTrack(name+'.quaternion',samples,
+      samples.flatMap((_,i)=>spin(i*Math.PI*.5).toArray())));
+  }
+  hand('Hour',Math.PI/3,r*.57,.082,'tealDark',1,.162);
+  hand('Minute',-Math.PI/3,r*.70,.054,'ink',12,.189);
+  ball(...side(0,0,.222),.058,'copper');
 }
 function brasshourTower(){
  const w=2.32,d=2.42;
@@ -411,6 +448,31 @@ function raincatchCistern(){
    bevel(1.27+s*.50,.49,1.57,.16,.17,1.22,'lightStone');
    bevel(1.27,.49,1.57+s*.553,1.04,.17,.17,'lightStone');
  }
+ // Small water stream from the pipe mouth into its trough, with droplets
+ // moving down the jet and returning invisibly at the mouth and the surface.
+ clipName='CisternFlow';
+ const start=[1.27,.969,1.571], end=[1.27,.485,1.741], secs=.72;
+ pin(start,end,.031,'glass',7);
+ pin([1.275,.949,1.584],[1.275,.492,1.746],.018,'sea',6);
+ for(let i=0;i<3;i++){
+  const name='CisternDrop'+(i+1);
+  const drop=movingMesh(name,()=>ball(0,0,0,.039,i===0?'aqua':'#a5e9db',.76,1.36,.76));
+  const phase=i/3, position=u=>[start[0],start[1]+(end[1]-start[1])*u,start[2]+(end[2]-start[2])*u];
+  // Duplicate equivalent invisible boundary poses around each staggered drop.
+  const t=[0,1].concat([0,.06,.32,.62,.92,.99,1].map(u=>(u-phase+1)%1));
+  const times=[...new Set(t.map(u=>Math.round(u*1e6)/1e6))].sort((a,b)=>a-b);
+  const positions=[], scales=[];
+  for(const u of times){
+    const p=(u+phase)%1, n=p<1e-5||1-p<1e-5?0:p;
+    const k=Math.min(1,n/.06,(1-n)/.015), d=n===0?0:n*n;
+    positions.push(...position(d));
+    scales.push(k,k,k);
+  }
+  drop.position.set(...position(phase*phase));
+  drop.scale.setScalar(i===0?0:1);
+  tracks.push(new T.VectorKeyframeTrack(name+'.position',times.map(t=>t*secs),positions));
+  tracks.push(new T.VectorKeyframeTrack(name+'.scale',times.map(t=>t*secs),scales));
+ }
  tilePath(.77,1.91,1.89,.59,2);
  barrel(-1.54,1.17,1.38);barrel(-2,.70,.82);
 }
@@ -482,21 +544,31 @@ const target=new URL('../../src/assets/settlement/store-expansion/',import.meta.
 await mkdir(target,{recursive:true});
 const results=[];
 for(const [kind,name,build,suggestedPerks] of facilities){
-  parts=[];build();
-  const merged=mergeGeometries(parts,false);
-  const geometry=mergeVertices(merged);merged.dispose();
-  for(const geo of parts)geo.dispose();
+  parts=[];moving=[];tracks=[];clipName='';build();
+  const geometry=mergedGeometry(parts);
   geometry.computeBoundingBox();
   const b=geometry.boundingBox, c=b.getCenter(V(0,0,0)), s=b.getSize(V(0,0,0));
   geometry.translate(-c.x,-b.min.y,-c.z);
-  const material=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.87});
   const asset=new T.Mesh(geometry,material);asset.name=name;
   const scene=new T.Scene();scene.add(asset);
-  const buffer=await new GLTFExporter().parseAsync(scene,{binary:true});
+  for(const part of moving){
+    part.position.sub(V(c.x,b.min.y,c.z));
+    const positionTrack=tracks.find(track=>track.name===part.name+'.position');
+    if(positionTrack)for(let i=0;i<positionTrack.values.length;i+=3){
+      positionTrack.values[i]-=c.x;
+      positionTrack.values[i+1]-=b.min.y;
+      positionTrack.values[i+2]-=c.z;
+    }
+    scene.add(part);
+  }
+  const animations=clipName?[new T.AnimationClip(clipName,-1,tracks)]:[];
+  const buffer=await new GLTFExporter().parseAsync(scene,{binary:true,animations});
   await writeFile(new URL(kind+'.glb',target),new Uint8Array(buffer));
   const round=(v)=>Math.ceil(v*10)/10;
   results.push({kind,name,size:round(Math.max(s.x,s.y,s.z)),width:round(s.x+.36),depth:round(s.z+.40),suggestedPerks});
-  console.log(`${kind}: ${geometry.index.count/3} triangles, one mesh, ${buffer.byteLength} bytes; ${[s.x,s.y,s.z].map(x=>x.toFixed(2)).join('×')}`);
-  geometry.dispose();material.dispose();
+  console.log(`${kind}: ${geometry.index.count/3} triangles, ${1+moving.length} meshes, ${buffer.byteLength} bytes; ${[s.x,s.y,s.z].map(x=>x.toFixed(2)).join('×')}`);
+  geometry.dispose();
+  for(const part of moving)part.geometry.dispose();
 }
+material.dispose();
 if(process.argv[2])await writeFile(process.argv[2],JSON.stringify(results,null,2)+'\n');

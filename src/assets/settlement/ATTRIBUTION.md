@@ -30,3 +30,5 @@ The Parcel Post Jacket, Moonwatch Poncho, Parade Waistcoat, Puddle Waders, Patch
 ## Gold Store landmark expansion
 
 The 20 models under `store-expansion/` are original Lumvee: Epochs geometry and materials authored for this project. They use no downloaded geometry or textures. The Facilities, Farming, Entertainment and Timberloop generators are in `scripts/landmark-expansion/`. The `store/` WebPs for these items are local captures of the same model files with Alderbrook's lights, tone mapping and model scaling. Timberloop's two cart animations are original keyframes baked into its GLB.
+
+The carousel, duck pond, bellows, kites, clock hands, cistern water and bees use original keyframes baked into their GLBs. The close-range pipe-pavilion and big-bell cues are synthesized originally in `src/settlement/landmark-sounds.js`; no recordings or music assets are imported.

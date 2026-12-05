@@ -18,7 +18,9 @@ if(params.get('scene')==='placement'){
     import('../../src/settlement/simulation.js'),import('../../src/settlement/citizens.js'),import('../../src/settlement/view.js'),
     import('../../src/settlement/building-eras.js'),
   ]);
-  const kind=allowed(params.get('kind'))?params.get('kind'):'timberloopCoaster';
+  const requested=params.get('kind');
+  const kind=allowed(requested)||requested==='greatBell'?requested:'timberloopCoaster';
+  if(kind==='greatBell')select.add(new Option('The Very Big Doorbell',kind));
   const state=newSettlement();
   state.time=42;
   state.gold=500000;
@@ -36,13 +38,28 @@ if(params.get('scene')==='placement'){
   // The actual game renderer, simulation and placement APIs, on a private demo town.
   world.replaceChildren();
   const village=createCitizens(state,()=>.375);
-  const view=await createSettlementView(world,state,village);
-  view.lookAt(pos.x+.45,pos.z+.3,15.5);
+  const capture=params.has('capture');
+  const cues=[],tracked=[];
+  let seconds=0;
+  const view=await createSettlementView(world,state,village,capture?{
+    onWorldSound(sound,mix){
+      if(sound!=='organPuff'&&sound!=='doorbellKnock')return false;
+      cues.push({sound,seconds,volume:mix.volume,pan:mix.pan});return true;
+    },
+    onWorldSoundTrack(tag,mix){if(!mix&&tracked.length<24)tracked.push([tag,seconds]);},
+  }:undefined);
+  const close=kind==='timberloopCoaster'?15.5:kind==='brasshourTower'?13.5:10.8;
+  view.lookAt(pos.x+.2,pos.z+.28,close);
   view.orbit(7,18);
   window.placedReady = true;
-  window.rideFrames = (seconds)=>{
-    for(let i=0;i<Math.ceil(seconds/.1);i++)view.render(.1);
-  };
+  if(capture){
+    window.advanceLandmark=dt=>{seconds+=dt;view.invalidate();view.render(dt);};
+    window.rideFrames=length=>{
+      for(let i=0;i<Math.ceil(length/.1);i++)window.advanceLandmark(.1);
+    };
+    window.landmarkCues=()=>({cues,tracked});
+    window.lookAway=()=>view.lookAt(12,-12,20);
+  }
   view.render(.01);
   if(!params.has('capture')){
     let last=performance.now();

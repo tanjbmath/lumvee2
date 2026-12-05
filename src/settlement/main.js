@@ -378,7 +378,7 @@ async function purchasePlotItem(id, owned) {
 
 function setDesign(enabled) {
   if(placementPending)return;
-  if (enabled) {clearCitizen();view.cancelEventCamera();closeSkyNote();stopFiddlerTune();}
+  if (enabled) {clearCitizen();view.cancelEventCamera();closeSkyNote();stopFiddlerTune();worldSounds.stop();}
   else layoutUndo = null;
   design = enabled;
   if (!design) cancelDraft(false);
@@ -583,6 +583,7 @@ function setDialog(html, embedded = false) {
   el('dialog-content').innerHTML = html;
   dialog.classList.toggle('quiz-frame',embedded);
   if (!dialog.open) {
+    worldSounds.stop();
     wasDesign = design;
     dialog.showModal();
     updateFirstPlay();
@@ -1347,7 +1348,7 @@ function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
 }
 
 async function start() {
-  view = await createSettlementView(world,state,village,{onWorldSound:worldSounds.play});
+  view = await createSettlementView(world,state,village,{onWorldSound:worldSounds.play,onWorldSoundTrack:worldSounds.track});
   view.render(0);
   bind('santa-gift',()=>{void claimSanta();});
   bind('help-duckling',guideDuckling);

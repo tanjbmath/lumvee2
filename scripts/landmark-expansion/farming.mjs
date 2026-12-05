@@ -343,6 +343,50 @@ function rainPatch(){
   ico(.36,1.58,1.63,.065,'deep',1.10,.57,.21);
 }
 
+// Two wind-free bumblebee flights out in front of the hive entrances. The little
+// pollinators are inside the original occupied bounds, not extra build space.
+function honeybees(scene){
+  parts=[];
+  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.88});
+  ico(0,0,-.050,.108,'gold',.97,.86,1.41,1);
+  // Two dark abdominal rings, a honey-brown head, curved antennae and cream wings.
+  cyl(0,0,-.077,.117,.112,.023,'walnut',10,0,0,Math.PI/2);
+  cyl(0,0,-.125,.100,.089,.022,'walnut',10,0,0,Math.PI/2);
+  ico(0,.011,.104,.081,'walnut',1.05,.96,.98,1);
+  for(const s of [-1,1]){
+    ico(s*.122,.063,-.023,.118,'white',1.02,.18,.53,1,s*-.36);
+    ico(s*.066,.032,.151,.026,'metal',.78,1,1);
+    beam([s*.044,.058,.151],[s*.073,.099,.183],.016,.016,'walnut');
+    beam([s*.073,.099,.183],[s*.085,.108,.197],.014,.014,'walnut');
+  }
+  const geometry=mergeVertices(mergeGeometries(parts.map(g=>g.index?g.toNonIndexed():g)));
+  const tracks=[],duration=8;
+  for(const index of [0,1]){
+    const bee=new T.Mesh(geometry,material);
+    bee.name='ApiaryHoneybee'+index;
+    scene.add(bee);
+    const step=64,times=[],positions=[],rotations=[];
+    const q=new T.Quaternion(),last=new T.Quaternion();
+    function flight(t){
+      const a=t*Math.PI*2+index*2.75;
+      return V((index?1.52:-1.43)+(.48+index*.05)*Math.cos(a)+.11*Math.sin(a*3),
+        1.03+index*.09+.17*Math.sin(a*2+.35)+.035*Math.sin(a*4),
+        1.200+(.115+index*.011)*Math.sin(a)+.022*Math.sin(a*3));
+    }
+    for(let i=0;i<=step;i++){
+      const phase=i===step?0:i/step;
+      const p=flight(phase),v=flight(phase+.002).sub(flight(phase-.002));
+      const yaw=Math.atan2(v.x,v.z),pitch=T.MathUtils.clamp(Math.atan2(-v.y,Math.hypot(v.x,v.z)),-.40,.40);
+      q.setFromEuler(new T.Euler(pitch,yaw,.20*Math.sin(phase*Math.PI*4+index*.8),'YXZ'));
+      if(i&&q.dot(last)<0)q.set(-q.x,-q.y,-q.z,-q.w);
+      last.copy(q);times.push(i*duration/step);positions.push(...p.toArray());rotations.push(...q.toArray());
+      if(i===0){bee.position.copy(p);bee.quaternion.copy(q);}
+    }
+    tracks.push(new T.VectorKeyframeTrack(bee.name+'.position',times,positions),new T.QuaternionKeyframeTrack(bee.name+'.quaternion',times,rotations));
+  }
+  return new T.AnimationClip('HoneybeeLoop',duration,tracks);
+}
+
 const spec=[
   ['honeycombHollows','Honeycomb Hollows Apiary',5.16,{crops:24,stress:9},honeycombHollows],
   ['vintnerArch','Grapevine Press',5.30,{crops:27,construction:11},vintnerArch],
@@ -370,7 +414,8 @@ for(const [kind,name,size,suggestedPerks,draw] of spec){
   const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:.94,metalness:0}));
   mesh.name=kind;
   const scene=new T.Scene();scene.add(mesh);
-  const data=await new GLTFExporter().parseAsync(scene,{binary:true});
+  const animations=kind==='honeycombHollows'?[honeybees(scene)]:[];
+  const data=await new GLTFExporter().parseAsync(scene,{binary:true,animations});
   await writeFile(new URL(kind+'.glb',destination),Buffer.from(data));
   meta.push(row);
   console.log(kind, bounds.toArray().map(v=>v.toFixed(2)).join('x'),geometry.index.count/3,'triangles',data.byteLength+' bytes',JSON.stringify(row));
