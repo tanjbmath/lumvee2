@@ -1,3 +1,4 @@
+import {createRoadDraper} from './road-drape.js';
 import {highlandHeight,summits} from './highlands.js';
 import * as THREE from 'three';
 import { branchRoadPaths, fixedBranchIndices, roadDistance, roadPaths } from './layout.js';
@@ -43,19 +44,35 @@ const groundColors = {
   wetSand: new THREE.Color('#b79666'),
 };
 
-function groundMesh() {
+let terrainPlanar,roadDraper;
+function terrainGeometry() {
+  if(terrainPlanar)return terrainPlanar;
   const planar = new THREE.PlaneGeometry(218, 218, 140, 140).rotateX(-Math.PI / 2);
   const points = planar.getAttribute('position');
   const random = randomSource(405);
-  const clearing = {
-    education: new THREE.Color('#93a964'), commerce: new THREE.Color('#a4a051'),
-    environment: new THREE.Color('#648d52'), healthcare: new THREE.Color('#a6ad69'),
-  };
   for (let i = 0; i < points.count; i++) {
     const x = points.getX(i) + 13 + (random() - 0.5) * 0.43;
     const z = points.getZ(i) - 9 + (random() - 0.5) * 0.43;
     points.setXYZ(i, x, elevation(x,z), z);
   }
+  terrainPlanar=planar;
+  return planar;
+}
+export function terrainRoadDraper(){
+  if(!roadDraper){
+    const ground=terrainGeometry();
+    roadDraper=createRoadDraper(ground.attributes.position,ground.index,elevation);
+  }
+  return roadDraper;
+}
+function groundMesh() {
+  const planar=terrainGeometry(),random=randomSource(405);
+  // Preserve the original colour stream after the two coordinate jitters per vertex.
+  for(let i=0;i<planar.attributes.position.count*2;i++)random();
+  const clearing = {
+    education: new THREE.Color('#93a964'), commerce: new THREE.Color('#a4a051'),
+    environment: new THREE.Color('#648d52'), healthcare: new THREE.Color('#a6ad69'),
+  };
   const surface = planar.toNonIndexed();
   const vertices = surface.getAttribute('position');
   const colors = new Float32Array(vertices.count * 3);
@@ -76,7 +93,6 @@ function groundMesh() {
     grass.multiplyScalar(0.92 + random() * 0.14 + Math.sin(x * 0.23 + z * 0.39) * 0.055);
     for (let corner = 0; corner < 3; corner++) grass.toArray(colors, (i + corner) * 3);
   }
-  planar.dispose();
   surface.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   surface.computeVertexNormals();
   const ground = new THREE.Mesh(surface, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
@@ -86,7 +102,7 @@ function groundMesh() {
 
 export const dirtRoadColor = '#bd9863', fixedBranchColor = '#b3a064';
 
-function pathMesh(points, width, color) {
+function pathMesh(points, width, color, lift=.085) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
   const vertices = [], indices = [];
   for (let i = 0; i <= 45; i++) {
@@ -94,13 +110,16 @@ function pathMesh(points, width, color) {
     for (const sign of [-1, 1]) {
       const w = width * (0.89 + 0.11 * Math.sin(i * 0.52)) * sign;
       const x = p.x + turn.z * w, z = p.z - turn.x * w;
-      vertices.push(x, elevation(x,z) + 0.085, z);
+      vertices.push([x,z,lift]);
     }
     if (i) indices.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-  geo.setIndex(indices);
+  const draper=terrainRoadDraper(), out=[];
+  for(let i=0;i<indices.length;i+=3)draper.triangle(
+    [vertices[indices[i]],vertices[indices[i+1]],vertices[indices[i+2]]],
+    (x,y,z)=>out.push(x,y,z));
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(out,3));
   geo.computeVertexNormals();
   const path = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 1 }));
   path.receiveShadow = true;
@@ -180,7 +199,7 @@ export { branchRoadPaths } from './layout.js';
 export function addLandscape(scene) {
   scene.add(groundMesh());
   for (const path of roadPaths) scene.add(pathMesh(path, 1.23, dirtRoadColor));
-  for (const index of fixedBranchIndices) scene.add(pathMesh(branchRoadPaths[index], 0.63, fixedBranchColor));
+  for (const index of fixedBranchIndices) scene.add(pathMesh(branchRoadPaths[index], 0.63, fixedBranchColor,.078));
   const water = addRiver(scene);
   addSea(scene,water);
 

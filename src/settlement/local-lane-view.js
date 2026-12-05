@@ -1,3 +1,5 @@
+import {roadMeshData} from './road-drape.js';
+import {terrainRoadDraper} from './landscape.js';
 import { reserveRoadCoat } from './era-roads.js';
 import * as THREE from 'three';
 import {laneChanges,laneLayoutStamp,laneOpenGround,localLaneHalfWidth,localLaneNetwork} from './local-lanes.js';
@@ -8,39 +10,40 @@ const inside=(camera,x,z,y)=>{
   const v=new THREE.Vector3(x,y,z).project(camera);
   return Math.abs(v.x)<1.17&&Math.abs(v.y)<1.17;
 };
-function buildBatch(parent,pieces,surfaceAt,elevation){
+function buildBatch(parent,pieces,surfaceAt){
   if(!pieces.length)return null;
-  const vertices=[],tints=[],steps=[],coats=new Map();
+  const data=roadMeshData(),steps=[],coats=new Map();
   let root,coat,tint,tileLift;
-  const add=(x,z)=>{
+  const draper=terrainRoadDraper();
+  const point=(x,z)=>{
     const radius=Math.hypot(x-root.x,z-root.z);
     // Bury the cap under the through-road and ease out of it. A paved
     // junction cuts cleanly across the thin curb without painting the center.
     const rise=THREE.MathUtils.smoothstep(radius,coat.paved?.33:.52,coat.paved?1.05:1.50);
     const lift=THREE.MathUtils.lerp(coat.lift-.017,Math.max(.128,coat.lift+(coat.paved?.031:.018)),rise);
-    vertices.push(x,elevation(x,z)+lift+tileLift,z);
-    tints.push(tint.r,tint.g,tint.b);
+    return [x,z,lift+tileLift];
   };
+  const triangle=(a,b,c)=>draper.triangle([a,b,c],(x,y,z)=>data.add(x,y,z,tint));
   function band(a,b,w,round=true){
     const x=b.x-a.x,z=b.z-a.z,len=Math.hypot(x,z);
     if(len<.035)return;
     const dx=z*w/len,dz=-x*w/len;
-    // Drape along the low-poly ground rather than bridge from one grid
-    // node to the next. Extra samples avoid seams over uneven terrain.
-    const segments=Math.ceil(len/.24);
+    // Sample the junction's tapered lip; the terrain clipper handles slopes.
+    const segments=Math.ceil(len/.48);
     for(let j=0;j<segments;j++){
       const s=j/segments,t=(j+1)/segments;
       const ax=a.x+x*s,az=a.z+z*s,bx=a.x+x*t,bz=a.z+z*t;
       const corners=[[ax-dx,az-dz],[ax+dx,az+dz],[bx-dx,bz-dz],[bx+dx,bz+dz]];
-      for(const k of [0,2,1,2,3,1])add(...corners[k]);
+      const [p,q,r,u]=corners.map(c=>point(...c));
+      triangle(p,r,q);triangle(r,u,q);
     }
     // Rounded intersections keep the grid used for routing from showing.
     if(round)for(const p of [a,b])for(let i=0;i<7;i++){
-      add(p.x,p.z);
-      for(const j of [i+1,i]){
+      const edge=j=>{
         const q=j*Math.PI*2/7;
-        add(p.x+Math.cos(q)*w,p.z+Math.sin(q)*w);
-      }
+        return point(p.x+Math.cos(q)*w,p.z+Math.sin(q)*w);
+      };
+      triangle(point(p.x,p.z),edge(i+1),edge(i));
     }
   }
   for(const {a,b,origin,along,reserveTrunk} of pieces){
@@ -62,11 +65,12 @@ function buildBatch(parent,pieces,surfaceAt,elevation){
         band(sample(start),sample(end),halfWidth-.042,false);
       }
     }
-    steps.push(vertices.length/3);
+    steps.push(data.indices.length);
   }
   const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-  g.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));g.computeVertexNormals();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(data.colors,3));
+  g.setIndex(data.indices);g.computeVertexNormals();
   const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}));
   mesh.receiveShadow=true;parent.add(mesh);
   return {mesh,show(start,end){
@@ -95,7 +99,7 @@ export function installLocalLaneVisual(scene,scenery,elevation,roads){
     baked.delete(id);active.delete(id);restyle.delete(id);
   }
   function batch(id,pieces){
-    const item=buildBatch(parent,pieces,roads.surfaceAt,elevation);
+    const item=buildBatch(parent,pieces,roads.surfaceAt);
     if(item){
       if(!baked.has(id))baked.set(id,new Set());
       baked.get(id).add(item);

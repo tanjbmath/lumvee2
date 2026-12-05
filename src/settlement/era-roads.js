@@ -1,8 +1,9 @@
+import {roadMeshData} from './road-drape.js';
 import * as THREE from 'three';
 import { medievalEra, industrialEra, modernEra, spaceEra } from './building-eras.js';
 import { fixedBranchIndices, roadPaths } from './layout.js';
 import { plotRoads } from './plot-roads.js';
-import { branchRoadPaths, dirtRoadColor, elevation, fixedBranchColor } from './landscape.js';
+import { branchRoadPaths, dirtRoadColor, elevation, fixedBranchColor, terrainRoadDraper } from './landscape.js';
 
 const stages = [null, medievalEra, industrialEra, modernEra, spaceEra];
 const rank = era => Math.max(0, stages.indexOf(era));
@@ -112,7 +113,7 @@ function createDressing(id,{finished,delivered},links,plot) {
       const u=THREE.MathUtils.clamp(d/length,0,1), p=curve.getPointAt(u), t=curve.getTangentAt(u);
       for (const l of [l0,l1]) {
         const x=p.x+t.z*l,z=p.z-t.x*l;
-        vertices.push(x,elevation(x,z)+.112+finished*.012+lift,z);
+        vertices.push(x,.112+finished*.012+lift,z);
         tints.push(tint.r,tint.g,tint.b);
       }
     }
@@ -152,7 +153,7 @@ function createDressing(id,{finished,delivered},links,plot) {
     const {length,half}=plot;
     const surface=[colors.prepEdge,colors.stone,colors.gravel,colors.road,colors.space][finished];
     const shade=[colors.prep,colors.stoneLight,colors.gravelLight,colors.roadLight,colors.spaceLight][finished];
-    strip(plot,0,length,-half,half,surface,.47,-.027,shade,true);
+    strip(plot,0,length,-half,half,surface,.47,finished===0?-.020:-.027,shade,true);
     for(const side of [-1,1]) {
       const edge=side*half;
       strip(plot,0,length,edge-.046,edge+.046,
@@ -239,13 +240,27 @@ function createDressing(id,{finished,delivered},links,plot) {
       stamp(first,d+i*.51,d+i*.51+.44,r-.06,r+.06,colors.prepEdge,.044);
     }
   }
-  const geom=new THREE.BufferGeometry();
-  geom.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-  geom.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
+  const geom=new THREE.BufferGeometry(), mesh=roadMeshData(), ends=[];
+  const draper=terrainRoadDraper();
   quads.sort((a,b)=>a.along-b.along);
-  geom.setIndex(quads.flatMap(({base})=>[base,base+2,base+1,base+1,base+2,base+3]));
+  for(const {base} of quads){
+    const points=[0,1,2,3].map(i=>{
+      const k=(base+i)*3;
+      return [vertices[k],vertices[k+2],vertices[k+1]];
+    });
+    const coat={r:tints[base*3],g:tints[base*3+1],b:tints[base*3+2]};
+    const emit=(x,y,z)=>mesh.add(x,y,z,coat);
+    draper.triangle([points[0],points[2],points[1]],emit);
+    draper.triangle([points[1],points[2],points[3]],emit);
+    ends.push(mesh.indices.length);
+  }
+  geom.setAttribute('position',new THREE.Float32BufferAttribute(mesh.positions,3));
+  geom.setAttribute('color',new THREE.Float32BufferAttribute(mesh.colors,3));
+  geom.setIndex(mesh.indices);
   geom.userData.segments=quads.map(quad=>quad.along);
+  geom.userData.ends=ends;
   geom.userData.coats=coats;
+  geom.userData.coatPoints=vertices;
   geom.computeVertexNormals();
   return geom;
 }
@@ -282,12 +297,12 @@ const revealCount=(geometry,progress)=>{
   const marks=geometry.userData.segments;
   let low=0,high=marks.length;
   while(low<high){const mid=(low+high)>>>1;if(marks[mid]<=progress)low=mid+1;else high=mid;}
-  return low*6;
+  return geometry.userData.ends[low-1]??0;
 };
 
 const bareRoads={
   main:{color:color(dirtRoadColor),lift:.085,paved:false},
-  branch:{color:color(fixedBranchColor),lift:.085,paved:false},
+  branch:{color:color(fixedBranchColor),lift:.078,paved:false},
 };
 
 // A junction inherits the coat that is actually laid at its tie-in, not
@@ -336,7 +351,7 @@ export function installEraRoads(scene) {
     surfaceAt({x,z,baseRoad}){
       let exact=null,near=null;
       for(const {geometry} of meshes.values()){
-        const points=geometry.attributes.position.array;
+        const points=geometry.userData.coatPoints;
         for(const coat of geometry.userData.coats){
           if(exact&&coat.lift<exact.lift)continue;
           const {base}=coat;
