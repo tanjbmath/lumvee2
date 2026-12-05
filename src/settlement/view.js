@@ -1472,6 +1472,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     return Boolean(mix&&onWorldSound(kind,mix));
   }
   const doorstepCrew=[null,null];
+  let doorstepDust=null;
   function syncDoorstepCrew(dt){
     const tasks=doorstepLanes.step(dt,reduceMotion.matches,camera);
     for(const [i,task] of tasks.entries()){
@@ -1488,10 +1489,11 @@ export async function createSettlementView(container, state, village, {showPlaye
       mixer.update(dt);
       if(dt&&before<strike&&action.time>=strike){
         const {impactX:x,impactZ:z}=task;
-        particles.emit(new THREE.Vector3(x,elevation(x,z)+.25,z),task.remove?'#c49762':'#debf8b',task.remove?6:4);
+        (doorstepDust??=makeParticles(scene)).emit(new THREE.Vector3(x,elevation(x,z)+.25,z),task.remove?'#c49762':'#debf8b',task.remove?6:4);
         worldSound(task.remove?'mine':'paving',x,z);
       }
     }
+    if(doorstepDust?.busy())doorstepDust.update(dt);
   }
   function syncRoadCrew(dt){
     const task=roads.step(dt,reduceMotion.matches)??roadTask;
@@ -1531,7 +1533,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   function render(dt, interacting = false, animationDt = dt, roadDt = animationDt) {
     if (playerWalk && dt) playerWalk.step(dt);
     if (followed && dt) updateFollow(dt);
-    if (!dt && !dirty && !(roadDt && doorstepLanes.busy())) return;
+    if (!dt && !dirty && !(roadDt && (doorstepLanes.busy()||doorstepDust?.busy()))) return;
     dt=animationDt;
     updateCamera();
     dirty = false;
@@ -2083,6 +2085,7 @@ function makeParticles(scene) {
   const color = new THREE.Color();
   scene.add(mesh);
   return {
+    busy(){return active.length>0;},
     emit(origin, tint, amount, large = false) {
       for (let i = 0; i < amount && active.length < 72; i++) {
         const life = (large ? 1.28 : .62) + random() * .3;

@@ -23,8 +23,15 @@ function buildBatch(parent,pieces,stage,style,elevation){
     const x=b.x-a.x,z=b.z-a.z,len=Math.hypot(x,z);
     if(len<.035)return;
     const dx=z*w/len,dz=-x*w/len;
-    const corners=[[a.x-dx,a.z-dz],[a.x+dx,a.z+dz],[b.x-dx,b.z-dz],[b.x+dx,b.z+dz]];
-    for(const k of [0,2,1,2,3,1])add(...corners[k],lift,color);
+    // Drape along the low-poly ground rather than bridge from one grid
+    // node to the next. Extra samples avoid seams over uneven terrain.
+    const segments=Math.ceil(len/.24);
+    for(let j=0;j<segments;j++){
+      const s=j/segments,t=(j+1)/segments;
+      const ax=a.x+x*s,az=a.z+z*s,bx=a.x+x*t,bz=a.z+z*t;
+      const corners=[[ax-dx,az-dz],[ax+dx,az+dz],[bx-dx,bz-dz],[bx+dx,bz+dz]];
+      for(const k of [0,2,1,2,3,1])add(...corners[k],lift,color);
+    }
     // Rounded intersections keep the grid used for routing from showing.
     for(const p of [a,b])for(let i=0;i<7;i++){
       add(p.x,p.z,lift,color);
@@ -35,8 +42,8 @@ function buildBatch(parent,pieces,stage,style,elevation){
     }
   }
   for(const {a,b} of pieces){
-    band(a,b,localLaneHalfWidth,.132,shoulder);
-    band(a,b,localLaneHalfWidth-.085,.144,surface);
+    band(a,b,localLaneHalfWidth,.167,shoulder);
+    band(a,b,localLaneHalfWidth-.085,.184,surface);
     steps.push(vertices.length/3);
   }
   const g=new THREE.BufferGeometry();
