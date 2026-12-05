@@ -6,6 +6,7 @@ import {clearTownTreesAt} from './town-trees.js';
 import {highlandStage,stonewatch,terraceLevel} from './highlands.js';
 import { spaceLandmarks, spaceLandmarkKinds } from './space-landmarks.js';
 import {createWorldSounds} from './world-sounds.js';
+import {createSoundtrack,soundtrackEra} from './soundtrack.js';
 import { modernDiscoveries } from './modern-discoveries.js';
 import './style.css';
 import '../toy-ui.css';
@@ -132,6 +133,13 @@ const { state } = storage;
 const village = createCitizens(state);
 let progress = forestProgress(state);
 let view,visits;
+let deviceStorage;
+try { deviceStorage = window.localStorage; } catch { /* private storage can be unavailable */ }
+const soundtrack = createSoundtrack({getEra:()=>soundtrackEra(state), storage:deviceStorage});
+let fiddlerPlaying = false;
+function syncSoundtrack() {
+  soundtrack.suspend(Boolean(document.hidden || visits?.visiting || dialog.classList.contains('quiz-frame') || leavingForFamily || fiddlerPlaying));
+}
 
 const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
   const holder = document.createElement('div');
@@ -887,6 +895,7 @@ function setDialog(html, embedded = false) {
   stopFiddlerTune();
   el('dialog-content').innerHTML = html;
   dialog.classList.toggle('quiz-frame',embedded);
+  syncSoundtrack();
   if (!dialog.open) {
     worldSounds.stop();
     wasDesign = design;
@@ -1199,6 +1208,9 @@ function openGuide() {
   void save();
   setDialog(`
     <h2 id="dialog-title">Rowan’s village guide</h2>
+    <button id="background-music" class="text-btn guide-music" type="button" aria-pressed="${soundtrack.enabled}" aria-label="Background music">
+      ${symbol('music')} <span>Music: ${soundtrack.enabled ? 'On' : 'Off'}</span>
+    </button>
     <div class="guide-steps">
       <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
       <div>${symbol('eye')} <span>Tap a citizen to wake them if resting, see what they’re doing and follow them up close.</span></div>
@@ -1212,6 +1224,12 @@ function openGuide() {
     <div class="guide-footer"><label>Rowan’s language
       <select id="advisor-language">${Object.entries(languages).map(([id,name]) => `<option value="${id}" ${id === state.language ? 'selected' : ''}>${name}</option>`).join('')}</select>
     </label></div>`);
+  bind('background-music',()=>{
+    const button = el('background-music');
+    soundtrack.setEnabled(!soundtrack.enabled);
+    button.setAttribute('aria-pressed', String(soundtrack.enabled));
+    button.lastElementChild.textContent = 'Music: ' + (soundtrack.enabled ? 'On' : 'Off');
+  });
   el('advisor-language').addEventListener('change', event => {
     state.language = event.target.value;
     void save();
@@ -1632,10 +1650,16 @@ let fiddleVoices=[];
 function stopFiddlerTune(){
   for(const tone of fiddleVoices){try{tone.stop();}catch{}}
   fiddleVoices=[];
+  if (fiddlerPlaying) {
+    fiddlerPlaying = false;
+    syncSoundtrack();
+  }
 }
 function playFiddlerTune(){
   if(muted||!audio||audio.state!=='running')return;
   stopFiddlerTune();
+  fiddlerPlaying = true;
+  syncSoundtrack();
   const notes=[392,494,587,659,587,494,440,392,440,494,587,494,440,392,330,392];
   const filter=audio.createBiquadFilter();
   filter.type='lowpass';filter.frequency.value=1350;
@@ -1649,7 +1673,13 @@ function playFiddlerTune(){
     gain.gain.exponentialRampToValueAtTime(.0001,t+.32);
     voice.connect(gain).connect(filter);voice.start(t);voice.stop(t+.34);
     fiddleVoices.push(voice);
-    if(i===notes.length-1)voice.onended=()=>filter.disconnect();
+    if(i===notes.length-1)voice.onended=()=>{
+      filter.disconnect();
+      if(fiddleVoices.at(-1)!==voice)return;
+      fiddleVoices=[];
+      fiddlerPlaying = false;
+      syncSoundtrack();
+    };
   });
 }
 
@@ -1723,7 +1753,7 @@ async function start() {
     canAct:()=>!design&&!dialog.open&&!leavingForFamily&&!visits?.visiting&&!document.hidden,
     wakeSector:sector=>{if(energize(state,sector))village.wakeDistrict(sector);},
     wakeCitizen:person=>village.tapCitizen(person),
-    onVisit:active=>{if(active){clearCitizen(false);clearDistrict();closeSkyNote();stopFiddlerTune();void syncProfile();}else{view.invalidate();updateStats();}}
+    onVisit:active=>{syncSoundtrack();if(active){clearCitizen(false);clearDistrict();closeSkyNote();stopFiddlerTune();void syncProfile();}else{view.invalidate();updateStats();}}
   });
   updateStats();
   viewLabels();
@@ -1850,8 +1880,10 @@ async function start() {
       event.preventDefault();
       if (leavingForFamily) return;
       leavingForFamily = true;
+      syncSoundtrack();
       if (!await syncProfile() && !allowUnsyncedExit) {
         leavingForFamily = false;
+        syncSoundtrack();
         allowUnsyncedExit = true;
         notice('This child’s cloud save could not sync. Select Family lodge again to leave.',8500);
         return;
@@ -1874,12 +1906,20 @@ async function start() {
     session = null;
     el('dialog-content').replaceChildren();
     dialog.classList.remove('quiz-frame');
+    syncSoundtrack();
     if (wasDesign) el('guide').focus();
   });
   window.addEventListener('message',event => { void completeLesson(event); });
-  document.addEventListener('visibilitychange',() => { if (document.hidden) {stopFiddlerTune();void syncProfile();} });
-  window.addEventListener('pagehide',() => { void syncProfile(); });
-  window.addEventListener('pageshow',() => { leavingForFamily = allowUnsyncedExit = false; });
+  const unlockMusic = event => { if (event.isTrusted && !event.repeat && !event.target?.closest?.('#background-music')) soundtrack.gesture(); };
+  document.addEventListener('click', unlockMusic, true);
+  document.addEventListener('keydown', unlockMusic);
+  document.addEventListener('visibilitychange',() => {
+    syncSoundtrack();
+    if (document.hidden) {stopFiddlerTune();void syncProfile();}
+  });
+  window.addEventListener('pagehide',() => { soundtrack.suspend(true); void syncProfile(); });
+  window.addEventListener('pageshow',() => { leavingForFamily = allowUnsyncedExit = false; syncSoundtrack(); });
+  syncSoundtrack();
   window.addEventListener('keydown',event => {
     if (dialog.open || event.key !== 'Escape') return;
     if(!el('owlcrest-fact').hidden){closeSkyNote(true);return;}

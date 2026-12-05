@@ -1,0 +1,62 @@
+[
+  {
+    "slot": "forest",
+    "title": "Alderbrook Morning",
+    "file": "forest.m4a",
+    "seconds": 158.974,
+    "bytes": 1471315,
+    "trimStart": 0.183,
+    "trimTail": 1.824,
+    "levelMatchTarget": -24
+  },
+  {
+    "slot": "medieval",
+    "title": "Lantern Market",
+    "file": "medieval.m4a",
+    "seconds": 174.015,
+    "bytes": 1609536,
+    "trimStart": 0,
+    "trimTail": 2.39,
+    "levelMatchTarget": -24
+  },
+  {
+    "slot": "industrial",
+    "title": "Workshop Waltz",
+    "file": "industrial.m4a",
+    "seconds": 130.883,
+    "bytes": 1213421,
+    "trimStart": 0,
+    "trimTail": 2.589,
+    "levelMatchTarget": -24
+  },
+  {
+    "slot": "modern",
+    "title": "Rooftop Afternoon",
+    "file": "modern.m4a",
+    "seconds": 178.126,
+    "bytes": 1649246,
+    "trimStart": 0.646,
+    "trimTail": 1.697,
+    "levelMatchTarget": -24
+  },
+  {
+    "slot": "space",
+    "title": "Gardens Above the Clouds",
+    "file": "space.m4a",
+    "seconds": 178.549,
+    "bytes": 1651910,
+    "trimStart": 0,
+    "trimTail": 0.0,
+    "levelMatchTarget": -24
+  },
+  {
+    "slot": "shared",
+    "title": "The Long Way Home",
+    "file": "shared.m4a",
+    "seconds": 179.012,
+    "bytes": 1654242,
+    "trimStart": 0,
+    "trimTail": 1.329,
+    "levelMatchTarget": -24
+  }
+]
