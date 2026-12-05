@@ -1,3 +1,4 @@
+import {clearTownTreesAt} from './town-trees.js';
 import {highlandStage,stonewatch,terraceLevel} from './highlands.js';
 import { spaceLandmarks, spaceLandmarkKinds } from './space-landmarks.js';
 import {createWorldSounds} from './world-sounds.js';
@@ -739,6 +740,7 @@ async function finishPlacement() {
     const item=state.buildings.find(p=>p.id===pending.id);
     if(!legal||!item)return null;
     Object.assign(item,{x:legal.x,z:legal.z,angle:legal.angle,sector:legal.sector,reserve:legal.reserve});
+    clearTownTreesAt(state,item);
     return item;
   },'The placement could not be saved.');
   if(!placement){if(draft===pending)adjustDraft();return;}
@@ -768,6 +770,7 @@ async function undoLastMove() {
     const item=state.buildings.find(p=>p.id===previous.id);
     if(!legal||!item)return null;
     Object.assign(item,{x:legal.x,z:legal.z,angle:legal.angle,sector:legal.sector,reserve:legal.reserve});
+    clearTownTreesAt(state,item);
     return item;
   },'The move could not be undone.');
   if(!moved){notice('That spot is no longer clear. Move the building in Design mode.');return;}

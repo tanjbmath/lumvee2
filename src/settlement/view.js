@@ -1,3 +1,5 @@
+import {footprint} from './layout.js';
+import {treeGrowthSeconds,treeModel} from './town-trees.js';
 import { openReserveLots, reserveRoads, reserveScenery } from './district-reserves.js';
 import {createLandmarkPerformance,landmarkSoundMix} from './landmark-sounds.js';
 import {installLocalLaneVisual} from './local-lane-view.js';
@@ -146,7 +148,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     ...Object.values(storeLandmarks).flatMap(({props})=>props.map(([name])=>name)),
     ...buildingFinishes.flatMap(({flag,accent})=>[flag,accent]),
     ...Object.values(districtDressing).flatMap(({props,upgrade,flag})=>[...props,upgrade,flag]),
-    ...decor.map(item => item.name), 'hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
+    ...decor.map(item => item.name), 'treeSmall','treeLarge','pine','hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
     'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone',
   ]);
@@ -154,7 +156,10 @@ export async function createSettlementView(container, state, village, {showPlaye
   const loadUpgradeAsset = createUpgradeAssetLoader(loader);
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
-  const laneScenery=new Map(), staticScenery=[];
+  const laneScenery=new Map(), staticScenery=[], treeBatches=[];
+  function recordSceneryTrees(mesh,objects){
+    treeBatches.push({mesh,objects,hidden:new Map()});
+  }
   for(const item of decor){
     if(onFreightRightOfWay(item))continue;
     const lanes=plotRoadScenery(item), reserve=reserveScenery(item);
@@ -163,9 +168,9 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(!laneScenery.has(key))laneScenery.set(key,{lanes,reserve,decor:[],group:new THREE.Group()});
     laneScenery.get(key).decor.push(item);
   }
-  addInstances(scene,staticScenery,assets);
+  addInstances(scene,staticScenery,assets,recordSceneryTrees);
   for(const {group,decor:items} of laneScenery.values()) {
-    addInstances(group,items,assets);scene.add(group);
+    addInstances(group,items,assets,recordSceneryTrees);scene.add(group);
   }
   let sceneryPlots=null, preparedReserves=null;
   function syncLaneScenery(paused){
@@ -191,6 +196,52 @@ export async function createSettlementView(container, state, village, {showPlaye
     mesh.rotation.y = angle;
     group.add(mesh);
     return mesh;
+  }
+  let treeCoverStamp=-1;
+  const zeroTree=new THREE.Matrix4().makeScale(0,0,0);
+  const grownTrees=new Map();
+  const plantingSoilMaterial=new THREE.MeshStandardMaterial({color:'#86623e',roughness:1,polygonOffset:true,polygonOffsetFactor:-2});
+  const plantingSoil=new THREE.Mesh(new THREE.CircleGeometry(.44,12).rotateX(-Math.PI/2),plantingSoilMaterial);
+  plantingSoil.receiveShadow=true;plantingSoil.visible=false;scene.add(plantingSoil);
+  function renderTownTrees(dt){
+    if(treeCoverStamp!==incidentLayout){
+      treeCoverStamp=incidentLayout;
+      const physical=[...state.buildings,...state.jobs.filter(j=>!j.upgrade).map(j=>j.pose)];
+      const areas=physical.map(p=>footprint(p,.26));
+      for(const {mesh,objects,hidden} of treeBatches){
+        let changed=false;
+        objects.forEach((item,i)=>{
+          const covered=areas.some(box=>Math.abs(box.x-item.x)<8&&Math.abs(box.z-item.z)<8
+            && box.axes.every(([x,z],axis)=>Math.abs((item.x-box.x)*x+(item.z-box.z)*z)<=box.half[axis]));
+          if(covered&&!hidden.has(i)){
+            const original=new THREE.Matrix4();mesh.getMatrixAt(i,original);hidden.set(i,original);mesh.setMatrixAt(i,zeroTree);
+            changed=true;
+          }else if(!covered&&hidden.has(i)){
+            mesh.setMatrixAt(i,hidden.get(i));hidden.delete(i);changed=true;
+          }
+        });
+        if(changed){mesh.instanceMatrix.needsUpdate=true;shadowDirty=true;}
+      }
+    }
+    const keys=new Set();
+    for(const tree of state.townTrees??[]){
+      const key=tree.x+','+tree.z+','+tree.at;keys.add(key);
+      let item=grownTrees.get(key);
+      if(!item){item=object(treeModel(tree.shape),2.65,scene,tree.x,tree.z,elevation(tree.x,tree.z),tree.x*1.18);
+        grownTrees.set(key,item);item.userData.baseScale=item.scale.x;shadowDirty=true;}
+      const fraction=reduceMotion.matches?1:clamp((state.time-tree.at)/treeGrowthSeconds,0,1);
+      const scale=item.userData.baseScale*(.29+.71*fraction);
+      if(Math.abs(item.scale.x-scale)>.001){item.scale.setScalar(scale);if(dt)shadowDirty=true;}
+    }
+    for(const [key,item] of grownTrees)if(!keys.has(key)){scene.remove(item);grownTrees.delete(key);shadowDirty=true;}
+    const fern=village.people.find(p=>p.id==='fern');
+    const spot=fern?.treeSite?.point;
+    plantingSoil.visible=Boolean(spot&&['treeDig','treeSet','treeWater'].includes(fern.phase));
+    if(plantingSoil.visible){
+      const spread=fern.phase==='treeDig'?clamp(fern.elapsed/1.2,.22,1):1;
+      plantingSoil.scale.set(spread,1,spread);
+      plantingSoil.position.set(spot.x,elevation(spot.x,spot.z)+.032,spot.z);
+    }
   }
   const bridge = object('bridge',1,scene);
   const bridgeDeck = new THREE.Group();
@@ -1623,6 +1674,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     dirty = false;
     baseTime = state.time;
     syncBuildings();
+    renderTownTrees(dt);
     if(syncLaneScenery(!dt))shadowDirty=true;
     if(roads.sync(state,!reduceMotion.matches)){shadowDirty=true;roadTask=pavingScene(state);}
     syncRoadCrew(dt);
@@ -1782,6 +1834,7 @@ export async function createSettlementView(container, state, village, {showPlaye
             const hand = actor.hand;
             const tip = new THREE.Vector3(person.x + Math.sin(person.facing) * .9,.36,person.z + Math.cos(person.facing) * .9);
             if (hand && motion === 'water') hand.getWorldPosition(tip);
+            if(person.treeSite&&['treeDig','treeWater'].includes(person.phase)){const at=person.treeSite.point;tip.set(at.x,elevation(at.x,at.z)+.23,at.z);}
             if (motion === 'chop' || motion === 'mine') {
               tip.x = poi.x; tip.z = poi.z; tip.y = elevation(tip.x,tip.z) + (motion === 'chop' ? .83 : .49);
             }
@@ -2110,13 +2163,16 @@ function makeActor(scene, person, assets) {
     node.frustumCulled = false;
   });
   if (!hand) throw new Error('KayKit hand slot missing');
-  const toolSizes = { tool: .94,pickaxe: .97,shovel: 1.14,mallet: .84,bucket: .61,wood: .68,flint: .57,sack: .55,crate: .64,mug: .43 };
+  const toolSizes = { tool: .94,pickaxe: .97,shovel: 1.14,mallet: .84,bucket: .61,wood: .68,flint: .57,sack: .55,crate: .64,mug: .43,...(person.id==='fern'?{sapling:.76}:{}) };
   const tools = new Map();
   for (const [name, size] of Object.entries(toolSizes)) {
-    const mesh = ['tool','pickaxe','shovel','mallet'].includes(name) ? assets[name].scene.clone(true) : assetObject(assets[name],size / group.scale.x);
+    const mesh = ['tool','pickaxe','shovel','mallet'].includes(name) ? assets[name].scene.clone(true) : assetObject(assets[name==='sapling'?'treeSmall':name],size / group.scale.x);
     if (['tool','pickaxe','shovel','mallet'].includes(name)) {
       const asset = assets[name];
       mesh.scale.setScalar(size / (Math.max(...asset.size) * group.scale.x));
+    } else if(name==='sapling'){
+      mesh.position.y -= size * .22 / group.scale.x;
+      mesh.position.z += .09 / group.scale.x;
     } else {
       mesh.position.y -= size * .34 / group.scale.x;
       mesh.rotation.x = Math.PI / 2;
