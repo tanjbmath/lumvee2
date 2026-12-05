@@ -53,6 +53,8 @@ Lumvee: Epochs develops and publishes only the Alderbrook idle educational civil
 
 - Wardrobe additions should offer clearly different, readable silhouettes and item types, not mainly palette swaps. Original playful models are welcome when they fit the citizen rig, move correctly, have accurate store renders, and stay lightweight. Keep existing unlocked wardrobe items and cosmetics purely cosmetic.
 
+- Every new premium (upper-priced) Gold Store landmark must include at least one subtle, purposeful animation visible at normal town zoom. Animate a fitting part of the model (for example, a clock hand, pump, flag, or water flow), not the whole structure without a reason. Keep it lightweight on mobile, pause it in Design mode, provide a static reduced-motion pose, and show an in-game motion preview before release.
+
 - Maintain a consistent, polished KayKit-style low-poly visual identity.
 - Construct detailed and purposeful environments rather than randomly distributing assets.
 - Maps must contain recognisable landmarks, pathways, natural resource habitats, visually distinct sectors and purposeful activity spaces.
