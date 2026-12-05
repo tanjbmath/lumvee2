@@ -3,39 +3,59 @@ import assert from 'node:assert/strict';
 import {newSettlement,decodeSettlement} from '../src/settlement/simulation.js';
 import {snapshot} from '../preview/modern/fixture.js';
 import {createCitizens} from '../src/settlement/citizens.js';
-import {flowers,seedOptions,flowersUnlocked,openGarden,chooseBloom,buyFlowerSeed,sowFlower,findFernBed,
+import {flowers,mysterySeedPrice,flowersUnlocked,openGarden,chooseBloom,buyFlowerSeed,sowFlower,findFernBed,
   flowerRipe,flowerDay,finishFlowerPlanting,pluckFlower,findFlowerSpot,placeFlower,storeFlower,duplicateFlowerGold,
   maintainGarden} from '../src/settlement/flowers.js';
 
-const at=1700000000000,roll=()=>.9999;
-test('keeps fifty original blooms and twenty-four equal targeted Zodiac selections',()=>{
+const at=1700000000000;
+const zodiac=Object.values(flowers).filter(f=>f.zodiac).map(f=>f.id);
+const horse=()=>.95+.05*(zodiac.indexOf('zodiac-horse')+.5)/24;
+test('one seed can grow any of 74 blooms; the 24 Zodiac blooms share 5% equally',()=>{
  assert.equal(Object.keys(flowers).length,74);
  assert.equal(Object.values(flowers).filter(f=>!f.zodiac).length,50);
- const ids=Object.keys(seedOptions).filter(id=>id.startsWith('zodiac-'));
- assert.equal(ids.length,24);
- for(const id of ids){
-   assert.notEqual(chooseBloom(id,.9499999),id);
-   assert.equal(chooseBloom(id,.95),id);
-   let count=0;
-   for(let n=0;n<1000;n++)if(chooseBloom(id,(n+.5)/1000)===id)count++;
-   assert.equal(count,50);
+ assert.equal(zodiac.length,24);
+ const found=new Map();
+ for(let i=0;i<24000;i++){
+   const id=chooseBloom((i+.5)/24000);
+   found.set(id,(found.get(id)??0)+1);
  }
+ assert.equal(found.size,74);
+ for(const id of zodiac)assert.equal(found.get(id),50);
+ assert.equal(zodiac.reduce((n,id)=>n+found.get(id),0),1200);
+ assert.equal(chooseBloom(.949999999).startsWith('zodiac-'),false);
+ assert.equal(chooseBloom(.95),zodiac[0]);
 });
-test('late Modern unlocks both flower inventories; starter and one Zodiac seed are free',()=>{
+test('late Modern unlocks the Mystery Seed with one free starter',()=>{
  const state=newSettlement();assert.equal(flowersUnlocked(state),false);assert.equal(openGarden(state),null);
- assert.equal(buyFlowerSeed(state,'zodiac-horse'),false);
+ assert.equal(buyFlowerSeed(state),false);
  const town=snapshot('modern');assert.ok(flowersUnlocked(town));
  const total=town.gold;
- assert.ok(buyFlowerSeed(town,'zodiac-horse'));assert.equal(town.gold,total);
- assert.ok(buyFlowerSeed(town,'zodiac-dragon'));assert.equal(town.gold,total-340);
- assert.equal(town.garden.seeds.sunbell,1);
- assert.equal(decodeSettlement(JSON.stringify(town)).garden.gift,false);
+ const g=openGarden(town);
+ assert.deepEqual(g.seeds,{mystery:1});
+ assert.ok(buyFlowerSeed(town));assert.equal(town.gold,total-mysterySeedPrice);
+ assert.deepEqual(g.seeds,{mystery:2});
+ assert.deepEqual(decodeSettlement(JSON.stringify(town)).garden.seeds,{mystery:2});
+});
+test('legacy stock and unused gift convert once; existing bed results and timestamps are preserved',()=>{
+ const town=snapshot('modern');
+ const garden=openGarden(town);
+ const site=findFernBed(town);assert.ok(site);
+ Object.assign(garden,{seeds:{sunbell:2,'zodiac-horse':3,poppy:4},gift:true,
+   beds:[{id:'flower-1',seed:'zodiac-horse',bloom:'zodiac-horse',x:site.x,z:site.z,plantedAt:at}]});
+ const loaded=decodeSettlement(JSON.stringify(town));
+ assert.deepEqual(loaded.garden.seeds,{mystery:10});
+ assert.equal(loaded.garden.beds[0].seed,'mystery');
+ assert.equal(loaded.garden.beds[0].bloom,'zodiac-horse');
+ assert.equal(loaded.garden.beds[0].plantedAt,at);
+ const again=decodeSettlement(JSON.stringify(loaded));
+ assert.deepEqual(again.garden.seeds,{mystery:10});
+ assert.deepEqual(again.garden.beds,loaded.garden.beds);
 });
 test('a real Fern task digs, plants and waters before the full real-world day starts',()=>{
  const town=snapshot('modern'),people=createCitizens(town,()=>.7);
  openGarden(town);
  const site=findFernBed(town,p=>people.canReachFernBed(p));assert.ok(site);
- const b=sowFlower(town,'sunbell',site,()=>.02);
+ const b=sowFlower(town,site,()=>.02);
  assert.equal(b.plantedAt,null);
  assert.equal(pluckFlower(town,b.id,at+flowerDay),null);
  const fern=people.people.find(p=>p.id==='fern');
@@ -50,12 +70,12 @@ test('a real Fern task digs, plants and waters before the full real-world day st
  const loaded=decodeSettlement(JSON.stringify(town));
  assert.equal(loaded.garden.beds[0].bloom,b.bloom);assert.equal(loaded.garden.beds[0].plantedAt,b.plantedAt);
  assert.equal(pluckFlower(loaded,b.id,b.plantedAt+flowerDay).kind,'sunbell');
- assert.equal(loaded.garden.seeds.sunbell,1);
+ assert.equal(loaded.garden.seeds.mystery,1);
 });
 test('duplicate Zodiac pays only at pluck and counts one kept either placed or stored',()=>{
- const town=snapshot('modern');const kind='zodiac-horse';assert.ok(buyFlowerSeed(town,kind));const total=town.gold;
+ const town=snapshot('modern');const kind='zodiac-horse';assert.ok(buyFlowerSeed(town));const total=town.gold;
  const grow=(target=town)=>{
-  const b=sowFlower(target,kind,findFernBed(target),roll);assert.ok(b);
+  const b=sowFlower(target,findFernBed(target),horse);assert.ok(b);
   assert.ok(finishFlowerPlanting(target,b.id,at));return b;
  };
  const a=grow();assert.equal(pluckFlower(town,a.id,at+flowerDay).gold,0);
@@ -72,7 +92,7 @@ test('duplicate Zodiac pays only at pluck and counts one kept either placed or s
 test('ordinary blooms stack; relocation and town construction never change the bloom',()=>{
  const town=snapshot('modern');openGarden(town);
  for(let i=0;i<2;i++){
-  const b=sowFlower(town,'sunbell',findFernBed(town),()=>.01);
+  const b=sowFlower(town,findFernBed(town),()=>.01);
   finishFlowerPlanting(town,b.id,at);assert.equal(pluckFlower(town,b.id,at+flowerDay).gold,0);
  }
  assert.equal(town.garden.stored.sunbell,2);
