@@ -1,3 +1,4 @@
+import {createFlowerWorld} from './flower-world.js';
 import {createPassingTraffic,trafficPose} from './passing-traffic.js';
 import {makePassingVehicle} from './passing-traffic-art.js';
 import {footprint} from './layout.js';
@@ -156,6 +157,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   ]);
   const loader = new GLTFLoader();
   const loadUpgradeAsset = createUpgradeAssetLoader(loader);
+  const flowersView=createFlowerWorld(scene,state,loader,elevation,()=>{dirty=true;shadowDirty=true;});
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
   const laneScenery=new Map(), staticScenery=[], treeBatches=[];
@@ -1733,6 +1735,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     baseTime = state.time;
     syncBuildings();
     renderTownTrees(dt);
+    flowersView.sync(dt,reduceMotion.matches);
     if(syncLaneScenery(!dt))shadowDirty=true;
     if(roads.sync(state,!reduceMotion.matches)){shadowDirty=true;roadTask=pavingScene(state);}
     syncRoadCrew(dt);
@@ -2155,7 +2158,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   function reveal(pose) {
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
-  return { loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { flowerPreview:flowersView.preview, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,

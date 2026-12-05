@@ -1,3 +1,4 @@
+import {finishFlowerPlanting,flowerSpot} from './flowers.js';
 import {landscapeDecor} from './landscape.js';
 import {findTownTreeSite,finishTownTreePlanting,maxTownTrees,plantingPhases} from './town-trees.js';
 import {plotWalkName,plotWalkStations} from './plot-walk.js';
@@ -375,6 +376,25 @@ export function createCitizens(state, random = Math.random) {
     return false;
   }
 
+  function beginFlowerWork(person){
+    if(person.id!=='fern')return false;
+    const bed=state.garden?.beds.find(p=>p.plantedAt===null&&p.x!==null);
+    if(!bed||!flowerSpot(state,bed,undefined,undefined,'environment'))return false;
+    const point={x:bed.x,z:bed.z};
+    for(const [dx,dz] of [[0,.89],[0,-.89],[.89,0],[-.89,0]]){
+      const stand={x:point.x+dx,z:point.z+dz};
+      if(!nav.clear(stand))continue;
+      const origin=nav.project(person),route=nav.route(origin,stand);
+      if(!route)continue;
+      Object.assign(person,origin);
+      person.treeSite={point,stand,route,flower:bed.id};
+      phase(person,'treeCarry',78);
+      person.path=route;
+      return true;
+    }
+    return false;
+  }
+
   function beginPlanting(person){
     if(person.id!=='fern'||state.time<(state.nextTreeAt??66) || (state.townTrees?.length??0)>=maxTownTrees)return false;
     const site=findTownTreeSite(state,nav,{x:person.x,z:person.z},treeScenery(),random);
@@ -388,15 +408,20 @@ export function createCitizens(state, random = Math.random) {
   function plantingStep(person,dt){
     const site=person.treeSite;
     if(!site){finish(person);return;}
+    if(site.flower){
+      const bed=state.garden?.beds.find(p=>p.id===site.flower);
+      if(!bed||bed.x!==site.point.x||bed.z!==site.point.z){person.treeSite=null;finish(person);return;}
+    }
     if(person.phase==='treeCarry'){
       if(move(person,site.stand,dt)){face(person,site.point);phase(person,'treeDig',2.7);}
       else if(person.elapsed>=person.duration){person.treeSite=null;finish(person);}
     }else if(person.phase==='treeDig'&&person.elapsed>=person.duration)phase(person,'treeSet',1.65);
     else if(person.phase==='treeSet'&&person.elapsed>=person.duration){
-      const tree=finishTownTreePlanting(state,site,nav,treeScenery());
+      const tree=site.flower||finishTownTreePlanting(state,site,nav,treeScenery());
       if(tree)phase(person,'treeWater',1.8);
       else {person.treeSite=null;finish(person);}
     }else if(person.phase==='treeWater'&&person.elapsed>=person.duration){
+      if(site.flower)finishFlowerPlanting(state,site.flower);
       person.treeSite=null;finish(person);
     }
   }
@@ -452,6 +477,8 @@ export function createCitizens(state, random = Math.random) {
           if (!(person.round%2===0 && startModernWork(person,byId(healthClinic.id)))) {
             phase(person,person.round%2===0 && industrialService(byId(healthClinic.id))?'industrialApproach':'careSupplies');
           }
+        } else if (person.id==='fern'&&beginFlowerWork(person)) {
+          break;
         } else if (beginStroll(person)) {
           break;
         } else if (dueForRest(person) || isBuilder) {
@@ -1192,5 +1219,12 @@ export function createCitizens(state, random = Math.random) {
     const woke = wakePerson(person);
     return energized || woke;
   }
-  return { people, step, snapshot, rebuild, visual, details, followPoint, wakeDistrict, tapCitizen, millFrontOpen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
+  const canReachFernBed=point=>{
+    const fern=people.find(p=>p.id==='fern');
+    return Boolean(fern&&[[0,.89],[0,-.89],[.89,0],[-.89,0]].some(([dx,dz])=>{
+      const stand={x:point.x+dx,z:point.z+dz};
+      return nav.clear(stand)&&nav.route(nav.project(fern),stand);
+    }));
+  };
+  return { people, step, snapshot, rebuild, visual, details, canReachFernBed, followPoint, wakeDistrict, tapCitizen, millFrontOpen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
 }

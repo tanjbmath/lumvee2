@@ -1,3 +1,4 @@
+import {restoreGarden} from './flowers.js';
 import {landmarkPlanPose,restoreLandmarkPlans,restoreChapterShows,registerChapterShow} from './chapter-rewards.js';
 import {clearTownTreesAt,restoreTownTrees} from './town-trees.js';
 import { districtReserves, reserveBounds, reserveTierAt } from './district-reserves.js';
@@ -45,7 +46,7 @@ export function newSettlement() {
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], storedBuildings: [], reserveTiers: {}, trade: newTrade(),
-    townTrees: [], nextTreeAt: 66, landmarkBlueprints:[], chapterShows:{},
+    townTrees: [], nextTreeAt: 66, landmarkBlueprints:[], chapterShows:{}, garden:null,
     nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, highlandWorks:null, avatar:newAvatar(),
   };
 }
@@ -145,6 +146,7 @@ export function decodeSettlement(raw) {
   state.recruits = version >= 7 ? state.recruits : {};
   state.version = 8;
   state.townTrees=restoreTownTrees(state.townTrees,state);
+  state.garden=restoreGarden(state.garden,state);
   if(!Number.isFinite(state.nextTreeAt)||state.nextTreeAt<0||state.nextTreeAt>state.time+220)state.nextTreeAt=state.time+35;
   state.crops ??= {};
   state.cropField ??= null;
