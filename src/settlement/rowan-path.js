@@ -1,3 +1,4 @@
+import {chapterRebuildGoal,chapterShowGoal,landmarkPlanSpec} from './chapter-rewards.js';
 import { sectors } from './definitions.js';
 import { eraPath, districtEras, districtEnteredEra, districtIndustrialProgress, districtMedievalProgress, districtModernProgress, districtSpaceProgress, eraEntry } from './progression.js';
 
@@ -48,4 +49,32 @@ export function rowanPathLine({sector,era,missing},lang){
   return places
     ? `Before ${place} can go ${label}, finish a ${label} rebuild in ${places}.`
     : `${place} is ready for its first ${label} rebuild. Try its usual challenge!`;
+}
+
+// A single next step inside Rowan, never a badge or a preview of the reward.
+export function rowanChapterLine(state,focus,lang){
+  const language=Object.hasOwn(roles,lang)?lang:'en';
+  const districtLabel=id=>language==='zh'
+    ? `${sectors[id].name}（${roles[language][id]}）`
+    : `${sectors[id].name} (${roles[language][id]})`;
+  const ids=Object.hasOwn(sectors,focus)?[focus]:order;
+  for(const id of ids){
+    if(!state.landmarkBlueprints?.some(plan=>landmarkPlanSpec(plan.kind)?.sector===id))continue;
+    const label=districtLabel(id);
+    return {en:`A blueprint for ${label} is safe in Building Storage. Build it when you have room.`,
+      ms:`Pelan binaan untuk ${label} ada dalam Simpanan Bangunan. Bina apabila ada ruang.`,
+      zh:`${label}的蓝图已存入建筑仓库。腾出空间后就能建造。`}[language];
+  }
+  // Do not divert a global hint from an actionable era entry just to promote
+  // a milestone. Show this only when a child asks about a particular district.
+  if(!Object.hasOwn(sectors,focus))return '';
+  for(const era of ['space','modern']){
+    const goal=chapterRebuildGoal(state,focus,era);
+    if(!goal?.older||goal.current!==chapterShowGoal-1||goal.status)continue;
+    const label=districtLabel(focus);
+    return {en:`One more rebuild in ${label} will give the neighbours something to show you.`,
+      ms:`Siapkan satu lagi pembinaan semula di ${label}. Penduduk ada kejutan untuk kamu.`,
+      zh:`在${label}再完成一项改建，居民就会给你带来惊喜。`}[language];
+  }
+  return '';
 }

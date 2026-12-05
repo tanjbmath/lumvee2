@@ -1,3 +1,4 @@
+import {chapterShowKey} from './chapter-rewards.js';
 import {buildings,sectors,riverAt,riverHalfWidth,freightRail} from './definitions.js';
 import {entrance,makeNavigation,roadPaths,branchRoadPaths} from './layout.js';
 import {plotRoads} from './plot-roads.js';
@@ -146,6 +147,22 @@ export function tryTownShow(state,cycle,originalGap,legacyActive){
       recent:[spec.id,...recent.filter(id=>id!==spec.id)].slice(0,5),event:record(state,spec,spot)};
   }
   const recentlyShown=new Set(recent);
+  // Chapter surprises borrow an existing safe show slot. If the district is
+  // crowded or its choices were just seen, normal events can still go ahead.
+  for(const pool of pools)for(const spec of showPools[pool]){
+    const key=chapterShowKey(spec.era,spec.sector);
+    if(state.chapterShows?.[key]!=='waiting'||recentlyShown.has(spec.id))continue;
+    const spot=spotFor(spec);
+    if(!spot)continue;
+    // Prefer one the town hasn't seen. Keep the first safe replay as backup.
+    const list=showPools[pool].filter(other=>other.sector===spec.sector&&!recentlyShown.has(other.id));
+    const fresh=list.filter(other=>!seen[pool]?.includes(other.id));
+    const ranked=fresh.length?fresh:list;
+    const choice=ranked[draw%ranked.length]??spec;
+    play(choice,spot);
+    state.chapterShows[key]='seen';
+    return;
+  }
   for(const pool of pools){
     const tried=new Set(seen[pool]);
     const order=showPools[pool].slice().sort((a,b)=>mix(draw^Math.imul(a.index+41,0x85ebca6b))-mix(draw^Math.imul(b.index+41,0x85ebca6b)));

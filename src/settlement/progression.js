@@ -152,7 +152,7 @@ export const spaceLandmarkMilestones=Object.freeze({
 export function spaceLandmarkProgress(state,sector,local=districtSpaceProgress(state,sector)) {
   if(local.first || new Set(collectedBuildings(state).filter(p=>p.sector===sector && spaceSite(p)).map(p=>p.kind)).size<3)return [];
   const townTypes=new Set(collectedBuildings(state).filter(spaceSite).map(p=>p.kind)).size;
-  const taken=new Set([...collectedBuildings(state).map(p=>p.kind),...state.jobs.map(j=>j.pose.kind)]);
+  const taken=new Set([...collectedBuildings(state).map(p=>p.kind),...state.jobs.map(j=>j.pose.kind),...(state.landmarkBlueprints??[]).map(p=>p.kind)]);
   return (spaceLandmarksByDistrict[sector]??[]).flatMap(kind=>{
     const {tier}=spaceLandmarks[kind],{eligible,guaranteed}=spaceLandmarkMilestones[tier];
     return townTypes>=eligible&&!taken.has(kind) ? [{kind,tier,guaranteed:townTypes>=guaranteed}] : [];
@@ -164,7 +164,7 @@ export function spaceLandmarkProgress(state,sector,local=districtSpaceProgress(s
 export function modernDiscoveryProgress(state,sector,local=districtModernProgress(state,sector)) {
   const kind=modernDiscoveryKind[sector];
   if(!kind || local.first || !local.converted || collectedBuildings(state).some(p=>p.kind===kind)
-    || state.jobs.some(job=>job.pose.kind===kind))return null;
+    || state.jobs.some(job=>job.pose.kind===kind) || state.landmarkBlueprints?.some(p=>p.kind===kind))return null;
   const localTypes=new Set(collectedBuildings(state).filter(p=>p.sector===sector && hasModernModel(p.kind) && hasIndustrialModel(p.kind) && isModernOrLater(p.era)).map(p=>p.kind));
   const advanced=modernDiscoveries[kind].advanced===true;
   if(localTypes.size<(advanced?4:3))return null;

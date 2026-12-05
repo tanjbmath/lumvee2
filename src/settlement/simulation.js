@@ -1,3 +1,4 @@
+import {landmarkPlanPose,restoreLandmarkPlans,restoreChapterShows,registerChapterShow} from './chapter-rewards.js';
 import {clearTownTreesAt,restoreTownTrees} from './town-trees.js';
 import { districtReserves, reserveBounds, reserveTierAt } from './district-reserves.js';
 import {advanceHighland,highlandStage,restoreHighlandWorks,ridgeApron,ridgeOperational,ridgeTerraced,stonewatch} from './highlands.js';
@@ -44,7 +45,7 @@ export function newSettlement() {
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], storedBuildings: [], reserveTiers: {}, trade: newTrade(),
-    townTrees: [], nextTreeAt: 66,
+    townTrees: [], nextTreeAt: 66, landmarkBlueprints:[], chapterShows:{},
     nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, highlandWorks:null, avatar:newAvatar(),
   };
 }
@@ -137,6 +138,8 @@ export function decodeSettlement(raw) {
   state.unplacedLandmarks = unplaced;
   state.storedBuildings = stored;
   state.reserveTiers = reserveTiers;
+  state.landmarkBlueprints=restoreLandmarkPlans(state.landmarkBlueprints,state);
+  state.chapterShows=restoreChapterShows(state.chapterShows);
   state.trade = version >= 5 ? state.trade : newTrade();
   state.trade.staffed ??= true;
   state.recruits = version >= 7 ? state.recruits : {};
@@ -222,8 +225,11 @@ export function stepSettlement(state, seconds) {
   for (const job of state.jobs) {
     job.elapsed += dt * (1 + perks.construction / 100);
     if (job.elapsed < job.duration) continue;
-    if (job.upgrade) Object.assign(state.buildings.find(item => item.id === job.pose.id), job.pose);
-    else state.buildings.push(job.pose);
+    if (job.upgrade) {
+      const previous=state.buildings.find(item=>item.id===job.pose.id),oldEra=previous.era;
+      Object.assign(previous,job.pose);
+      registerChapterShow(state,oldEra,job.pose);
+    } else state.buildings.push(job.pose);
     if (job.pose.kind === 'pasture' && !state.cow) state.cow = newCow();
     if (Object.hasOwn(sectors,job.pose.sector)) {
       state.districts[job.pose.sector].level += 1;
@@ -488,7 +494,9 @@ export function storeBuilding(state,id) {
   return pose;
 }
 
-const storedPose=(state,id)=>(state.storedBuildings??[]).find(p=>p.id===id);
+const blueprintFor=(state,id)=>(state.landmarkBlueprints??[]).find(p=>p.id===id);
+const storedPose=(state,id)=>(state.storedBuildings??[]).find(p=>p.id===id)
+  ?? (blueprintFor(state,id) ? landmarkPlanPose(blueprintFor(state,id)) : null);
 const stashedLandmark=(state,id)=>state.unplacedLandmarks.find(kind=>storeId(kind)===id);
 const restoreChecks=new WeakMap();
 function restoreOptions(state,id){
@@ -505,7 +513,7 @@ export function storedBuildSites(state,id) {
   const landmark=stashedLandmark(state,id);
   if(landmark)return storeBuildSites(state,landmark);
   const record=storedPose(state,id);
-  if(!record)return [];
+  if(!record || blueprintFor(state,id)&&state.jobs.some(j=>j.pose.sector===record.sector))return [];
   const {reserve:_,...item}=record;
   const {plots,extraPlots}=sectors[item.sector], occupiedSites=occupied(state);
   const candidates=[[item.x,item.z],...plots,...extraPlots], angles=[...new Set([item.angle,0,Math.PI/2,Math.PI,-Math.PI/2])];
@@ -531,7 +539,8 @@ export function validateStoredPlacement(state,id,position) {
   const landmark=stashedLandmark(state,id);
   if(landmark)return goldPosition(state,landmark,position);
   const record=storedPose(state,id);
-  if(!record || position.sector!==record.sector || state.buildings.some(p=>p.id===id))return null;
+  if(!record || position.sector!==record.sector || state.buildings.some(p=>p.id===id)
+    || blueprintFor(state,id)&&state.jobs.some(j=>j.pose.sector===record.sector))return null;
   const {x,z,angle}=position;
   const pose=districtPose(record,record.sector,x,z,angle);
   const open=reserveTier(state,record.sector);
@@ -547,10 +556,16 @@ export function restoreStoredBuilding(state,id,position) {
   if(!pose)return null;
   const landmark=stashedLandmark(state,id);
   if(landmark)return placeStoreItem(state,landmark,pose);
-  state.storedBuildings.splice(state.storedBuildings.findIndex(p=>p.id===id),1);
+  const plan=blueprintFor(state,id);
   if(pose.reserve>reserveTier(state,pose.sector))(state.reserveTiers??={})[pose.sector]=pose.reserve;
   clearTownTreesAt(state,pose);
-  state.buildings.push(pose);
+  if(plan){
+    state.landmarkBlueprints=state.landmarkBlueprints.filter(entry=>entry.id!==id);
+    state.jobs.push({id:`project-${state.nextId++}`,pose,upgrade:false,elapsed:0,duration:plan.duration});
+  }else{
+    state.storedBuildings.splice(state.storedBuildings.findIndex(p=>p.id===id),1);
+    state.buildings.push(pose);
+  }
   return pose;
 }
 
@@ -608,15 +623,15 @@ export function settleLesson(state, request, result, random = Math.random) {
     const spot=districtSite(state,build,preferred,placements,[0,Math.PI/2],1.6,'open')
       ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'open')
       ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'next');
-    // A crowded district retains its normal rewards. These projects are
-    // optional, and no ordinary upgrade is consumed unless a plot fits.
     if(spot)return startLessonProject(state,request,spot,false,strength,cost,discount);
+    return earnLandmarkPlan(state,request,build,strength,cost,discount);
   }
 
   // At most one roll per normal quiz. If it succeeds, try the rarer
   // candidate first, then any other candidate eligible for the same roll.
   const rare=spaceLandmarkProgress(state,sector,space);
   if(rare.length){
+    let blocked=null;
     const roll=rare.every(candidate=>candidate.guaranteed)?0:random();
     const {plots,extraPlots}=sectors[sector], preferred=[...extraPlots,...plots];
     const placements=occupied(state);
@@ -627,7 +642,9 @@ export function settleLesson(state, request, result, random = Math.random) {
         ?? districtSite(state,draft,preferred,placements,[0,Math.PI/2],.64,'open')
         ?? districtSite(state,draft,preferred,placements,[0,Math.PI/2],.64,'next');
       if(spot)return startLessonProject(state,request,spot,false,strength,cost,discount);
+      blocked??=draft;
     }
+    if(blocked)return earnLandmarkPlan(state,request,blocked,strength,cost,discount);
   }
 
   const options = developmentOptions(state, sector);
@@ -770,15 +787,29 @@ export function settleLesson(state, request, result, random = Math.random) {
   return startLessonProject(state,request,pose,upgrade,strength,cost,discount);
 }
 
-function startLessonProject(state,{ id, sector, activity },pose,upgrade,strength,cost,discount) {
-  const style = buildings[pose.kind].style;
+const lessonBuildDuration=(pose,strength)=>(tuning.construction[buildings[pose.kind].style]+(sectors[pose.sector].supply?20:0))
+  *(1.13-.22*clamp(strength,0,1.45));
+
+function spendLesson(state,{id,sector,activity},cost,discount){
+  state.gold-=Math.floor(cost.gold*discount);
+  state.districts[sector].resource-=Math.floor(cost.resource*discount);
+  state.lessons.push({id,activity});
+}
+
+function earnLandmarkPlan(state,request,pose,strength,cost,discount){
+  spendLesson(state,request,cost,discount);
+  state.nextId++;
+  (state.landmarkBlueprints??=[]).push({id:pose.id,kind:pose.kind,duration:lessonBuildDuration(pose,strength)});
+  return {type:'blueprint',sector:pose.sector};
+}
+
+function startLessonProject(state,request,pose,upgrade,strength,cost,discount) {
+  const {sector}=request;
   const job = {
     id: `project-${state.nextId++}`, pose, upgrade, elapsed: 0,
-    duration: (tuning.construction[style] + (sectors[sector].supply ? 20 : 0)) * (1.13 - 0.22 * clamp(strength, 0, 1.45)),
+    duration:lessonBuildDuration(pose,strength),
   };
-  state.gold -= Math.floor(cost.gold * discount);
-  state.districts[sector].resource -= Math.floor(cost.resource * discount);
-  state.lessons.push({ id, activity });
+  spendLesson(state,request,cost,discount);
   if(!upgrade && pose.reserve>reserveTier(state,sector))(state.reserveTiers??={})[sector]=pose.reserve;
   clearTownTreesAt(state,job.pose);
   state.jobs.push(job);

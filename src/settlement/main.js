@@ -1,3 +1,4 @@
+import {landmarkPlanPose} from './chapter-rewards.js';
 import {clearTownTreesAt} from './town-trees.js';
 import {highlandStage,stonewatch,terraceLevel} from './highlands.js';
 import { spaceLandmarks, spaceLandmarkKinds } from './space-landmarks.js';
@@ -11,7 +12,7 @@ import './landmark-store.css';
 import './building-storage.css';
 import { groupedLandmarks, landmarkCategories } from './landmark-catalog.js';
 import { adviceTopic, advise } from './advisor.js';
-import { rowanPath, rowanPathLine } from './rowan-path.js';
+import { rowanPath, rowanPathLine, rowanChapterLine } from './rowan-path.js';
 import { createCitizens } from './citizens.js';
 import { buildings, buildAreas, freightRail, goldStore, landPlots, sectorAt, sectors, tuning } from './definitions.js';
 import { fillCarvedSymbols as fillSymbols, carvedSymbol as symbol } from './carved-icons.js';
@@ -415,6 +416,7 @@ function setDesign(enabled) {
 
 function storedCards() {
   return [
+    ...(state.landmarkBlueprints??[]).map(plan=>({...landmarkPlanPose(plan),blueprint:true})),
     ...(state.storedBuildings??[]),
     ...state.unplacedLandmarks.map(kind=>({kind,id:`store-${kind}`,level:1})),
   ];
@@ -433,17 +435,18 @@ function drawBuildingStorage() {
   const art=p=>storePictures[p.kind]
     ? `<img src="${storePictures[p.kind]}" alt="" loading="lazy" width="55" height="57">`
     : `<span class="storage-art" aria-hidden="true">${symbol(sectors[p.sector]?.icon??'storage')}</span>`;
-  const entry=(p,i)=>`<button type="button" class="storage-item" data-storage-entry="${i}" aria-label="Place ${buildingName(p)}">
-    ${art(p)}<span><strong>${buildingName(p)}</strong><small>${sectors[p.sector]?.name??'Gold Store'} · Level ${p.level}</small></span>
+  const plans=items.filter(p=>p.blueprint).length;
+  const entry=(p,i)=>`<button type="button" class="storage-item" data-storage-entry="${i}" aria-label="${p.blueprint?'Build':'Place'} ${buildingName(p)}">
+    ${art(p)}<span><strong>${buildingName(p)}</strong><small>${p.blueprint?'Blueprint · '+sectors[p.sector].name:(sectors[p.sector]?.name??'Gold Store')+' · Level '+p.level}</small></span>
   </button>`;
   buildingStoragePanel.innerHTML=`
-    <header><div class="storage-heading">${symbol('storage')}<div><h2 id="building-storage-title">Building Storage</h2><span>${items.length} stored</span></div></div>
+    <header><div class="storage-heading">${symbol('storage')}<div><h2 id="building-storage-title">Building Storage</h2><span>${items.length-plans} stored${plans?' · '+plans+' '+(plans===1?'plan':'plans'):''}</span></div></div>
       <div class="storage-controls">${storageUndo?`<button type="button" class="text-btn" id="restore-last-storage">${symbol('undo')} Undo</button>`:''}
       <button type="button" class="panel-dismiss" id="close-building-storage" aria-label="Close Building Storage" title="Close storage">${symbol('close')}</button></div></header>
     <div class="storage-tabs" role="group" aria-label="Storage categories">${groups.map(tabButton).join('')}</div>
     ${cards.length?`<div class="storage-items" role="group" aria-label="Stored buildings">${cards.map(entry).join('')}</div>`
       :'<p class="storage-note">No buildings in this category.</p>'}
-    <p class="storage-note">Stored buildings keep their level. Pick one to place it back.</p>`;
+    <p class="storage-note">${plans?'Blueprints are already earned. Choose a clear spot to build one when you’re ready.':'Stored buildings keep their level. Pick one to place it back.'}</p>`;
   const tabs=buildingStoragePanel.querySelector('.storage-tabs');
   tabs.scrollLeft=priorTabs;
   const active=tabs.querySelector('[aria-pressed="true"]');
@@ -604,7 +607,10 @@ function startStoragePlacement(item) {
   if(!item||placementPending||!design)return;
   const candidates=storedBuildSites(state,item.id);
   if(!candidates.length){
-    notice('There’s no clear spot for this building yet. It will stay safely in Storage.');
+    notice(item.blueprint&&state.jobs.some(job=>job.pose.sector===item.sector)
+      ? 'The district’s crew is busy. Your blueprint can wait.'
+      : item.blueprint?'No clear spot yet. Your blueprint will stay in Storage.'
+        :'There’s no clear spot for this building yet. It will stay safely in Storage.');
     return;
   }
   draftFromStore=false;
@@ -729,6 +735,7 @@ function commitPlacement() {
 async function finishPlacement() {
   const pending=draft;
   const storedId=draftFromStorage;
+  const blueprint=storedId&&state.landmarkBlueprints?.some(plan=>plan.id===storedId);
   const fromStore=draftFromStore;
   const previous=state.buildings.find(p=>p.id===pending.id);
   const original=previous&&{...previous};
@@ -747,9 +754,12 @@ async function finishPlacement() {
   if(storedId||fromStore){
     if(storageUndo?.id===placement.id)storageUndo=null;
     village.rebuild(placement.id);
-    view.reveal(placement);
-    chime([440,588,659]);
-    notice(`${buildingName(placement)} is ready!`);
+    if(blueprint)notice('A crew will start work when you resume Play.');
+    else {
+      view.reveal(placement);
+      chime([440,588,659]);
+      notice(`${buildingName(placement)} is ready!`);
+    }
   }else if(original){
     const same=['x','z','angle','sector','reserve'].every(key=>original[key]===placement[key]);
     if(!same){
@@ -1114,7 +1124,9 @@ function openAdvisor() {
   const topic = activeTopic ?? 'welcome';
   advisorPrevious = advise(topic,state.language,advisorPrevious);
   const path=rowanPath(state,selected);
-  const pathMarkup=path ? `<p lang="${advisorPrevious.language}" id="rowan-era-hint">${rowanPathLine(path,advisorPrevious.language)}</p>` : '';
+  const chapter=rowanChapterLine(state,selected,advisorPrevious.language);
+  const tip=chapter || (path&&rowanPathLine(path,advisorPrevious.language));
+  const pathMarkup=tip ? `<p lang="${advisorPrevious.language}" id="rowan-era-hint">${tip}</p>` : '';
   setDialog(`<h2 id="dialog-title">Rowan</h2><p lang="${advisorPrevious.language}">${advisorPrevious.message}</p>${pathMarkup}${topic === 'welcome'
     ? '<button id="rowan-action" class="primary-btn" type="button">Village guide</button>'
     : `<button id="rowan-action" class="primary-btn" type="button">Visit ${sectors[topic].name}</button>`}`);
@@ -1175,7 +1187,9 @@ async function completeLesson(event) {
         village.rebuild();
         dialog.close();
         chime([392,493,659]);
-        if (job.type === 'recruitment') {
+        if(job.type==='blueprint'){
+          notice('A new blueprint is safe in Building Storage. Build it when there’s room.',6200);
+        } else if (job.type === 'recruitment') {
           progress = forestProgress(state);
           const newcomer = village.people.find(person => person.id === `recruit-${job.sector}`);
           if (newcomer) view.lookAt(newcomer.x,newcomer.z,true);
