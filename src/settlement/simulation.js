@@ -303,11 +303,19 @@ function developmentOptions(state, sector) {
   // Starter buildings and queued foundations count too, regardless of era or ID.
   const taken = new Set(builds.filter(item=>item.sector === sector).map(item=>item.kind));
   const id = `building-${state.nextId}`;
-  const placement = (kind,preferred) => findPlacement({id,kind,sector},preferred,builds,state.ownedPlots)
-    ?? findPlacement({id,kind,sector},preferred,builds,state.ownedPlots,Math.PI/2);
+  const placement = kind => {
+    const draft = {id,kind,sector};
+    const preferred = kind === mature ? [...extraPlots,...plots] : [...plots,...extraPlots];
+    const spot = findPlacement(draft,preferred,builds,state.ownedPlots)
+      ?? findPlacement(draft,preferred,builds,state.ownedPlots,Math.PI/2);
+    if (spot || kind !== mature) return spot;
+    // Township discoveries count toward era readiness. Search tight gaps
+    // more closely rather than treating the coarse grid as proof of no room.
+    return findPlacement(draft,[],builds,state.ownedPlots,0,.64)
+      ?? findPlacement(draft,[],builds,state.ownedPlots,Math.PI/2,.64);
+  };
 
-  return catalog.filter(kind=>!taken.has(kind))
-    .map(kind=>placement(kind,kind === mature ? [...extraPlots,...plots] : [...plots,...extraPlots])).filter(Boolean);
+  return catalog.filter(kind=>!taken.has(kind)).map(placement).filter(Boolean);
 }
 
 function findPlacement(item,preferred,placements,ownedPlots,angle=0,spacing=1.6) {
