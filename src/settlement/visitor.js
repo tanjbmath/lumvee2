@@ -34,14 +34,17 @@ function labels(){
   const p=view.project(gateway.x,gateway.z,1.4),arrow=el('return-gateway');
   arrow.hidden=!p.visible;
   if(!arrow.hidden)arrow.style.transform='translate3d('+Math.round(p.x)+'px,'+Math.round(p.y)+'px,0)';
+  const restingDoors=new Set();
   for(const person of village.people){
-    const {sleeping,unwell}=village.visual(person);
+    const {sleeping,unwell,restingHome}=village.visual(person);
     let tag=tags.get(person.id);
-    if(!sleeping&&!unwell){if(tag)tag.hidden=true;continue;}
+    if((!sleeping&&!unwell)||restingHome&&restingDoors.has(restingHome.id)){if(tag)tag.hidden=true;continue;}
+    if(restingHome)restingDoors.add(restingHome.id);
     if(!tag){tag=document.createElement('span');tag.className='citizen-tag';markers.append(tag);tags.set(person.id,tag);}
     const kind=unwell?'care':'sleep';
     if(tag.dataset.kind!==kind){tag.dataset.kind=kind;tag.innerHTML=unwell?symbol('care'):'Zzz';}
-    const pos=view.project(person.x,person.z,1.6);
+    const anchor=restingHome?village.followPoint(person):person;
+    const pos=view.project(anchor.x,anchor.z,restingHome?1.9:1.6);
     tag.hidden=!pos.visible;
     if(!tag.hidden)tag.style.transform='translate3d('+Math.round(pos.x)+'px,'+Math.round(pos.y)+'px,0)';
   }

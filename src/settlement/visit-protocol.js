@@ -1,6 +1,6 @@
 import {plotWalkStations} from './plot-walk.js';
 import { newSettlement, decodeSettlement } from './simulation.js';
-import { validRecord } from './citizens.js';
+import { isRestHome, validRecord } from './citizens.js';
 import { buildings, goldStore, sectors, landPlots, settlementBounds } from './definitions.js';
 import { districtReserves, openReserveLots } from './district-reserves.js';
 import { makeNavigation } from './layout.js';
@@ -72,6 +72,11 @@ export function publicScene(state,village,running,{reserveLayout=true}={}){
         record.phase=p.moving?'travel':'idle';
         record.placeId=null;
       }
+      const atHome={homeTravel:'door',homeEnter:'enter',homeRest:'inside',homeExit:'exit',homeLeaveWork:'exit'};
+      if(atHome[p.phase]){
+        record.phase=atHome[p.phase];
+        if(p.phase==='homeRest')record.restingHome=true;
+      }
       const planting={treeCarry:'travel',treeDig:'till',treeSet:'plant',treeWater:'water'};
       if(planting[p.phase]){record.phase=planting[p.phase];record.placeId=null;}
       return record;
@@ -111,7 +116,13 @@ export function decodeScene(raw){
       discoveries:raw.discoveries,recruits:raw.recruits,ownedPlots:raw.ownedPlots,reserveTiers,
       trade:raw.trade,crops:raw.crops,cropField:raw.cropField,cow:raw.cow,felledAt:raw.felledAt,
       highlandWorks:raw.highlandWorks,townTrees:raw.townTrees,
-      citizens:raw.citizens.map(p=>pick(p,personKeys)),
+      citizens:raw.citizens.map(p=>{
+        const record=pick(p,personKeys);
+        if(p.restingHome===true&&p.phase==='inside'&&raw.buildings.some(b=>b.id===p.placeId&&isRestHome(b))){
+          record.phase='homeRest';
+        }
+        return record;
+      }),
     };
     return {state:decodeSettlement(JSON.stringify(data)),running:raw.running,guest:readArrival(raw.guest,raw.time)};
   }catch{return null;}

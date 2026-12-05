@@ -55,18 +55,21 @@ export const animations = {
 const care = tuning.healthcare;
 const patientPhases = new Set(['careSit','careStand','careTravel','careRest','careRise']);
 const strollPhases = new Set(['strollStart','strollLane','strollLook']);
+const homePhases = new Set(['homeTravel','homeEnter','homeRest','homeExit']);
+const homeKinds = new Set(['cabin','cottageRed','cottageBlue','roseCottage','guestHouse']);
+export const isRestHome = pose => pose?.sector === 'residential' && homeKinds.has(pose.kind);
 let plantingScenery;
 const treeScenery=()=>plantingScenery??=landscapeDecor().filter(p=>['treeLarge','treeSmall','pine','mountain','rockTall','fence'].includes(p.name));
 const strollTurns = {moss:1,juniper:2,ash:3};
-const illnessEligible = new Set(['idle','travel','work','door','rest','social',...strollPhases]);
+const illnessEligible = new Set(['idle','travel','work','door','rest','homeTravel','social',...strollPhases]);
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
   'till', 'plant', 'water', 'grow', 'harvest', 'social', 'sitDown', 'sleep', 'lieDown', 'wake', 'rest', 'prepare', 'build',
   'standby','dispatch','return','returnInside','farmApproach','leaveField','tend','tendReturn','craft',
-  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...millPhases, ...industrialServicePhases, ...modernWorkPhases, ...fishingPhases, ...patientPhases, ...strollPhases]);
+  'careSupplies','carePour','exportCarry','exportDrop','arrive','feedTravel','feedCow', ...smithPhases, ...barrowPhases, ...sawPhases, ...millPhases, ...industrialServicePhases, ...modernWorkPhases, ...fishingPhases, ...patientPhases, ...strollPhases, ...homePhases, 'homeLeaveWork']);
 const fromArray = ([x,z]) => ({ x, z });
 const loops = (list, index) => list[index % list.length];
 const fieldPhases = new Set(['farmApproach','till','plant','water','grow','harvest','leaveField']);
-const interiorPhases = new Set(['enter','inside','exit','standby','dispatch','returnInside']);
+const interiorPhases = new Set(['enter','inside','exit','standby','dispatch','returnInside','homeEnter','homeRest','homeExit','homeLeaveWork']);
 const occupations = {
   chop: 'Woodcutter', mine: 'Miner', farm: 'Farmer', home: 'Resident', play: 'Villager',
   study: 'Student', trade: 'Trader', tend: 'Gardener', builder: 'Builder', story: 'Storyteller', joiner: 'Joiner', healer: 'Healer',
@@ -114,6 +117,7 @@ export function validRecord(record) {
     && (record.placeId == null || typeof record.placeId === 'string')
     && (record.resume == null || ['wake','rise'].includes(record.resume))
     && (record.wellUntil == null || (Number.isFinite(record.wellUntil) && record.wellUntil >= 0))
+    && (!homePhases.has(record.phase) || typeof record.placeId === 'string')
     && (!patientPhases.has(record.phase) || (record.placeId === healthClinic.id
       && Number.isInteger(record.careSlot) && record.careSlot >= 0 && record.careSlot < care.capacity));
 }
@@ -141,6 +145,7 @@ export function createCitizens(state, random = Math.random) {
   function citizenFrom(person, fallback) {
     const saved = Array.isArray(state.citizens) && state.citizens.find(record => record?.id === person.id);
     const hasPlace = (!interiorPhases.has(saved?.phase) || state.buildings.some(pose => pose.id === saved.placeId))
+      && (!homePhases.has(saved?.phase) || state.buildings.some(p=>p.id===saved.placeId&&isRestHome(p)))
       && (!strollPhases.has(saved?.phase) || (Object.hasOwn(strollTurns,person.id) && state.ownedPlots.includes(saved.placeId)))
       && (!barrowPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(barrowReward)))
       && (!sawPhases.includes(saved?.phase) || (person.id==='wren' && state.discoveries.includes(sawReward) && state.buildings.some(p=>p.id===saved.placeId&&p.kind==='joinery')))
@@ -239,7 +244,7 @@ export function createCitizens(state, random = Math.random) {
       if (!person.path) return false;
     }
     const pace = barrowMoving.includes(person.phase) ? .76 : person.phase === 'careTravel' ? care.walkSpeed
-      : ['enter','exit','dispatch','returnInside'].includes(person.phase) ? .64 : direct ? 1 : bonuses.walking;
+      : ['enter','exit','dispatch','returnInside','homeEnter','homeExit','homeLeaveWork'].includes(person.phase) ? .64 : direct ? 1 : bonuses.walking;
     let budget = dt * person.speed * pace;
     while (person.path.length && budget > 0) {
       const next = person.path[0], gap = distance(person, next);
@@ -272,6 +277,31 @@ export function createCitizens(state, random = Math.random) {
     : entrance(t.shop, 1.13);
   const dueForRest = person => state.districts[person.sector].activity < 24 && (person.round % 3 !== (person.id.length % 3));
   const isLying = person => person.id === 'oat' || person.id === 'pip' || person.id === 'moss';
+  const homeBreakDuration = person => 4 + person.id.length % 3;
+  function beginHomeTravel(person) {
+    const choices=state.buildings.filter(isRestHome).map(home=>{
+      const door=entrance(home);
+      const occupants=people.filter(p=>p!==person && homePhases.has(p.phase) && p.placeId===home.id).length;
+      return {home,door,cost:distance(person,door)+occupants*2.5};
+    }).sort((a,b)=>a.cost-b.cost||a.home.id.localeCompare(b.home.id));
+    const start=nav.project(person);
+    for(const {home,door} of choices){
+      if(!nav.clear(door))continue;
+      const path=nav.route(start,door);
+      if(!path)continue;
+      Object.assign(person,start);
+      person.placeId=home.id;person.projectId=null;person.row=null;
+      phase(person,'homeTravel');
+      person.path=path;
+      return true;
+    }
+    return false;
+  }
+  function beginHomeBreak(person) {
+    person.moving=false;
+    phase(person,'homeRest',homeBreakDuration(person));
+  }
+
   const exportsThisRound = person => Object.hasOwn(exportsByRole,person.role) && marketHasRoom(state)
     && (person.round + Number(person.id === 'moss')) % 2 === 0;
   const clinic = () => byId(healthClinic.id);
@@ -431,6 +461,16 @@ export function createCitizens(state, random = Math.random) {
           person.projectId = project.id;
           Object.assign(person, entrance(namedPlace,-.9));
           phase(person,'dispatch');
+        } else if (!isRestHome(namedPlace) && person.elapsed >= 4 && dueForRest(person)
+          && state.buildings.some(isRestHome)) {
+          phase(person,'homeLeaveWork');
+        }
+        break;
+      case 'homeLeaveWork':
+        if(!namedPlace){finish(person);break;}
+        if(move(person,entrance(namedPlace),dt,true)){
+          if(project){person.placeId=null;person.projectId=project.id;phase(person,'prepare');}
+          else if(!beginHomeTravel(person))finish(person);
         }
         break;
       case 'dispatch':
@@ -447,7 +487,7 @@ export function createCitizens(state, random = Math.random) {
         if (isBuilder && project) {
           person.projectId = project.id;
           phase(person, 'prepare');
-        } else if (role === 'healer') {
+        } else if (role === 'healer' && !dueForRest(person)) {
           person.placeId = healthClinic.id;
           if (!(person.round%2===0 && startModernWork(person,byId(healthClinic.id)))) {
             phase(person,person.round%2===0 && industrialService(byId(healthClinic.id))?'industrialApproach':'careSupplies');
@@ -863,7 +903,14 @@ export function createCitizens(state, random = Math.random) {
         if (move(person, entrance(namedPlace, -0.90), dt, true)) phase(person, 'inside', 6.1 + (person.round + person.id.length) % 5);
         break;
       case 'inside':
-        if (ready) phase(person, 'exit');
+        if (ready) {
+          if(role==='home'&&isRestHome(namedPlace)){
+            // Household work completes once; the resident can rest without
+            // walking out of the same door just to turn around and re-enter.
+            deliver(state,person.sector);
+            beginHomeBreak(person);
+          }else phase(person,'exit');
+        }
         break;
       case 'exit':
         if (move(person, entrance(namedPlace), dt, true)) {
@@ -904,7 +951,40 @@ export function createCitizens(state, random = Math.random) {
       }
       case 'rest':
         if (isBuilder && project) { finish(person); break; }
+        if(beginHomeTravel(person))break;
+        // A damaged or blocked old layout must not strand a worker. Shelter
+        // is normally available; preserve a safe short rest if it isn't.
+        if(role==='healer'){finish(person);break;}
         if (move(person, pausePoint(person), dt)) phase(person, isLying(person) && dueForRest(person) ? 'lieDown' : 'sitDown', 0.9);
+        break;
+      case 'homeTravel':
+        if(isBuilder&&project){
+          person.placeId=null;person.projectId=project.id;phase(person,'prepare');break;
+        }
+        if(!isRestHome(namedPlace)){phase(person,'rest');break;}
+        if(move(person,entrance(namedPlace),dt))phase(person,'homeEnter');
+        else if(!person.path&&!beginHomeTravel(person))finish(person);
+        break;
+      case 'homeEnter':
+        if(!isRestHome(namedPlace)){finish(person);break;}
+        if(move(person,entrance(namedPlace,-.90),dt,true))beginHomeBreak(person);
+        break;
+      case 'homeRest':
+        if(!isRestHome(namedPlace)){finish(person);break;}
+        if((ready&&(!dueForRest(person)||person.elapsed>=10))||(isBuilder&&project)){
+          if(isBuilder&&!project&&person.depot===namedPlace.id)phase(person,'standby');
+          else phase(person,'homeExit');
+        }
+        break;
+      case 'homeExit':
+        if(!isRestHome(namedPlace)){finish(person);break;}
+        if(move(person,entrance(namedPlace),dt,true)){
+          finish(person);
+          if(isBuilder&&person.depot){
+            if(project){person.projectId=project.id;phase(person,'prepare');}
+            else if(byId(person.depot)){person.placeId=person.depot;phase(person,'return');}
+          }
+        }
         break;
       case 'sitDown':
       case 'lieDown':
@@ -990,6 +1070,7 @@ export function createCitizens(state, random = Math.random) {
         // Move an occupant with their building. Their indoor timer still belongs to the same visit.
         Object.assign(person, entrance(byId(movedId), -0.90));
         if (person.phase === 'enter') phase(person, 'inside', 7);
+        if (person.phase === 'homeEnter') beginHomeBreak(person);
       } else if (movedId && movedId === person.placeId && person.role === 'farm' && fieldPhases.has(person.phase)) {
         Object.assign(person,table(person).fieldWork);
       } else if (smithLocalPhases.includes(person.phase)) {
@@ -1105,7 +1186,9 @@ export function createCitizens(state, random = Math.random) {
       if (modernCargo) tool='crate';
       else if (stage==='work' || (stage==='prepare' && time>.52) || (stage==='finish' && time<.52)) tool=modernSpec.tool ?? null;
     }
-    return { motion, tool, modernWork, hidden: mode === 'inside' || mode === 'standby', sleeping: mode === 'sleep' && dueForRest(person),
+    const homeRest=mode==='homeRest'&&isRestHome(place)?place:null;
+    return { motion, tool, modernWork, hidden: mode === 'inside' || mode === 'standby' || mode==='homeRest',
+      sleeping: Boolean(homeRest) || mode === 'sleep' && dueForRest(person), restingHome:homeRest,
       unwell: person.careSlot != null && mode !== 'careRise', carry };
   }
   function details(person) {
@@ -1158,6 +1241,11 @@ export function createCitizens(state, random = Math.random) {
         activity = placeName ? `${action} inside ${placeName}` : `${action} indoors`;
         break;
       }
+      case 'homeTravel': activity = 'Heading home to rest'; break;
+      case 'homeEnter': activity = `Going inside ${placeName ?? 'to rest'}`; break;
+      case 'homeRest': activity = 'Resting at home'; break;
+      case 'homeExit': activity = 'Leaving home after a rest'; break;
+      case 'homeLeaveWork': activity = 'Leaving work for a break'; break;
       case 'exit': activity = `Leaving ${placeName ?? 'the building'}`; break;
       case 'tendReturn': activity = `Returning to ${placeName ?? 'the nursery'}`; break;
       case 'sleep': activity = person.resume === 'rise' ? 'Sleeping' : 'Resting'; break;
@@ -1169,11 +1257,18 @@ export function createCitizens(state, random = Math.random) {
     return { occupation: fishingPhases.includes(mode) ? 'Fisher' : smithPhases.includes(mode) ? 'Blacksmith' : millwright ? 'Millwright' : person.recruitSite ? recruitSpecs[person.sector].occupation : occupations[role], district, activity: activity || actions.idle };
   }
   function followPoint(person) {
-    const place = (person.phase === 'inside' || person.phase === 'standby') && byId(person.placeId);
+    const place = (person.phase === 'inside' || person.phase === 'standby' || person.phase==='homeRest') && byId(person.placeId);
     return place ? entrance(place) : person;
   }
   function wakePerson(person) {
-    if (person.phase !== 'sleep' || person.careSlot != null) return false;
+    if (person.careSlot != null) return false;
+    if(person.phase==='homeRest'){
+      person.moving=false;phase(person,'homeExit');return true;
+    }
+    if(person.phase==='homeTravel'){
+      person.moving=false;finish(person);return true;
+    }
+    if(person.phase !== 'sleep')return false;
     person.moving = false;
     phase(person, 'wake', 0.95);
     return true;

@@ -1517,20 +1517,23 @@ function viewLabels() {
     holder.hidden = !p.visible;
     if (!holder.hidden) holder.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
   }
+  const restingDoors=new Set();
   village.people.forEach((person,i) => {
-    const { sleeping, unwell } = village.visual(person);
-    if (!sleeping && !unwell) {
+    const { sleeping, unwell, restingHome } = village.visual(person);
+    if ((!sleeping && !unwell) || restingHome&&restingDoors.has(restingHome.id)) {
       if (citizenTags[i]) citizenTags[i].hidden = true;
       return;
     }
+    if(restingHome)restingDoors.add(restingHome.id);
     const tag = citizenTag(i);
     const kind = unwell ? 'care' : 'sleep';
     if (tag.dataset.kind !== kind) {
       tag.dataset.kind = kind;
       tag.innerHTML = unwell ? symbol('care') : 'Zzz';
     }
-    const lift = unwell && person.phase === 'careTravel' ? 2.05 : 1.45;
-    const p = view.project(person.x,person.z,lift + Math.sin(state.time * 1.7 + i) * .12);
+    const lift = restingHome ? 1.9 : unwell && person.phase === 'careTravel' ? 2.05 : 1.45;
+    const anchor=restingHome?village.followPoint(person):person;
+    const p = view.project(anchor.x,anchor.z,lift + (restingHome?0:Math.sin(state.time * 1.7 + i) * .12));
     tag.hidden = !p.visible;
     if (!tag.hidden) tag.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
   });
