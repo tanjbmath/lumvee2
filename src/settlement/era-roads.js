@@ -26,7 +26,7 @@ const districtIds = Object.keys(stretches);
 // upgrade can prep one patch without re-styling the district prematurely.
 export function roadStages(state) {
   const status = Object.fromEntries(districtIds.map(id=>[id,{finished:0,delivered:0}]));
-  for (const pose of state.buildings ?? []) {
+  for (const pose of [...(state.buildings??[]),...(state.storedBuildings??[])]) {
     if (Object.hasOwn(status,pose.sector)) {
       const entry=status[pose.sector];
       entry.finished=Math.max(entry.finished,rank(pose.era));
@@ -268,6 +268,14 @@ function plotCurve(id,points){
     plotCurves.set(id,{curve:route,length:route.getLength(),from:0,to:1,half:id==='beach'?.22:.38});
   }
   return plotCurves.get(id);
+}
+// Match the existing narrow coats when a reserve reaches beyond the original
+// arterial-road samples. Roofs and decorative flags never affect this choice.
+export function reserveRoadCoat({stage,park}){
+  if(stage===1)return {...stonePaving,lift:.114,paved:true};
+  if(stage===2)return {color:colors.gravel,lift:.125,paved:true};
+  if(stage>=3)return {color:park ? (stage===4?colors.spacePark:colors.park) : (stage===4?colors.space:colors.road),lift:.139,paved:true};
+  return {color:color(dirtRoadColor),lift:.085,paved:false};
 }
 const duration=7.2;
 const revealCount=(geometry,progress)=>{

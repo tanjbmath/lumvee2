@@ -1,3 +1,4 @@
+import { openReserveLots, reserveRoads, reserveScenery } from './district-reserves.js';
 import {createLandmarkPerformance,landmarkSoundMix} from './landmark-sounds.js';
 import {installLocalLaneVisual} from './local-lane-view.js';
 import {createHighlandView,ridgeBuilding} from './highland-view.js';
@@ -156,22 +157,27 @@ export async function createSettlementView(container, state, village, {showPlaye
   const laneScenery=new Map(), staticScenery=[];
   for(const item of decor){
     if(onFreightRightOfWay(item))continue;
-    const lanes=plotRoadScenery(item), key=lanes.join(',');
-    if(!key){staticScenery.push(item);continue;}
-    if(!laneScenery.has(key))laneScenery.set(key,{lanes,decor:[],group:new THREE.Group()});
+    const lanes=plotRoadScenery(item), reserve=reserveScenery(item);
+    if(!lanes.length&&!reserve.lots.length&&!reserve.roads.length){staticScenery.push(item);continue;}
+    const key=JSON.stringify([lanes,reserve.lots,reserve.roads]);
+    if(!laneScenery.has(key))laneScenery.set(key,{lanes,reserve,decor:[],group:new THREE.Group()});
     laneScenery.get(key).decor.push(item);
   }
   addInstances(scene,staticScenery,assets);
   for(const {group,decor:items} of laneScenery.values()) {
     addInstances(group,items,assets);scene.add(group);
   }
-  let sceneryPlots=null;
-  function syncLaneScenery(){
-    const key=state.ownedPlots.join();
+  let sceneryPlots=null, preparedReserves=null;
+  function syncLaneScenery(paused){
+    if(!paused||preparedReserves===null)preparedReserves={...state.reserveTiers};
+    const key=JSON.stringify([state.ownedPlots,preparedReserves]);
     if(key===sceneryPlots)return false;
     sceneryPlots=key;
     const lanes=new Set(plotRoads(state.ownedPlots).map(([id])=>id));
-    for(const item of laneScenery.values())item.group.visible=!item.lanes.some(id=>lanes.has(id));
+    const opened=new Set(openReserveLots(preparedReserves).map(lot=>lot.id));
+    const routes=new Set(reserveRoads(preparedReserves).map(road=>road.id));
+    for(const item of laneScenery.values())item.group.visible=!item.lanes.some(id=>lanes.has(id))
+      &&!item.reserve.lots.some(id=>opened.has(id))&&!item.reserve.roads.some(id=>routes.has(id));
     return true;
   }
   const railScenery=new THREE.Group();
@@ -1051,6 +1057,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate };
   }
   function syncBuildings() {
+    const placedIds=new Set(state.buildings.map(pose=>pose.id));
+    for(const [id,entry] of houses)if(!placedIds.has(id)){
+      removeOwned(entry.mesh);houses.delete(id);shadowDirty=true;incidentLayout++;
+    }
     sunmeadowMedieval=sunmeadowHasMedievalDressing(state.buildings);
     for (const pose of state.buildings) {
       let entry = houses.get(pose.id);
@@ -1186,6 +1196,38 @@ export async function createSettlementView(container, state, village, {showPlaye
     scene.add(outline);
     return [id,outline];
   }));
+  const buildableBorderMaterial=new THREE.MeshBasicMaterial({color:'#81ea68',
+    transparent:true,opacity:.99,side:THREE.DoubleSide,depthWrite:false});
+  const buildableBorder=new THREE.Mesh(new THREE.BufferGeometry(),buildableBorderMaterial);
+  buildableBorder.name='Design buildable area border';
+  buildableBorder.visible=false;
+  scene.add(buildableBorder);
+  let buildableKey='', selectedHighlight=null, selectedDesign=false;
+  function setBuildableAreas(rects=[]){
+    const regions=Array.isArray(rects)?rects.filter(rect=>Array.isArray(rect)&&rect.length===4&&rect.every(Number.isFinite)&&rect[0]<rect[1]&&rect[2]<rect[3]):[];
+    const key=JSON.stringify(regions);
+    if(key===buildableKey)return;
+    buildableKey=key;
+    const vertices=[];
+    function edge(ax,az,bx,bz){
+      const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(len/.34));
+      const sx=-dz/len*.092,sz=dx/len*.092;
+      const put=(x,z)=>vertices.push(x,elevation(x,z)+.19,z);
+      for(let i=0;i<steps;i++){
+        const t=i/steps,u=(i+1)/steps,x=ax+t*dx,z=az+t*dz,nx=ax+u*dx,nz=az+u*dz;
+        put(x+sx,z+sz);put(x-sx,z-sz);put(nx+sx,nz+sz);
+        put(x-sx,z-sz);put(nx-sx,nz-sz);put(nx+sx,nz+sz);
+      }
+    }
+    for(const [l,r,t,b] of regions){
+      edge(l,t,r,t);edge(r,t,r,b);edge(r,b,l,b);edge(l,b,l,t);
+    }
+    buildableBorder.geometry.dispose();
+    buildableBorder.geometry=new THREE.BufferGeometry();
+    buildableBorder.geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    buildableBorder.visible=regions.length>0;
+    setSelection(selectedHighlight,selectedDesign);
+  }
   let preview = null, previewPose=null;
   const footprintMat = new THREE.MeshBasicMaterial({ color: '#8af087', transparent: true, opacity: .47, depthWrite: false });
   const previewFoot = new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2), footprintMat);
@@ -1193,10 +1235,11 @@ export async function createSettlementView(container, state, village, {showPlaye
   scene.add(previewFoot);
 
   function setSelection(id, design) {
+    selectedHighlight=id; selectedDesign=design;
     dirty = true;
     const inspectingLand = Object.hasOwn(landPlots,id);
     for (const [key, outline] of Object.entries(highlights)) {
-      outline.visible = key === id || (inspectingLand && Object.hasOwn(landPlots,key));
+      outline.visible = !buildableBorder.visible && (key === id || (inspectingLand && Object.hasOwn(landPlots,key)));
       outline.material.opacity = key !== id ? .22 : design ? .92 : inspectingLand ? .77 : .3;
     }
   }
@@ -1580,10 +1623,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     dirty = false;
     baseTime = state.time;
     syncBuildings();
-    if(syncLaneScenery())shadowDirty=true;
+    if(syncLaneScenery(!dt))shadowDirty=true;
     if(roads.sync(state,!reduceMotion.matches)){shadowDirty=true;roadTask=pavingScene(state);}
     syncRoadCrew(dt);
-    if(doorstepLanes.sync(state,!reduceMotion.matches,incidentLayout*32+state.ownedPlots.length,!dt))shadowDirty=true;
+    if(doorstepLanes.sync(state,!reduceMotion.matches,incidentLayout+":"+state.ownedPlots.join(",")+":"+JSON.stringify(state.reserveTiers??{}),!dt))shadowDirty=true;
     if(dt)syncDoorstepCrew(dt);
     syncPlayerAvatar();
     syncSanta(dt);
@@ -2000,7 +2043,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
   return { loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setSelection, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetCamera, lookToOwlcrest, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };

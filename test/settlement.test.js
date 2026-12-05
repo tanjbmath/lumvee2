@@ -178,7 +178,7 @@ test('the expanded map migrates existing saves with their placements, citizens a
   }];
   legacy.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(legacy));
-  assert.equal(restored.version,7);
+  assert.equal(restored.version,8);
   assert.equal(restored.time,legacy.time);
   assert.equal(restored.gold,legacy.gold);
   assert.deepEqual(restored.buildings.slice(0,legacy.buildings.length),legacy.buildings);
@@ -249,7 +249,7 @@ test('seven-district saves add Willowrest without replacing paid work or resetti
   prior.citizens = [{ id:'moss', x:-12,z:-7,facing:.4,phase:'carry',elapsed:4,duration:0,round:3 }];
   prior.nextId = 2;
   const restored = decodeSettlement(JSON.stringify(prior));
-  assert.equal(restored.version,7);
+  assert.equal(restored.version,8);
   assert.equal(restored.gold,prior.gold);
   assert.equal(restored.time,prior.time);
   assert.equal(restored.forestMilestoneFloor,prior.forestMilestoneFloor);
@@ -522,18 +522,18 @@ test('an established district can draw construction, recruitment or an in-place 
   assert.equal(restored.districts.industry.level,state.districts.industry.level + 1);
 });
 
-test('the Gold store requires owned land and saves paid landmarks until placement', () => {
+test('the Gold store allows district land and saves paid landmarks until placement', () => {
   const state = ample();
   state.gold = 24000;
-  assert.deepEqual(storeBuildSites(state,'trailStone'),[]);
-  assert.equal(buyStoreItem(state,'trailStone'),false);
+  const districtSites = storeBuildSites(state,'trailStone');
+  assert.deepEqual(districtSites.map(pose=>pose.sector),Object.keys(sectors));
   assert.equal(state.gold,24000);
   assert.equal(buyPlot(state,'beach'),true);
   assert.equal(buyPlot(state,'bridgewood'),true);
   const village = createCitizens(state,noIllness);
   const trailSites = storeBuildSites(state,'trailStone');
   const trail = trailSites.find(pose=>pose.sector === 'beach');
-  assert.deepEqual(trailSites.map(pose=>pose.sector),['beach','bridgewood']);
+  assert.deepEqual(trailSites.map(pose=>pose.sector),['beach','bridgewood',...Object.keys(sectors)]);
   assert.equal(state.gold,9000);
   assert.deepEqual(village.bonuses,{walking:1,crops:1});
   assert.equal(placeStoreItem(state,'trailStone',trail),null);
@@ -543,7 +543,7 @@ test('the Gold store requires owned land and saves paid landmarks until placemen
   assert.deepEqual(townBonuses(state),{walking:1,crops:1});
   const restored = decodeSettlement(JSON.stringify(state));
   assert.deepEqual(restored.unplacedLandmarks,['trailStone']);
-  assert.equal(placeStoreItem(restored,'trailStone',{...trail,sector:'residential',x:17.9,z:-11.8}),null);
+  assert.equal(placeStoreItem(restored,'trailStone',{...trail,sector:'residential',x:12.2,z:-7.4}),null);
   assert.equal(placeStoreItem(restored,'trailStone',{...trail,sector:'pineRidge'}),null);
   assert.equal(placeStoreItem(restored,'trailStone',{...trail,x:500}),null);
   assert.deepEqual(placeStoreItem(restored,'trailStone',trail),trail);
@@ -580,7 +580,7 @@ test('existing landmarks keep their saved placements and can be moved onto extra
   assert.deepEqual(state.buildings.at(-1),landmark);
   assert.equal(townBonuses(state).walking,1.08);
   assert.equal(buyStoreItem(state,'trailStone'),false);
-  assert.match(placementProblem(landmark,occupied(state),state.ownedPlots),/extra plot/);
+  assert.ok(storeBuildSites(state,'trailStone').some(pose=>pose.sector==='residential'));
   state.ownedPlots.push('eastgate');
   assert.equal(storeBuildSites(state,'trailStone')[0].sector,'eastgate');
 });

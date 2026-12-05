@@ -1,3 +1,4 @@
+import { reserveRoadCoat } from './era-roads.js';
 import * as THREE from 'three';
 import {laneChanges,laneLayoutStamp,laneOpenGround,localLaneHalfWidth,localLaneNetwork} from './local-lanes.js';
 
@@ -42,13 +43,14 @@ function buildBatch(parent,pieces,surfaceAt,elevation){
       }
     }
   }
-  for(const {a,b,origin,along} of pieces){
+  for(const {a,b,origin,along,reserveTrunk} of pieces){
     root=origin;
-    if(!coats.has(root))coats.set(root,surfaceAt(root));
+    if(!coats.has(root))coats.set(root,root.reservePaint?reserveRoadCoat(root.reservePaint):surfaceAt(root));
     coat=coats.get(root);
     tint=coat.mortar??coat.color;
     tileLift=0;
-    band(a,b,localLaneHalfWidth);
+    const halfWidth=reserveTrunk?.51:localLaneHalfWidth;
+    band(a,b,halfWidth);
     if(coat.stones){
       const span=.59,gap=.054,len=Math.hypot(b.x-a.x,b.z-a.z),from=along-len;
       const sample=d=>({x:a.x+(b.x-a.x)*(d-from)/len,z:a.z+(b.z-a.z)*(d-from)/len});
@@ -57,7 +59,7 @@ function buildBatch(parent,pieces,surfaceAt,elevation){
         const start=Math.max(from,k*span+gap/2),end=Math.min(along,(k+1)*span-gap/2);
         if(end-start<.036)continue;
         tint=coat.stones[k%coat.stones.length]??coat.color;
-        band(sample(start),sample(end),localLaneHalfWidth-.042,false);
+        band(sample(start),sample(end),halfWidth-.042,false);
       }
     }
     steps.push(vertices.length/3);
@@ -118,7 +120,7 @@ export function installLocalLaneVisual(scene,scenery,elevation,roads){
       for(const step of laneChanges(prior,next)){
         const {id,added,shared}=step;
         if(!step.removed.length&&!added.length){
-          if(!newCoats)continue;
+          if(!newCoats&&step.stage===step.previousStage)continue;
           if(active.has(id)){restyle.add(id);continue;}
         }
         clear(id);

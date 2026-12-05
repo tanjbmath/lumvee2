@@ -42,12 +42,12 @@ export function bindVisits({root,view,state,village,dialog,setDialog,notice,canA
     approval(){if(menuOpen&&dialog.open)dialog.close();},
     avatar:getAvatar,
     visitorAvatar(cosmetics,seed){return guest={cosmetics,seed,startedAt:state.time};},
-    scene(){
+    scene(options){
       if(guest){
         const key=visitWalkKey(state);
         if(key!==guestLayout){guestLayout=key;guestWalk=createVisitWalk(state,guest);}
       }
-      return publicScene(state,village,canAct());
+      return publicScene(state,village,canAct(),options);
     },
     intent(data){
       if(!canAct())return;

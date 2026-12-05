@@ -3,6 +3,7 @@ import { sectors, startingBuildings } from './definitions.js';
 import { hasIndustrialModel, hasMedievalModel, hasModernModel, hasSpaceModel, industrialEra, isIndustrialOrLater, isModernOrLater, medievalEra, modernEra, spaceEra, spaceSite } from './building-eras.js';
 import { modernDiscoveries, modernDiscoveryKind } from './modern-discoveries.js';
 
+const collectedBuildings = state => [...state.buildings,...(state.storedBuildings??[])];
 const districtIds = Object.keys(sectors);
 const originalDistricts = new Set(startingBuildings.map(building => building.sector));
 
@@ -57,7 +58,7 @@ export const districtEras = Object.freeze([medievalEra,industrialEra,modernEra,s
 const eraAtLeast = (pose,era) => districtEras.indexOf(pose.era) >= districtEras.indexOf(era);
 
 export function districtEnteredEra(state,sector,era){
-  return state.buildings.some(pose=>pose.sector===sector && eraAtLeast(pose,era)
+  return collectedBuildings(state).some(pose=>pose.sector===sector && eraAtLeast(pose,era)
     && (pose.era===medievalEra?hasMedievalModel(pose.kind):pose.era===spaceEra?spaceSite(pose):hasIndustrialModel(pose.kind)));
 }
 
@@ -70,7 +71,7 @@ export function eraEntry(state,sector,era){
 
 export function districtMedievalProgress(state,sector){
   const sites=state.buildings.filter(p=>p.sector===sector && hasMedievalModel(p.kind));
-  const converted=sites.filter(p=>eraAtLeast(p,medievalEra)).length;
+  const converted=collectedBuildings(state).filter(p=>p.sector===sector && hasMedievalModel(p.kind) && eraAtLeast(p,medievalEra)).length;
   const localReady=(converted>0 || forestProgress(state).ready);
   return {sites,converted,localReady,ready:localReady && eraEntry(state,sector,medievalEra).allowed,
     first:sites.find(p=>!p.era)};
@@ -84,7 +85,7 @@ const firstIndustrialSite = {
 
 export function districtIndustrialProgress(state,sector) {
   const sites = state.buildings.filter(pose=>pose.sector===sector && hasIndustrialModel(pose.kind));
-  const converted = sites.filter(pose=>isIndustrialOrLater(pose.era)).length;
+  const converted = collectedBuildings(state).filter(p=>p.sector===sector && hasIndustrialModel(p.kind) && isIndustrialOrLater(p.era)).length;
   const older = sites.filter(pose=>hasMedievalModel(pose.kind) && !eraAtLeast(pose,medievalEra));
   const localReady = sites.length>0 && !older.length && state.districts[sector].level>=industrialDistrictLevel
     && districtEnteredEra(state,sector,medievalEra);
@@ -106,7 +107,7 @@ export function districtModernProgress(state,sector) {
   const supported = industry.filter(pose=>hasModernModel(pose.kind));
   const sites = [...order.flatMap(kind=>supported.filter(pose=>pose.kind===kind)),
     ...supported.filter(pose=>!order.includes(pose.kind))];
-  const converted = sites.filter(pose=>isModernOrLater(pose.era)).length;
+  const converted = collectedBuildings(state).filter(p=>p.sector===sector && hasModernModel(p.kind) && hasIndustrialModel(p.kind) && isModernOrLater(p.era)).length;
   const goals = [
     {label:'Modern-ready site',current:Number(sites.length>0),target:1},
     {label:'District sites rebuilt for the Industrial era',current:industrialCount,target:industry.length},
@@ -122,7 +123,7 @@ export const spaceReadiness = Object.freeze({townTypes:36, districtTypes:3});
 export function townSpaceProgress(state) {
   const districtCounts=Object.fromEntries(districtIds.map(id=>[id,new Set()]));
   const kinds=new Set();
-  for (const pose of state.buildings) {
+  for (const pose of collectedBuildings(state)) {
     if(!hasSpaceModel(pose.kind) || !isModernOrLater(pose.era) || !Object.hasOwn(districtCounts,pose.sector))continue;
     districtCounts[pose.sector].add(pose.kind);
     kinds.add(pose.kind);
@@ -136,7 +137,7 @@ export function townSpaceProgress(state) {
 
 export function districtSpaceProgress(state,sector,town=townSpaceProgress(state)) {
   const sites=state.buildings.filter(p=>p.sector===sector && hasSpaceModel(p.kind));
-  const converted=sites.filter(p=>spaceSite(p)).length;
+  const converted=collectedBuildings(state).filter(p=>p.sector===sector && spaceSite(p)).length;
   const remaining=sites.filter(p=>p.era===modernEra);
   const anchor=modernSiteOrder[sector]?.[0];
   const localReady=sites.length>0 && (converted>0 || town.ready && sites.every(p=>isModernOrLater(p.era)));
@@ -149,9 +150,9 @@ export const spaceLandmarkMilestones=Object.freeze({
 });
 
 export function spaceLandmarkProgress(state,sector,local=districtSpaceProgress(state,sector)) {
-  if(local.first || new Set(local.sites.filter(spaceSite).map(p=>p.kind)).size<3)return [];
-  const townTypes=new Set(state.buildings.filter(spaceSite).map(p=>p.kind)).size;
-  const taken=new Set([...state.buildings.map(p=>p.kind),...state.jobs.map(j=>j.pose.kind)]);
+  if(local.first || new Set(collectedBuildings(state).filter(p=>p.sector===sector && spaceSite(p)).map(p=>p.kind)).size<3)return [];
+  const townTypes=new Set(collectedBuildings(state).filter(spaceSite).map(p=>p.kind)).size;
+  const taken=new Set([...collectedBuildings(state).map(p=>p.kind),...state.jobs.map(j=>j.pose.kind)]);
   return (spaceLandmarksByDistrict[sector]??[]).flatMap(kind=>{
     const {tier}=spaceLandmarks[kind],{eligible,guaranteed}=spaceLandmarkMilestones[tier];
     return townTypes>=eligible&&!taken.has(kind) ? [{kind,tier,guaranteed:townTypes>=guaranteed}] : [];
@@ -162,12 +163,12 @@ export function spaceLandmarkProgress(state,sector,local=districtSpaceProgress(s
 // lucky early discovery. A steady player gets a guaranteed local reveal.
 export function modernDiscoveryProgress(state,sector,local=districtModernProgress(state,sector)) {
   const kind=modernDiscoveryKind[sector];
-  if(!kind || local.first || !local.converted || state.buildings.some(p=>p.kind===kind)
+  if(!kind || local.first || !local.converted || collectedBuildings(state).some(p=>p.kind===kind)
     || state.jobs.some(job=>job.pose.kind===kind))return null;
-  const localTypes=new Set(local.sites.filter(p=>isModernOrLater(p.era)).map(p=>p.kind));
+  const localTypes=new Set(collectedBuildings(state).filter(p=>p.sector===sector && hasModernModel(p.kind) && hasIndustrialModel(p.kind) && isModernOrLater(p.era)).map(p=>p.kind));
   const advanced=modernDiscoveries[kind].advanced===true;
   if(localTypes.size<(advanced?4:3))return null;
-  const modernSites=state.buildings.filter(p=>isModernOrLater(p.era) && hasIndustrialModel(p.kind));
+  const modernSites=collectedBuildings(state).filter(p=>isModernOrLater(p.era) && hasIndustrialModel(p.kind));
   const districts=new Set(modernSites.map(p=>p.sector));
   const townTypes=new Set(modernSites.map(p=>p.kind));
   // Late projects ask for broader, distinct city development, not a streak,

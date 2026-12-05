@@ -18,14 +18,14 @@ export function createVisitSession(hooks,env={}){
   const getPeer=env.loadPeer??loadPeer, now=env.now??(()=>performance.now());
   const bytes=env.randomBytes??(()=>crypto.getRandomValues(new Uint8Array(10)));
   let peer=null,conn=null,role=null,stage='idle',code='',token=0,lastPacket=0,lastSent='',lastSend=0,timer=null,timeout=null;
-  let allow=intentLimiter(),pendingAvatar=null;
+  let allow=intentLimiter(),pendingAvatar=null,reserveLayout=false;
   const status=()=>({role,stage,code});
   const notify=()=>hooks.status?.(status());
   function clearDeadline(){clearTimeout(timeout);timeout=null;}
   function setDeadline(ms,msg){clearDeadline();timeout=setTimeout(()=>stop(msg),ms);}
   function stop(reason=''){
     const was=role;token++;clearDeadline();clearInterval(timer);timer=null;
-    const old=peer,c=conn;peer=conn=null;role=null;stage='idle';code='';lastSent='';lastSend=0;pendingAvatar=null;
+    const old=peer,c=conn;peer=conn=null;role=null;stage='idle';code='';lastSent='';lastSend=0;pendingAvatar=null;reserveLayout=false;
     try{c?.close();}catch{}try{old?.destroy();}catch{}
     notify();hooks.ended?.(was,reason);
   }
@@ -35,7 +35,7 @@ export function createVisitSession(hooks,env={}){
   }
   function resetHost(reason=''){
     if(role!=='host')return stop(reason);
-    clearDeadline();const c=conn;conn=null;stage='hosting';lastSent='';lastSend=0;pendingAvatar=null;allow=intentLimiter();
+    clearDeadline();const c=conn;conn=null;stage='hosting';lastSent='';lastSend=0;pendingAvatar=null;reserveLayout=false;allow=intentLimiter();
     try{c?.close();}catch{}notify();if(reason)hooks.message?.(reason);
   }
   function heartbeat(){
@@ -43,7 +43,7 @@ export function createVisitSession(hooks,env={}){
     if(now()-lastPacket>stale){role==='host'?resetHost('Visitor disconnected.'):stop('Host disconnected.');return;}
     if(role==='host'){
       try{
-        const frame=hooks.scene();
+        const frame=hooks.scene({reserveLayout});
         const key=JSON.stringify(frame);
         // Throttle scene updates; during a pause send only a periodic heartbeat.
         // Avoid building a queue of outdated scene snapshots on slow connections.
@@ -60,7 +60,7 @@ export function createVisitSession(hooks,env={}){
     c.on('open',()=>{
       if(!current())return;
       if(host){stage='handshake';setDeadline(deadline,'Visitor handshake timed out.');}
-      else{stage='waiting';setDeadline(approvalDeadline,'Host approval timed out.');const avatar=readAvatarLook(hooks.avatar?.());send('hello',avatar?{avatar}:{});}
+      else{stage='waiting';setDeadline(approvalDeadline,'Host approval timed out.');const avatar=readAvatarLook(hooks.avatar?.());send('hello',avatar?{avatar,reserveLayout:1}:{reserveLayout:1});}
       notify();
     });
     c.on('data',raw=>{
@@ -71,6 +71,7 @@ export function createVisitSession(hooks,env={}){
       if(host){
         if(stage==='handshake'&&data.type==='hello'){
           pendingAvatar=readAvatarLook(data.avatar);
+          reserveLayout=data.reserveLayout===1;
           stage='approval';setDeadline(approvalDeadline,'Visitor request expired.');notify();hooks.approval?.();return;
         }
         if(stage==='connected'){

@@ -1,3 +1,4 @@
+import { openReserveLots, reserveRoads, reserveScenery } from './district-reserves.js';
 import {buildAreas,landPlots,sectors,settlementBounds,freightRail,riverAt,riverHalfWidth,distance} from './definitions.js';
 import {entrance,fieldSpots,footprint,makeNavigation,roadDistance,roadPaths,branchRoadPaths,fixedBranchIndices} from './layout.js';
 import {plotRoads,plotRoadScenery} from './plot-roads.js';
@@ -15,7 +16,7 @@ const within=(p,[l,r,t,b],margin=0)=>p.x>=l-margin&&p.x<=r+margin&&p.z>=t-margin
 const lerp=(a,b,t)=>({x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z)});
 const isGround=p=>Math.abs(p.x-riverAt(p.z))>=riverHalfWidth(p.z)+half
   &&(p.x<freightRail.start-.5||p.x>freightRail.exit+.5||Math.abs(p.z-freightRail.z)>=1.25);
-const sceneryLanes=new WeakMap();
+const sceneryLanes=new WeakMap(), sceneryReserves=new WeakMap();
 const excluded=new Set(['lanternPost']);
 const blockers=new Set(['pine','treeLarge','treeSmall','mountain','rockTall','rock','fence']);
 const physical=state=>[...state.buildings,...state.jobs.filter(job=>!job.upgrade).map(job=>job.pose)];
@@ -78,8 +79,8 @@ function gapToSegment(p,a,b){
   const t=Math.max(0,Math.min(1,((p.x-a.x)*x+(p.z-a.z)*z)/den));
   return Math.hypot(p.x-a.x-t*x,p.z-a.z-t*z);
 }
-function zoneRouter(id,nav,roads,scenery,blocks,activePlotLanes){
-  const bounds=buildAreas[id].bounds,l=Math.max(settlementBounds.left,bounds[0]-searchMargin),
+function zoneRouter(id,bounds,nav,roads,scenery,blocks,activePlotLanes){
+  const l=Math.max(settlementBounds.left,bounds[0]-searchMargin),
     r=Math.min(settlementBounds.right,bounds[1]+searchMargin),top=Math.max(settlementBounds.top,bounds[2]-searchMargin),
     bottom=Math.min(settlementBounds.bottom,bounds[3]+searchMargin);
   const left=Math.ceil(l/step),up=Math.ceil(top/step),w=Math.floor(r/step)-left+1,h=Math.floor(bottom/step)-up+1;
@@ -250,20 +251,34 @@ export function localLaneNetwork(state,scenery=[],cache=new Map()){
   const activePlotLanes=new Set(plots.map(([id])=>id));
   const plotRoots=plots.flatMap(([, , , path])=>sample(path,1.75,'plot'));
   const zones={}, routes={};
-  for(const [id,spec] of Object.entries(buildAreas)){
-    const poses=state.buildings.filter(p=>p.sector===id&&!excluded.has(p.kind));
+  const openedLots=openReserveLots(state.reserveTiers);
+  const openedRoads=reserveRoads(state.reserveTiers);
+  const ids=new Set(openedLots.map(lot=>lot.id)), roadIds=new Set(openedRoads.map(road=>road.id));
+  const reserveStamp=JSON.stringify(state.reserveTiers??{});
+  const clearScenery=openedLots.length ? scenery.filter(item=>{
+    let occupied=sceneryReserves.get(item);
+    if(!occupied){occupied=reserveScenery(item);sceneryReserves.set(item,occupied);}
+    return !occupied.lots.some(id=>ids.has(id))&&!occupied.roads.some(id=>roadIds.has(id));
+  }):scenery;
+  const districtStage=Object.fromEntries(Object.keys(sectors).map(id=>[id,0]));
+  for(const pose of [...state.buildings,...(state.storedBuildings??[])])if(Object.hasOwn(districtStage,pose.sector))districtStage[pose.sector]=Math.max(districtStage[pose.sector],grade(pose.era));
+  const paint=sector=>({stage:districtStage[sector]??0,park:sector==='agriculture'||sector==='environment'});
+  const allAreas=[...Object.entries(buildAreas),...openedLots.map(lot=>[lot.id,lot])];
+  for(const [id,spec] of allAreas){
+    const sector=spec.sector??id, tier=spec.tier;
+    const poses=state.buildings.filter(p=>p.sector===sector&&(p.reserve||undefined)===tier&&!excluded.has(p.kind));
     if(!poses.length)continue;
     const ownsPlot=Object.hasOwn(landPlots,id);
     if(ownsPlot&&!state.ownedPlots.includes(id))continue;
-    const roots=ownsPlot
-      ?plots.filter(([,areas])=>areas.includes(id)).flatMap(([, , ,path])=>sample(path,1.53,'plot'))
-      :[...baseRoots,...plotRoots];
+    const roots=tier ? openedRoads.flatMap(({points,sector})=>sample(points,1.12,'reserve').map(p=>({...p,reservePaint:paint(sector)})))
+      : ownsPlot ? plots.filter(([,areas])=>areas.includes(id)).flatMap(([, , ,path])=>sample(path,1.53,'plot'))
+      : [...baseRoots,...plotRoots];
     if(!roots.length)continue;
     const blockers=blocks.filter(p=>within(p,spec.bounds,searchMargin+7));
-    const signature=JSON.stringify([state.ownedPlots,blockers.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.era])]);
+    const signature=JSON.stringify([state.ownedPlots,tier && [reserveStamp,districtStage],blockers.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.era,p.reserve])]);
     const saved=cache.get(id);
     if(saved?.signature===signature){zones[id]=saved.zone;Object.assign(routes,saved.routes);continue;}
-    const router=zoneRouter(id,nav,roots,scenery,blockers,activePlotLanes),localRoutes={};
+    const router=zoneRouter(sector,spec.bounds,nav,roots,tier?clearScenery:scenery,blockers,activePlotLanes),localRoutes={};
     const approaches=[];
     const stage=poses.reduce((rank,p)=>Math.max(rank,grade(p.era)),0),surface=id==='agriculture'||id==='environment'||ownsPlot?'garden':'lane';
     const edges=new Map();zones[id]={stage,surface,edges};
@@ -283,6 +298,18 @@ export function localLaneNetwork(state,scenery=[],cache=new Map()){
     }
     connectEnds(id,localRoutes,edges,router.safe,spec.bounds);
     cache.set(id,{signature,zone:zones[id],routes:localRoutes});
+  }
+  // Put trunks in their own zones (never attached to a single building),
+  // so scenery and roads stay after that building moves into Storage.
+  for(const {id,points,sector} of openedRoads){
+    const key='approach:'+id, stage=districtStage[sector]??0, edges=new Map();
+    zones[key]={stage,surface:'reserve',edges};
+    const trace=points.flatMap(([x,z],i)=>i===0?[{x,z}]:sample([points[i-1],[x,z]],.62,'reserve').filter((_,j)=>j>0));
+    const origin={...trace[0],reservePaint:paint(sector)}, lengths=runLengths(trace);
+    for(let i=1;i<trace.length;i++){
+      const a=trace[i-1],b=trace[i];
+      edges.set(roadKey(key,a,b),{a,b,origin,along:lengths[i],users:[],reserveTrunk:true});
+    }
   }
   return {zones,routes};
 }
@@ -307,5 +334,5 @@ export function laneOpenGround(state){
 
 export function laneLayoutStamp(state){
   const phases=state.jobs.filter(job=>!job.upgrade).map(({pose})=>[pose.id,pose.x,pose.z,pose.angle,pose.kind]);
-  return JSON.stringify([state.ownedPlots,state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.sector,p.era]),phases]);
+  return JSON.stringify([state.ownedPlots,state.reserveTiers??{},state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.sector,p.era,p.reserve]),phases]);
 }

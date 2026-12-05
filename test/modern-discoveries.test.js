@@ -66,14 +66,16 @@ test('a mature town can build each unique Civic discovery on Easy with an unluck
   assert.throws(()=>decodeSettlement(JSON.stringify(corrupt)),/Invalid Forest Epoch save/);
 });
 
-test('a full district falls back to ordinary progression without consuming a discovery',()=>{
+test('a full core district opens the next reserve for an eligible discovery',()=>{
   const state=snapshot('modern');
   assert.equal(modernDiscoveryProgress(state,'industry').guaranteed,true);
   fund(state,'industry');
   const job=build(state,'industry',.999);
-  assert.ok(job.upgrade);
-  assert.notEqual(job.pose.kind,'solarWorkshop');
-  assert.ok(!state.discoveries.includes('solarWorkshop'));
+  assert.equal(job.upgrade,false);
+  assert.equal(job.pose.kind,'solarWorkshop');
+  assert.equal(job.pose.reserve,1);
+  assert.equal(state.reserveTiers.industry,1);
+  assert.ok(!state.discoveries.includes('solarWorkshop'),'Only completion records the discovery');
 });
 
 test('the second wave appears later without requiring a lucky first-wave discovery',()=>{

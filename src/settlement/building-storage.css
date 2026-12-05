@@ -1,0 +1,52 @@
+#settlement .building-storage-panel {
+  box-sizing:border-box; position:absolute; left:50%; bottom:max(83px,calc(env(safe-area-inset-bottom) + 65px));
+  translate:-50% 0; z-index:3; width:min(685px,calc(100% - 96px)); max-height:55dvh; overflow:auto;
+  padding:11px 14px; border:1px solid #a5805d; border-radius:15px 17px 16px 13px;
+  background:var(--alder-paper,#fff0d3); color:#384630; box-shadow:var(--alder-board,0 4px #967753);
+  pointer-events:auto; touch-action:auto;
+}
+#settlement .building-storage-panel header { display:flex; justify-content:space-between; align-items:center; gap:7px; }
+#settlement .building-storage-panel h2 { margin:0; font:600 1.32rem/1.1 var(--display); }
+#settlement .building-storage-panel .storage-heading { display:flex; align-items:center; gap:9px; }
+#settlement .building-storage-panel .storage-heading span { color:#5c4a37; font-size:.75rem; }
+#settlement .building-storage-panel .storage-controls {display:flex; align-items:center; gap:6px;}
+#settlement .building-storage-panel :is(.storage-controls button,.storage-tab) { min-height:44px; }
+#settlement .building-storage-panel .panel-dismiss { color:#53402f; background:#ecdbb7; }
+#settlement .building-storage-panel .panel-dismiss:hover {background:#e5ca95}
+#settlement .building-storage-panel :is(.storage-tabs,.storage-items) {
+  display:flex; gap:7px; overflow:auto; padding:4px 1px 7px; touch-action:pan-x; scroll-padding-inline:5px;
+  scrollbar-width:thin;
+}
+#settlement .building-storage-panel .storage-tabs { margin:5px 0 2px; border-bottom:1px solid #d6c098; }
+#settlement .building-storage-panel .storage-tab {
+  flex:none; border:1px solid #c5ad80; border-radius:9px; background:#f1dfb7; color:#384630;
+  font:600 .86rem var(--display); padding:5px 10px; white-space:nowrap;
+}
+#settlement .building-storage-panel .storage-tab[aria-pressed="true"] { background:#435c40; color:#fff5d7; border-color:#39513a; }
+#settlement .building-storage-panel .storage-tab small {display:block; font:700 .63rem var(--body,sans-serif);}
+#settlement .building-storage-panel .storage-item {
+  flex:0 0 171px; display:grid; grid-template-columns:55px 1fr; align-items:center; gap:7px; text-align:left;
+  padding:6px; border:1px solid #ceb98c; border-radius:10px; background:#fff7e1; color:#384630; min-height:75px;
+  box-shadow:0 2px #d5bd91; white-space:normal;
+}
+#settlement .building-storage-panel .storage-item:hover {background:#fff9ec;border-color:#72906a}
+#settlement .building-storage-panel .storage-item :is(img,.storage-art) {
+  width:55px;height:57px;object-fit:contain;border-radius:7px; background:#e5ebcb;
+}
+#settlement .building-storage-panel .storage-art { display:grid; place-items:center; }
+#settlement .building-storage-panel .storage-art svg { width:32px;height:32px; }
+#settlement .building-storage-panel .storage-item strong {display:block;font:600 .92rem/1.1 var(--display);}
+#settlement .building-storage-panel .storage-item small {display:block;font-size:.68rem;line-height:1.16;margin-top:3px;color:#5b5441;}
+#settlement .building-storage-panel :is(.storage-item,.storage-tab,.panel-dismiss):focus-visible {outline:2px solid #30586e;outline-offset:-3px;}
+#settlement .building-storage-panel .storage-note {font-size:.77rem; color:#5a5741; margin:4px 0 0;}
+#settlement .storage-open {min-height:44px; margin-top:7px; padding-inline:8px}
+#settlement .storage-open svg {width:19px;height:19px}
+#settlement .building-edit-controls .store-selected {display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;justify-content:space-between;margin-top:6px;}
+#settlement .building-edit-controls .store-selected .text-btn {min-height:44px;}
+#settlement .building-edit-controls .store-selected strong {font:600 .88rem var(--display); color:#fff2cd;}
+#settlement .building-edit-controls .store-selected .store-block {font-size:.72rem;color:#ffe0ad;line-height:1.2;}
+@media(max-width:740px){
+  #settlement .building-storage-panel {width:calc(100% - 18px);bottom:max(72px,calc(env(safe-area-inset-bottom) + 57px));padding:8px 9px;}
+  #settlement .building-storage-panel .storage-item {flex-basis:114px;grid-template-columns:1fr;gap:3px;}
+  #settlement .building-storage-panel .storage-item :is(img,.storage-art) {width:100%;height:55px;}
+}

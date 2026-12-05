@@ -922,6 +922,14 @@ export function createCitizens(state, random = Math.random) {
     welcomeRecruits();
     for (const person of people) {
       person.path = null;
+      if(person.placeId && !byId(person.placeId)){
+        // Storage empties a site before Play resumes. Resume the citizen at
+        // nearby walkable ground, without finishing the interrupted activity.
+        Object.assign(person,nav.project(person));
+        person.resume=null;
+        finish(person);
+        continue;
+      }
       if(fishingPhases.includes(person.phase)){
         Object.assign(person,nav.project(person));
         if(person.phase==='fishDrop'&&movedId===person.placeId)phase(person,'fishCarry');
