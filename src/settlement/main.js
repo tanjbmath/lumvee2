@@ -6,6 +6,8 @@ import './style.css';
 import '../toy-ui.css';
 import './alderbrook-ui.css';
 import './avatar-store.css';
+import './landmark-store.css';
+import { groupedLandmarks, landmarkCategories } from './landmark-catalog.js';
 import { adviceTopic, advise } from './advisor.js';
 import { rowanPath, rowanPathLine } from './rowan-path.js';
 import { createCitizens } from './citizens.js';
@@ -376,7 +378,7 @@ async function purchasePlotItem(id, owned) {
 
 function setDesign(enabled) {
   if(placementPending)return;
-  if (enabled) {clearCitizen();view.cancelEventCamera();closeSkyNote();stopFiddlerTune();}
+  if (enabled) {clearCitizen();view.cancelEventCamera();closeSkyNote();stopFiddlerTune();worldSounds.stop();}
   else layoutUndo = null;
   design = enabled;
   if (!design) cancelDraft(false);
@@ -581,6 +583,7 @@ function setDialog(html, embedded = false) {
   el('dialog-content').innerHTML = html;
   dialog.classList.toggle('quiz-frame',embedded);
   if (!dialog.open) {
+    worldSounds.stop();
     wasDesign = design;
     dialog.showModal();
     updateFirstPlay();
@@ -588,7 +591,7 @@ function setDialog(html, embedded = false) {
 }
 
 const wardrobeSections = {headwear:'Hats',outfit:'Tops',bottom:'Bottoms',accessory:'Capes & packs',handheld:'Handhelds',emblem:'Badges'};
-let wardrobeSlot='headwear';
+let wardrobeSlot='headwear', landmarkFilter='all';
 const avatarPictures = Object.fromEntries(Object.entries(import.meta.glob('../assets/settlement/citizen-wardrobe/*.webp',
   {eager:true,query:'?url',import:'default'})).map(([path,url])=>[path.split('/').at(-1).replace('.webp',''),url]));
 function goldTabs(tab) {
@@ -612,22 +615,37 @@ function openGoldStore(tab='landmarks') {
   if(tab==='avatar'){openAvatarStore();return;}
   const owned = new Set(state.buildings.map(pose=>pose.kind));
   const pending = new Set(state.unplacedLandmarks);
-  const catalog=Object.entries(goldStore).sort(([,a],[,b])=>a.price-b.price);
+  const card=([kind,{price,effect}])=>`
+    <button class="store-card" type="button" data-store-item="${kind}">
+      <img src="${storePictures[kind]}" alt="" width="384" height="288" loading="lazy">
+      <strong>${buildings[kind].name}</strong>
+      <small>${owned.has(kind) ? 'Placed' : pending.has(kind) ? 'Ready to place' : `${count(price)} Gold`}</small>
+      <span class="store-card-effect">${effect}</span>
+    </button>`;
   setDialog(`
     <h2 id="dialog-title">Gold Store</h2>
     ${goldTabs('landmarks')}
     <div class="store-balance">${symbol('coin')} ${count(state.gold)} Gold</div>
     <p class="store-perk-note">Perks begin when placed. Extra perks of the same type add a smaller boost.</p>
-    <div class="store-list">${catalog.map(([kind,{price,effect}])=>`
-      <button class="store-card" type="button" data-store-item="${kind}">
-        <img src="${storePictures[kind]}" alt="" width="384" height="288" loading="lazy">
-        <strong>${buildings[kind].name}</strong>
-        <small>${owned.has(kind) ? 'Placed' : pending.has(kind) ? 'Ready to place' : `${count(price)} Gold`}</small>
-        <span class="store-card-effect">${effect}</span>
-      </button>`).join('')}</div>`);
+    <div class="landmark-filters" role="group" aria-label="Landmark categories">
+      ${[{id:'all',label:'All'},...landmarkCategories].map(({id,label})=>`
+        <button class="landmark-filter" type="button" data-landmark-filter="${id}" aria-pressed="${id===landmarkFilter}">${label}</button>`).join('')}
+    </div>
+    ${groupedLandmarks().map(({id,label,icon,items})=>`
+      <section class="landmark-group" data-landmark-group="${id}" aria-labelledby="landmark-title-${id}"${landmarkFilter==='all'||id===landmarkFilter?'':' hidden'}>
+        <h3 class="landmark-group-title" id="landmark-title-${id}">${symbol(icon)} ${label}</h3>
+        <div class="store-list">${items.map(card).join('')}</div>
+      </section>`).join('')}`);
   bindGoldTabs();
+  const filters=dialog.querySelectorAll('[data-landmark-filter]');
+  const groups=dialog.querySelectorAll('[data-landmark-group]');
+  for (const button of filters) button.addEventListener('click',()=>{
+    landmarkFilter=button.dataset.landmarkFilter;
+    for(const filter of filters) filter.setAttribute('aria-pressed',filter===button);
+    for(const group of groups) group.hidden=landmarkFilter!=='all'&&group.dataset.landmarkGroup!==landmarkFilter;
+  });
   for (const button of dialog.querySelectorAll('[data-store-item]')) {
-    button.addEventListener('click',() => openStoreDetail(button.dataset.storeItem));
+    button.addEventListener('click',() => openStoreDetail(button.dataset.storeItem,dialog.scrollTop));
   }
 }
 
@@ -747,7 +765,7 @@ async function wearAvatarItem(button){
   }
 }
 
-function openStoreDetail(kind) {
+function openStoreDetail(kind, catalogScroll = 0) {
   const item = goldStore[kind], name = buildings[kind].name;
   const placed = state.buildings.find(pose=>pose.kind === kind);
   const purchased = state.unplacedLandmarks.includes(kind);
@@ -768,9 +786,13 @@ function openStoreDetail(kind) {
         ${symbol(purchased ? 'design' : 'coin')} ${purchased ? 'Place building' : `Buy · ${count(item.price)} Gold`}
       </button>
       ${!state.ownedPlots.length ? '<button class="text-btn store-land-link" id="store-land" type="button">View land plots</button>' : ''}`}`);
-  bind('store-back',openGoldStore);
+  bind('store-back',() => {
+    openGoldStore();
+    dialog.querySelector(`[data-store-item="${kind}"]`)?.focus({preventScroll:true});
+    dialog.scrollTop=catalogScroll;
+  });
   el('store-back').focus();
-  el('store-action')?.addEventListener('click',() => { void startStoreOrder(kind,purchased); });
+  el('store-action')?.addEventListener('click',() => { void startStoreOrder(kind,purchased,catalogScroll); });
   el('store-land')?.addEventListener('click',() => {
     openDistricts();
     el('land-plot-directory').scrollIntoView({block:'nearest'});
@@ -778,7 +800,7 @@ function openStoreDetail(kind) {
   });
 }
 
-async function startStoreOrder(kind,purchased) {
+async function startStoreOrder(kind,purchased,catalogScroll) {
   const action = el('store-action');
   action.disabled = true;
   try {
@@ -794,7 +816,7 @@ async function startStoreOrder(kind,purchased) {
   } catch {
     notice('The purchase could not be saved.');
   }
-  if (el('store-action') === action && dialog.open) openStoreDetail(kind);
+  if (el('store-action') === action && dialog.open) openStoreDetail(kind,catalogScroll);
 }
 
 function openDistricts() {
@@ -1326,7 +1348,7 @@ function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
 }
 
 async function start() {
-  view = await createSettlementView(world,state,village,{onWorldSound:worldSounds.play});
+  view = await createSettlementView(world,state,village,{onWorldSound:worldSounds.play,onWorldSoundTrack:worldSounds.track});
   view.render(0);
   bind('santa-gift',()=>{void claimSanta();});
   bind('help-duckling',guideDuckling);

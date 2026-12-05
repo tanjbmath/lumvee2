@@ -1,0 +1,20 @@
+#settlement .landmark-filters {
+  display:flex; flex-wrap:wrap; gap:7px; margin:0 0 .85rem;
+}
+#settlement .landmark-filter {
+  min-height:44px; padding:.3rem .61rem; border:1px solid #b59868;
+  border-radius:8px 10px 8px 9px; background:#fff4d4; color:#4b3925;
+  box-shadow:0 2px #c0a073; font:700 .87rem Fredoka,Nunito,sans-serif;
+  white-space:nowrap; cursor:pointer;
+}
+#settlement .landmark-filter[aria-pressed="true"] {
+  color:#fff7df; background:#4a674a; border-color:#364e36; box-shadow:0 2px #364e36;
+}
+#settlement .landmark-filter:focus-visible { outline:2px solid #304d31; outline-offset:2px; }
+#settlement .landmark-group + .landmark-group { margin-top:1.05rem; }
+#settlement .landmark-group[hidden] { display:none; }
+#settlement .landmark-group-title {
+  display:flex; align-items:center; gap:.48rem; margin:0 0 .5rem; padding:.1rem 0 .32rem;
+  border-bottom:1px solid #cbb38b; color:#3f553a; font:700 1.16rem Fredoka,Nunito,sans-serif;
+}
+#settlement .landmark-group-title :is(svg,.carved-glyph) { width:1.18em; height:1.18em; flex:none; }

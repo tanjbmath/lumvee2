@@ -1,3 +1,4 @@
+import {createLandmarkPerformance,landmarkSoundMix} from './landmark-sounds.js';
 import {installLocalLaneVisual} from './local-lane-view.js';
 import {createHighlandView,ridgeBuilding} from './highland-view.js';
 import {activeTownShow,showGroundClear} from './town-shows.js';
@@ -74,7 +75,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,showReview=false}={}) {
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false}={}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -681,7 +682,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   function storeMesh(pose, display, group) {
     const mesh = new THREE.Group();
     group.add(mesh);
-    const { model,size,lazy,props,extraProps = [],glow } = display;
+    const { model,size,lazy,props,extraProps = [],glow,clip } = display;
     if (lazy) wantExtra(model);
     const waiting = lazy && !extras.has(model) ? [model] : [];
     const structure = waiting.length ? null : lazy ? extraObject(model,size,mesh) : object(model,size,mesh);
@@ -690,6 +691,27 @@ export async function createSettlementView(container, state, village, {showPlaye
       if (extras.has(name)) extraObject(name,maximum,mesh,x,z,y).rotation.y = angle;
     }
     let animate;
+    const movingClip = structure && clip && extras.get(model)?.animations.find(animation=>animation.name===clip);
+    if (movingClip) {
+      const mixer = new THREE.AnimationMixer(structure);
+      const action = mixer.clipAction(movingClip);
+      const isOrgan=pose.kind==='bellowsOrgan';
+      const pump=isOrgan ? landmarkPerformance(mesh,pose.id,'organPuff',28,()=>{
+        if(!reduceMotion.matches)action.reset().play();
+      }) : null;
+      if(isOrgan)action.setLoop(THREE.LoopOnce,1);
+      animate = dt => {
+        pump?.(dt);
+        if (reduceMotion.matches) {
+          if (action.isRunning()) action.stop();
+          return;
+        }
+        if (dt > 0) {
+          if (!isOrgan&&!action.isRunning()) action.play();
+          if (action.isRunning()) mixer.update(dt);
+        }
+      };
+    }
     if (structure && pose.kind === 'dancingHen') {
       structure.position.y = .29;
       const mixer = new THREE.AnimationMixer(structure);
@@ -707,7 +729,14 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
     if (structure && pose.kind === 'greatBell') {
       structure.position.y = .34;
-      animate = (_dt,time) => { structure.rotation.z = Math.sin(time * 2.25) * .105; };
+      let ringing=Infinity;
+      const ring=landmarkPerformance(mesh,pose.id,'doorbellKnock',34,()=>{ringing=0;});
+      animate = dt => {
+        ring(dt);
+        ringing+=dt;
+        structure.rotation.z=reduceMotion.matches||ringing>=2 ? 0 :
+          .24*Math.sin(ringing*8.8)*Math.exp(-ringing*2);
+      };
     }
     if (structure && pose.kind === 'giantJournal') structure.position.y = .36;
     if (structure && pose.kind === 'prizeCarrot') {
@@ -1470,6 +1499,18 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(soundPoint.z<-1||soundPoint.z>1)return false;
     const mix=screenSound(soundPoint.x,soundPoint.y,span);
     return Boolean(mix&&onWorldSound(kind,mix));
+  }
+  function landmarkPerformance(mesh,tag,kind,interval,start){
+    const perform=createLandmarkPerformance(interval);
+    let mix=null;
+    const callbacks={start,play:()=>Boolean(mix&&onWorldSound?.(kind,{...mix,tag}))};
+    return dt=>{
+      const {x,y,z}=mesh.position;
+      soundPoint.set(x,y+.75,z).project(camera);
+      mix=mesh.visible&&soundPoint.z>=-1&&soundPoint.z<=1 ? landmarkSoundMix(soundPoint.x,soundPoint.y,span) : null;
+      onWorldSoundTrack?.(tag,mix);
+      perform(dt,Boolean(mix?.volume>.12),callbacks);
+    };
   }
   const doorstepCrew=[null,null];
   let doorstepDust=null;

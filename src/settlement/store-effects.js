@@ -1,5 +1,7 @@
+import {landmarkExpansion} from './store-expansion.js';
+
 // Placed landmarks give bounded village-wide perks; none directly award Gold
-// or sector currency. This list is ordered by price, with a strictly higher
+// or sector currency. The catalog has a strictly higher
 // standalone perk budget (sum of percentage points) at each step. This is
 // a tuning guide across categories, not a claim that every pricier landmark
 // is better for every village. Preserve the original Waystone and Waterwheel.
@@ -24,6 +26,7 @@ export const storePerks = {
   squirrelCastle: { construction:30, clinicRest:20 },
   paradePony: { walking:20, construction:31 },
   skyFish: { crops:26, illness:30 },
+  ...Object.fromEntries(Object.entries(landmarkExpansion).map(([kind,{perks}])=>[kind,perks])),
 };
 
 export const storePerkCaps = {
