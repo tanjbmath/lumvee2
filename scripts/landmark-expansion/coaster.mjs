@@ -55,6 +55,10 @@ function facets(points, indices, col, c=scene){
  g.computeVertexNormals();paint(g,col,c);
 }
 const qWheel=euler(0,0,Math.PI/2);
+const wheelRadius=.117;
+const railTop=.033+.113/2;
+const cartLift=.004;
+const axles=new Map();
 
 /** One free-standing, banked timber circuit. xz offsets follow the tangent. */
 const curve=new THREE.CatmullRomCurve3([
@@ -253,11 +257,6 @@ function cart(container,tint,trim){
   for(const z of [-.22,0,.22]){
    box(x+s*.039,.32,z,.022,.187,.038,'oak',0,container);
   }
-  for(const z of [-.228,.228]){
-   cylinder(s*.304,.192,z,.117,.117,.073,'rail',9,qWheel,container);
-   cylinder(s*.345,.192,z,.079,.079,.027,'oak',8,qWheel,container);
-   cylinder(s*.364,.192,z,.035,.035,.026,'metal',7,qWheel,container);
-  }
  }
  for(const s of [-1,1]){
   box(0,.311,s*.312,.508,.243,.083,tint,0,container);
@@ -266,6 +265,24 @@ function cart(container,tint,trim){
  box(0,.269,-.115,.376,.061,.16,'cream',0,container);
  box(0,.304,.292,.163,.147,.046,trim,0,container);
  box(0,.342,.321,.074,.052,.024,'cream',0,container);
+ // Each axle is one child draw call with an actual hub pivot on the rail.
+ const cartAxles=[];
+ for(const [i,z] of [-.228,.228].entries()){
+  const axle=new THREE.Group();
+  axle.name=container.name+'_Axle_'+i;
+  axle.position.set(0,railTop+wheelRadius-cartLift,z);
+  container.add(axle);cartAxles.push(axle);
+  for(const side of [-1,1]){
+   cylinder(side*.304,0,0,wheelRadius,wheelRadius,.073,'rail',12,qWheel,axle);
+   cylinder(side*.345,0,0,.079,.079,.027,'oak',8,qWheel,axle);
+   for(let spoke=0;spoke<4;spoke++){
+    const a=spoke*Math.PI/2;
+    beam(v(side*.362,0,0),v(side*.362,.068*Math.cos(a),.068*Math.sin(a)),.014,.018,'metal',axle);
+   }
+   cylinder(side*.364,0,0,.035,.035,.026,'metal',7,qWheel,axle);
+  }
+ }
+ axles.set(container,cartAxles);
 }
 cart(cartAmber,'amber','teal');
 cart(cartCrimson,'scarlet','amber');
@@ -275,7 +292,7 @@ for(const [container,pieces] of geoPool){
  const floatColors=merged.getAttribute('color');
  merged.setAttribute('color',new THREE.BufferAttribute(Uint8Array.from(floatColors.array,s=>Math.round(s*255)),3,true));
  const mesh=new THREE.Mesh(merged,material);
- mesh.name=container===scene?'Timberloop_Joinery':'Coachwork';
+ mesh.name=container===scene?'Timberloop_Joinery':container.name+'_Mesh';
  container.add(mesh);
  pieces.forEach(piece=>piece.dispose());
 }
@@ -284,7 +301,7 @@ scene.add(cartAmber,cartCrimson);
 const period=16,start=-.004;
 function pose(cart,u){
  const f=frame(u);
- cart.position.copy(local(f,0,.004));
+ cart.position.copy(local(f,0,cartLift));
  cart.quaternion.copy(f.q);
 }
 pose(cartAmber,start);pose(cartCrimson,start-.036);
@@ -300,12 +317,17 @@ const tracks=[];
 for(const [c,offset] of [[cartAmber,0],[cartCrimson,-.036]]){
  const rotations=[],translations=[];
  for(const u of trip){
-  const f=frame(u+offset),pos=local(f,0,.004).toArray(),q=f.q.toArray();
+  const f=frame(u+offset),pos=local(f,0,cartLift).toArray(),q=f.q.toArray();
   if(rotations.length&&q.reduce((sum,n,j)=>sum+n*rotations[rotations.length-4+j],0)<0)q.forEach((n,j)=>q[j]=-n);
   translations.push(...pos);rotations.push(...q);
  }
  tracks.push(new THREE.VectorKeyframeTrack(c.name+'.position',times,translations));
  tracks.push(new THREE.QuaternionKeyframeTrack(c.name+'.quaternion',times,rotations));
+ // Keep the reset seamless by rounding to the nearest full turn per lap.
+ // Sample at the same arc stations as the cart, so slowing uphill also slows the wheels.
+ const turns=Math.round(length/(2*Math.PI*wheelRadius));
+ const roll=trip.flatMap((_,i)=>euler(i/count*turns*2*Math.PI).toArray());
+ for(const axle of axles.get(c))tracks.push(new THREE.QuaternionKeyframeTrack(axle.name+'.quaternion',times,roll));
 }
 const clip=new THREE.AnimationClip('TimberloopRide',period,tracks);
 scene.updateMatrixWorld(true);
@@ -314,5 +336,5 @@ const modelSize=worldMax/rawMax;
 const result=await new GLTFExporter().parseAsync(scene,{binary:true,animations:[clip],onlyVisible:true});
 fs.writeFileSync(new URL('../../src/assets/settlement/store-expansion/timberloopCoaster.glb',import.meta.url),Buffer.from(result));
 console.log(JSON.stringify({dimensions:dims.toArray(), boundsMin:bounds.min.toArray(),boundsMax:bounds.max.toArray(),
- length, triangles:[...geoPool.keys()].reduce((n,c)=>n+c.children[0].geometry.index.count/3,0),drawCalls:3,
+ length, triangles:[...geoPool.keys()].reduce((n,c)=>n+c.children.find(child=>child.isMesh).geometry.index.count/3,0),drawCalls:geoPool.size,
  size:worldMax,width:Math.ceil((dims.x*modelSize+.32)*10)/10,depth:Math.ceil((dims.z*modelSize+.32)*10)/10,bytes:result.byteLength}));
