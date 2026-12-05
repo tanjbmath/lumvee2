@@ -20,3 +20,11 @@ test('each category uses the original item, price and perk, cheapest first',()=>
     }
   }
 });
+
+test('categories describe the structure or site rather than its bonus',()=>{
+  const categoryOf=kind=>landmarkCategories.find(group=>group.kinds.includes(kind))?.id;
+  for(const kind of ['moonbellHall','stargazingGazebo','trailStone']) assert.equal(categoryOf(kind),'facilities');
+  for(const kind of ['dancingHen','prizeCarrot','paradePony']) assert.equal(categoryOf(kind),'artwork');
+  for(const kind of ['irrigationWheel','scarecrowCouncil','runawayBarrow']) assert.equal(categoryOf(kind),'farming');
+  for(const kind of ['jesterCorner','festivalBeacon']) assert.equal(categoryOf(kind),'entertainment');
+});

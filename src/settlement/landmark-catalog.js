@@ -1,15 +1,16 @@
 import {goldStore} from './definitions.js';
 
-// Display categories describe the landmark itself, not the perk it grants.
+// Shelf placement follows the model and its real-world purpose, not its bonus:
+// sculpture/display, civic amenity, performance venue, or farm structure and equipment.
 export const landmarkCategories = [
   { id:'artwork', label:'Artwork', icon:'spark',
-    kinds:['giantsTea','giantJournal','greatBell','silverStag','squirrelCastle','paradePony','skyFish'] },
-  { id:'facilities', label:'Facilities', icon:'hammer',
-    kinds:['trailStone','runawayBarrow','enchantedCauldron'] },
+    kinds:['giantsTea','hayThrone','prizeCarrot','giantJournal','greatBell','dancingHen','silverStag','squirrelCastle','paradePony','skyFish'] },
+  { id:'facilities', label:'Facilities', icon:'home',
+    kinds:['trailStone','moonbellHall','stargazingGazebo','enchantedCauldron'] },
   { id:'entertainment', label:'Entertainment', icon:'music',
-    kinds:['hayThrone','moonbellHall','dancingHen','stargazingGazebo','jesterCorner','festivalBeacon'] },
+    kinds:['jesterCorner','festivalBeacon'] },
   { id:'farming', label:'Farming', icon:'wheat',
-    kinds:['irrigationWheel','prizeCarrot','scarecrowCouncil','appleFortress'] },
+    kinds:['irrigationWheel','runawayBarrow','scarecrowCouncil','appleFortress'] },
 ];
 
 export function groupedLandmarks(catalog = goldStore) {
