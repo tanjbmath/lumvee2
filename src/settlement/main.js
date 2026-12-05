@@ -7,6 +7,7 @@ import '../toy-ui.css';
 import './alderbrook-ui.css';
 import './avatar-store.css';
 import './landmark-store.css';
+import './building-storage.css';
 import { groupedLandmarks, landmarkCategories } from './landmark-catalog.js';
 import { adviceTopic, advise } from './advisor.js';
 import { rowanPath, rowanPathLine } from './rowan-path.js';
@@ -15,16 +16,17 @@ import { buildings, buildAreas, freightRail, goldStore, landPlots, sectorAt, sec
 import { fillCarvedSymbols as fillSymbols, carvedSymbol as symbol } from './carved-icons.js';
 import { bindWorldInput } from './input.js';
 import { chooseLesson, launchLesson, lessonMessage } from './lessons.js';
-import { placementProblem } from './layout.js';
 import { fitEditControls } from './design-controls.js';
+import { districtReserves, openReserveLots, reserveTierAt } from './district-reserves.js';
 import { finishFirstShipmentGuide, firstPlayStage, firstReadyDistrict, firstShipmentCart, isGuideWorker, watchFirstTask } from './first-play.js';
 import { animalRewards } from './roaming-animals.js';
 import { districtIndustrialProgress, districtModernProgress, districtSpaceProgress, townSpaceProgress, forestProgress } from './progression.js';
 import { buildingName, industrialEra, medievalEra, spaceEra, isModernOrLater, isIndustrialOrLater } from './building-eras.js';
 import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
-import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, occupied, plotPrice,
-  placeStoreItem, settleLesson, startPlotBuilding, stepSettlement, storeBuildSites, upgradeCost } from './simulation.js';
+import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, plotPrice,
+  editBuildingPose, placeStoreItem, restoreStoredBuilding, settleLesson, startPlotBuilding, stepSettlement,
+  storageBlockReason, storeBuilding, storeBuildSites, storedBuildSites, upgradeCost, validateStoredPlacement } from './simulation.js';
 import { cartPosition, marketCapacity, marketOpen, collectionReady, railServiceOpen, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
 import { bindVisits } from './visit-ui.js';
@@ -50,6 +52,12 @@ const districtInfo = el('district-info');
 const citizenInfo = el('citizen-info');
 const layoutPanel = el('layout-panel');
 const editControls=el('building-edit-controls');
+const buildingStoragePanel=document.createElement('section');
+buildingStoragePanel.id='building-storage-panel';
+buildingStoragePanel.className='building-storage-panel hud';
+buildingStoragePanel.setAttribute('aria-labelledby','building-storage-title');
+buildingStoragePanel.hidden=true;
+layoutPanel.after(buildingStoragePanel);
 const markerLayer = el('district-labels');
 const incidentCard = el('town-incident');
 const coach = el('first-play'), coachLabel = el('first-play-label'), coachBeacon = el('first-play-beacon');
@@ -59,8 +67,12 @@ let coachWorker, coachDistrict, coachCart, watchedDistrict;
 let selected = null, citizen = null, design = false, draft = null, draftIssue = '';
 let session = null, wasDesign = false, muted = true, audio, noticeTimeout, advisorPrevious, activeTopic, sawTap = false;
 let pendingSave = null, santaPending=false;
-let layoutUndo = null;
-let draftFromStore = false, placementPending = false, draftSites = [];
+let layoutUndo = null, storageUndo = null, storageOpen=false, storageTab='all';
+let draftFromStore = false, draftFromStorage = null, placementPending = false, draftSites = [];
+const storageDomains={
+  industry:'Industry', residential:'Housing', agriculture:'Farming', entertainment:'Recreation',
+  education:'Education', commerce:'Commerce', environment:'Environment', healthcare:'Healthcare',
+};
 let leavingForFamily = false, allowUnsyncedExit = false, avatarPurchasePending=false;
 
 fillSymbols();
@@ -298,7 +310,7 @@ function viewFreightTerminal() {
 
 function updateSelection() {
   for (const [id,button] of Object.entries(sectorButtons)) button.setAttribute('aria-pressed',String(id === selected));
-  if (design) { drawLayout(); return; }
+  if (design) { view.setBuildableAreas?.(buildableRects()); drawLayout(); return; }
   districtInfo.hidden = !selected;
   if (!selected) return;
   if (Object.hasOwn(landPlots,selected)) {
@@ -379,12 +391,13 @@ async function purchasePlotItem(id, owned) {
 function setDesign(enabled) {
   if(placementPending)return;
   if (enabled) {clearCitizen();view.cancelEventCamera();closeSkyNote();stopFiddlerTune();worldSounds.stop();}
-  else layoutUndo = null;
+  else {layoutUndo = null;storageUndo=null;storageOpen=false;}
   design = enabled;
   if (!design) cancelDraft(false);
   districtInfo.hidden = true;
   layoutPanel.hidden = !design;
   editControls.hidden=true;
+  buildingStoragePanel.hidden=!design||!storageOpen;
   root.classList.toggle('editing',design);
   const toggle=el('design');
   toggle.setAttribute('aria-pressed',String(design));
@@ -399,34 +412,112 @@ function setDesign(enabled) {
   if (!design) void save();
 }
 
+function storedCards() {
+  return [
+    ...(state.storedBuildings??[]),
+    ...state.unplacedLandmarks.map(kind=>({kind,id:`store-${kind}`,level:1})),
+  ];
+}
+
+function drawBuildingStorage() {
+  buildingStoragePanel.hidden=!design||!storageOpen||Boolean(draft);
+  if(buildingStoragePanel.hidden)return;
+  const priorTabs=buildingStoragePanel.querySelector('.storage-tabs')?.scrollLeft??0;
+  const priorItems=buildingStoragePanel.querySelector('.storage-items')?.scrollLeft??0;
+  const items=storedCards();
+  const groups=[['all','All',''],['landmarks','Landmarks','Gold Store'],
+    ...Object.entries(sectors).map(([id,spec])=>[id,spec.name,storageDomains[id]])];
+  const cards=items.filter(p=>storageTab==='all'||storageTab===(Object.hasOwn(goldStore,p.kind)?'landmarks':p.sector));
+  const tabButton=([id,name,domain])=>`<button type="button" data-storage-tab="${id}" class="storage-tab" aria-pressed="${id===storageTab}">${name}${domain?`<small>${domain}</small>`:''}</button>`;
+  const art=p=>storePictures[p.kind]
+    ? `<img src="${storePictures[p.kind]}" alt="" loading="lazy" width="55" height="57">`
+    : `<span class="storage-art" aria-hidden="true">${symbol(sectors[p.sector]?.icon??'storage')}</span>`;
+  const entry=(p,i)=>`<button type="button" class="storage-item" data-storage-entry="${i}" aria-label="Place ${buildingName(p)}">
+    ${art(p)}<span><strong>${buildingName(p)}</strong><small>${sectors[p.sector]?.name??'Gold Store'} · Level ${p.level}</small></span>
+  </button>`;
+  buildingStoragePanel.innerHTML=`
+    <header><div class="storage-heading">${symbol('storage')}<div><h2 id="building-storage-title">Building Storage</h2><span>${items.length} stored</span></div></div>
+      <div class="storage-controls">${storageUndo?`<button type="button" class="text-btn" id="restore-last-storage">${symbol('undo')} Undo</button>`:''}
+      <button type="button" class="panel-dismiss" id="close-building-storage" aria-label="Close Building Storage" title="Close storage">${symbol('close')}</button></div></header>
+    <div class="storage-tabs" role="group" aria-label="Storage categories">${groups.map(tabButton).join('')}</div>
+    ${cards.length?`<div class="storage-items" role="group" aria-label="Stored buildings">${cards.map(entry).join('')}</div>`
+      :'<p class="storage-note">No buildings in this category.</p>'}
+    <p class="storage-note">Stored buildings keep their level. Pick one to place it back.</p>`;
+  const tabs=buildingStoragePanel.querySelector('.storage-tabs');
+  tabs.scrollLeft=priorTabs;
+  const active=tabs.querySelector('[aria-pressed="true"]');
+  if(active){
+    const strip=tabs.getBoundingClientRect(), button=active.getBoundingClientRect();
+    if(button.left<strip.left)tabs.scrollLeft+=button.left-strip.left-4;
+    else if(button.right>strip.right)tabs.scrollLeft+=button.right-strip.right+4;
+  }
+  const cardList=buildingStoragePanel.querySelector('.storage-items');
+  if(cardList)cardList.scrollLeft=priorItems;
+  for(const button of tabs.querySelectorAll('[data-storage-tab]'))button.onclick=()=>{
+    storageTab=button.dataset.storageTab;drawBuildingStorage();
+    buildingStoragePanel.querySelector(`[data-storage-tab="${storageTab}"]`)?.focus({preventScroll:true});
+  };
+  buildingStoragePanel.querySelectorAll('[data-storage-entry]').forEach(button=>{
+    const record=cards[Number(button.dataset.storageEntry)];
+    button.onclick=()=>startStoragePlacement(record);
+    const placeholder=button.querySelector('.storage-art');
+    if(placeholder)void import('./storage-portraits.js').then(({storagePortrait})=>storagePortrait(record)).then(src=>{
+      if(!src||!placeholder.isConnected)return;
+      const img=document.createElement('img');img.src=src;img.alt='';img.width=55;img.height=57;
+      placeholder.replaceWith(img);
+    }).catch(()=>{});
+  });
+  bind('close-building-storage',()=>{storageOpen=false;drawLayout();el('open-building-storage')?.focus();});
+  el('restore-last-storage')?.addEventListener('click',()=>{void undoStorage();});
+}
+
+function placementAreaLabel(site) {
+  const area=buildAreas[site.sector]?.name??'District';
+  return site.reserve?`${area} · Reserve ${site.reserve}`:area;
+}
+
 function drawLayout() {
   const content=el('layout-content');
   el('districts').disabled=Boolean(draft);
-  layoutPanel.hidden=!design||Boolean(draft);
+  layoutPanel.hidden=!design||Boolean(draft)||storageOpen;
   editControls.hidden=!design||!draft;
+  drawBuildingStorage();
   if(!design)return;
   if(draft){
+    const regular=state.buildings.find(p=>p.id===draft.id);
+    const canStash=regular&&!draftFromStore&&!draftFromStorage;
+    const blocked=canStash?storageBlockReason(state,draft.id):'';
+    const idx=draftSites.findIndex(p=>p.sector===draft.sector&&p.reserve===draft.reserve);
+    const restoring=draftFromStore||draftFromStorage;
     editControls.innerHTML=`
-      ${draftSites.length ? `<div class="store-plot-choice"><label for="store-placement-plot">Place on</label>
+      ${draftSites.length>1 ? `<div class="store-plot-choice"><label for="store-placement-plot">Place in</label>
         <select id="store-placement-plot">
-        ${draftSites.map(site=>`<option value="${site.sector}"${site.sector===draft.sector?' selected':''}>${landPlots[site.sector].name}</option>`).join('')}
+        ${draftSites.map((site,i)=>`<option value="${i}"${i===idx?' selected':''}>${placementAreaLabel(site)}</option>`).join('')}
         </select></div>` : ''}
       <div class="layout-adjust">
         <label class="rotation-control"><span aria-hidden="true">${symbol('rotate')}</span><input id="rotation" type="range" aria-label="Rotate building" title="Rotate building" min="-180" max="180" step="1" value="${Math.round(draft.angle*180/Math.PI)}"></label>
-        <button id="cancel-placement" class="text-btn" type="button" title="${draftFromStore?'Cancel placement':'Cancel move'}" aria-label="${draftFromStore?'Cancel placement':'Cancel move'}">${symbol('close')}</button>
-        <button id="confirm-placement" class="primary-btn" type="button" title="${draftFromStore?'Place building':'Confirm move'}" aria-label="${draftFromStore?'Place building':'Confirm move'}">${symbol('check')}</button>
+        <button id="cancel-placement" class="text-btn" type="button" title="${restoring?'Cancel placement':'Cancel move'}" aria-label="${restoring?'Cancel placement':'Cancel move'}">${symbol('close')}</button>
+        <button id="confirm-placement" class="primary-btn" type="button" title="${restoring?'Place building':'Confirm move'}" aria-label="${restoring?'Place building':'Confirm move'}">${symbol('check')}</button>
       </div>
-      <p id="placement-hint" class="placement-hint" role="status"></p>`;
-    el('store-placement-plot')?.addEventListener('change',event=>setPlacementDraft(draftSites.find(site=>site.sector===event.target.value)));
+      <p id="placement-hint" class="placement-hint" role="status"></p>
+      ${canStash?`<div class="store-selected"><strong>${buildingName(regular)}</strong>
+       ${blocked?`<span class="store-block">${blocked}</span>`:`<button id="store-selected-building" class="text-btn" type="button" aria-label="Store ${buildingName(regular)}">${symbol('storage')} Store</button>`}</div>`:''}`;
+    el('store-placement-plot')?.addEventListener('change',event=>setPlacementDraft(draftSites[Number(event.target.value)]));
     el('rotation').addEventListener('input',event=>adjustDraft({angle:Number(event.target.value)*Math.PI/180}));
     bind('cancel-placement',()=>cancelDraft());
     bind('confirm-placement',commitPlacement);
+    el('store-selected-building')?.addEventListener('click',()=>{void stashSelectedBuilding();});
     adjustDraft();
     positionEditControls();
     return;
   }
   editControls.replaceChildren();
-  content.innerHTML='<p class="placement-hint">Tap a building to edit it.</p>';
+  content.innerHTML=`<p class="placement-hint">Tap a building to edit it.</p>
+    <button type="button" id="open-building-storage" class="text-btn storage-open">${symbol('storage')} Storage (${storedCards().length})</button>`;
+  bind('open-building-storage',()=>{
+    storageOpen=true;drawLayout();
+    buildingStoragePanel.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  });
   // Retain an optional keyboard-accessible list, rather than requiring it for selection.
   const changing=new Set(state.jobs.map(job=>job.pose.id));
   const items=state.buildings.filter(item=>item.sector===selected&&!changing.has(item.id));
@@ -467,16 +558,58 @@ function positionEditControls(){
   if(editControls.style.transform!==transform)editControls.style.transform=transform;
 }
 
+function buildableRects() {
+  const allOpen=openReserveLots(state.reserveTiers);
+  const openFor=sector=>districtReserves[sector]?.slice(0,state.reserveTiers?.[sector]??0).map(r=>r.bounds)??[];
+  if(!design)return [];
+  if(!draft)return selected&&buildAreas[selected]
+    && (!Object.hasOwn(landPlots,selected)||state.ownedPlots.includes(selected))
+    ? [buildAreas[selected].buildBounds??buildAreas[selected].bounds,...openFor(selected)].filter(Boolean):[];
+  if(Object.hasOwn(goldStore,draft.kind))return [
+    ...Object.values(sectors).map(a=>a.buildBounds??a.bounds),
+    ...allOpen.map(r=>r.bounds),
+    ...state.ownedPlots.flatMap(id=>landPlots[id].mountain&&!landPlots[id].buildBounds?[]:[landPlots[id].buildBounds??landPlots[id].bounds]),
+  ];
+  const possible=buildAreas[draft.sector];
+  const open=openFor(draft.sector);
+  if(draftFromStorage&&draft.reserve>(state.reserveTiers?.[draft.sector]??0)
+    && draftSites.some(site=>site.sector===draft.sector&&site.reserve===draft.reserve)){
+    const offered=districtReserves[draft.sector]?.[draft.reserve-1];
+    if(offered)open.push(offered.bounds);
+  }
+  return [possible?.buildBounds??possible?.bounds,...open].filter(Boolean);
+}
+
 function startPlacement(pose, fromStore = false, focus = true) {
   if(pose?.kind==='ridgeAnnex'){notice('The materials lab is anchored to its terrace.');return;}
   if(placementPending)return;
-  draftSites = Object.hasOwn(goldStore,pose.kind) ? storeBuildSites(state,pose.kind) : [];
-  if (Object.hasOwn(goldStore,pose.kind) && !draftSites.length) {
-    notice(state.ownedPlots.length ? 'Make room on an owned plot to move this building.' : 'Buy an extra plot to move this building.');
+  const gold=Object.hasOwn(goldStore,pose.kind);
+  const open=state.reserveTiers?.[pose.sector]??0;
+  const moveState=open&&!gold?{...state,buildings:state.buildings.filter(p=>p.id!==pose.id),storedBuildings:[...(state.storedBuildings??[]),pose]}:null;
+  draftSites = gold ? storeBuildSites(state,pose.kind)
+    : moveState ? storedBuildSites(moveState,pose.id).filter(site=>(site.reserve??0)<=open) : [];
+  if (gold && !draftSites.length) {
+    notice('Make room in a district or on land you own.');
     return;
   }
+  draftFromStorage=null;
   draftFromStore = fromStore;
-  setPlacementDraft(draftSites.find(site=>site.sector === pose.sector) ?? draftSites[0] ?? pose,focus);
+  if(!fromStore)storageOpen=false;
+  const choice=draftSites.find(site=>site.sector===pose.sector&&site.reserve===pose.reserve)??draftSites[0]??pose;
+  setPlacementDraft(fromStore?choice:pose,focus);
+}
+
+function startStoragePlacement(item) {
+  if(!item||placementPending||!design)return;
+  const candidates=storedBuildSites(state,item.id);
+  if(!candidates.length){
+    notice('There’s no clear spot for this building yet. It will stay safely in Storage.');
+    return;
+  }
+  draftFromStore=false;
+  draftFromStorage=item.id;
+  draftSites=candidates;
+  setPlacementDraft(candidates[0]);
 }
 
 function setPlacementDraft(pose,focus=true) {
@@ -488,15 +621,39 @@ function setPlacementDraft(pose,focus=true) {
   drawLayout();
 }
 
+function legalDraft(pose) {
+  return draftFromStorage||draftFromStore
+    ? validateStoredPlacement(state,draftFromStorage??pose.id,pose)
+    : editBuildingPose(state,pose);
+}
+
 function adjustDraft(changes = {}) {
   if (!draft || placementPending) return;
   Object.assign(draft,changes);
-  draftIssue = placementProblem(draft, occupied(state),state.ownedPlots);
+  if(Object.hasOwn(goldStore,draft.kind) && changes.x!==undefined && changes.z!==undefined){
+    const inArea=([l,r,t,b])=>draft.x>=l&&draft.x<=r&&draft.z>=t&&draft.z<=b;
+    const district=Object.keys(sectors).find(id=>inArea(sectors[id].bounds));
+    const reserve=openReserveLots(state.reserveTiers).find(lot=>inArea(lot.bounds));
+    const paid=state.ownedPlots.find(id=>inArea(landPlots[id].buildBounds??landPlots[id].bounds));
+    if(district||reserve||paid){draft.sector=district??reserve?.sector??paid;draft.reserve=reserve?.tier;}
+  }
+  if(Object.hasOwn(sectors,draft.sector)&&!Object.hasOwn(goldStore,draft.kind))
+    draft.reserve=reserveTierAt(draft.sector,draft.x,draft.z)||undefined;
+  const legal=legalDraft(draft);
+  if(legal){
+    if(selected!==legal.sector){selected=legal.sector;view.setSelection(selected,design);}
+    Object.assign(draft,{sector:legal.sector,reserve:legal.reserve});
+    const picker=el('store-placement-plot');
+    const i=draftSites.findIndex(p=>p.sector===draft.sector&&p.reserve===draft.reserve);
+    if(picker&&i>=0)picker.value=String(i);
+  }
+  draftIssue = legal?'':'Choose a clear spot inside a buildable area.';
   const hint = el('placement-hint');
-  hint.textContent = draftIssue || '';
-  hint.hidden=!draftIssue;
+  hint.textContent = draftIssue||(draft.reserve>(state.reserveTiers?.[draft.sector]??0)?'Placing here opens this district reserve.':'');
+  hint.hidden=!hint.textContent;
   hint.classList.toggle('invalid',Boolean(draftIssue));
   el('confirm-placement').disabled = Boolean(draftIssue);
+  view.setBuildableAreas?.(buildableRects());
   view.setPreview(draft,!draftIssue);
   positionEditControls();
 }
@@ -506,76 +663,118 @@ function cancelDraft(redraw = true) {
   editControls.hidden=true;
   draft = null;
   draftFromStore = false;
+  draftFromStorage = null;
   draftSites = [];
   el('districts').disabled = false;
   if (!view) return;
   view.setPreview(null);
-  if (redraw) drawLayout();
+  view.setBuildableAreas?.(buildableRects());
+  if (redraw){
+    drawLayout();
+    if(storageOpen&&!buildingStoragePanel.hidden)
+      buildingStoragePanel.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  }
+}
+
+async function layoutChange(change, errorMessage) {
+  if(placementPending)return null;
+  placementPending=true;
+  const controls=[el('design'),...editControls.querySelectorAll('button,select,input'),...buildingStoragePanel.querySelectorAll('button')];
+  const enabled=controls.filter(c=>c&&!c.disabled);
+  enabled.forEach(c=>c.disabled=true);
+  try {
+    return await storage.transact(village.snapshot,change);
+  } catch {
+    notice(errorMessage);
+    return null;
+  } finally {
+    placementPending=false;
+    enabled.forEach(c=>c.disabled=false);
+  }
+}
+
+async function stashSelectedBuilding() {
+  if(!design||!draft||draftFromStorage||draftFromStore||placementPending)return;
+  const id=draft.id;
+  const stored=await layoutChange(()=>storeBuilding(state,id),'The building couldn’t be stored. Try again.');
+  if(!stored){const why=storageBlockReason(state,id);if(why)notice(why);return;}
+  storageUndo={...stored};
+  layoutUndo=null;
+  storageTab=Object.hasOwn(goldStore,stored.kind)?'landmarks':stored.sector;
+  storageOpen=true;
+  village.rebuild(id);
+  cancelDraft();
+  buildingStoragePanel.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  updateStats();
+}
+
+async function undoStorage() {
+  if(!design||!storageUndo||placementPending)return;
+  const old=storageUndo;
+  const restore=await layoutChange(()=>restoreStoredBuilding(state,old.id,old),'The building couldn’t be restored.');
+  if(!restore){notice('The old spot isn’t clear. Pick a new spot from Storage.');return;}
+  storageUndo=null;
+  village.rebuild(restore.id);
+  drawLayout();
+  notice('Building restored.');
+  updateStats();
 }
 
 function commitPlacement() {
-  if (!draft || draftIssue) return;
-  if (draftFromStore) {
-    void commitStorePlacement();
-    return;
-  }
-  const { id, sector, x, z, angle } = draft;
-  const item = state.buildings.find(pose => pose.id === id);
-  if (item.sector !== sector || item.x !== x || item.z !== z || item.angle !== angle) {
-    layoutUndo = { ...item };
-    Object.assign(item,{ sector, x, z, angle });
-    village.rebuild(id);
-    void save();
-    chime([440,588]);
+  if (!draft || draftIssue || placementPending) return;
+  void finishPlacement();
+}
+
+async function finishPlacement() {
+  const pending=draft;
+  const storedId=draftFromStorage;
+  const fromStore=draftFromStore;
+  const previous=state.buildings.find(p=>p.id===pending.id);
+  const original=previous&&{...previous};
+  const placement=await layoutChange(()=>{
+    if(draft!==pending)return null;
+    if(storedId)return restoreStoredBuilding(state,storedId,pending);
+    if(fromStore)return placeStoreItem(state,pending.kind,pending);
+    const legal=editBuildingPose(state,pending);
+    const item=state.buildings.find(p=>p.id===pending.id);
+    if(!legal||!item)return null;
+    Object.assign(item,{x:legal.x,z:legal.z,angle:legal.angle,sector:legal.sector,reserve:legal.reserve});
+    return item;
+  },'The placement could not be saved.');
+  if(!placement){if(draft===pending)adjustDraft();return;}
+  if(storedId||fromStore){
+    if(storageUndo?.id===placement.id)storageUndo=null;
+    village.rebuild(placement.id);
+    view.reveal(placement);
+    chime([440,588,659]);
+    notice(`${buildingName(placement)} is ready!`);
+  }else if(original){
+    const same=['x','z','angle','sector','reserve'].every(key=>original[key]===placement[key]);
+    if(!same){
+      layoutUndo=original;
+      village.rebuild(placement.id);
+      chime([440,588]);
+    }
   }
   cancelDraft();
+  updateStats();
 }
 
-async function commitStorePlacement() {
-  if (placementPending) return;
-  const pending = draft;
-  placementPending = true;
-  el('confirm-placement').disabled = true;
-  el('cancel-placement').disabled=true;
-  el('rotation').disabled=true;
-  if(el('store-placement-plot'))el('store-placement-plot').disabled=true;
-  el('design').disabled=true;
-  let placed;
-  try {
-    placed = await storage.transact(village.snapshot,() => draft === pending ? placeStoreItem(state,pending.kind,pending) : null);
-  } catch {
-    notice('The placement could not be saved.');
-  } finally {
-    placementPending = false;
-    el('design').disabled=false;
-    el('cancel-placement').disabled=false;
-    el('rotation').disabled=false;
-    if(el('store-placement-plot'))el('store-placement-plot').disabled=false;
-  }
-  if (placed) {
-    village.rebuild();
-    view.reveal(placed);
-    cancelDraft();
-    chime([440,588,659]);
-    notice(`${buildings[placed.kind].name} is ready!`);
-    updateStats();
-  } else if (draft === pending) adjustDraft();
-}
-
-function undoLastMove() {
-  if (!design || !layoutUndo) return;
-  const previous = layoutUndo;
-  const item = state.buildings.find(pose=>pose.id === previous.id);
-  if (!item || placementProblem(previous,occupied(state),state.ownedPlots)) {
-    notice('That spot is no longer clear. Move the building in Design mode.');
-    return;
-  }
-  Object.assign(item,{ sector:previous.sector, x:previous.x, z:previous.z, angle:previous.angle });
-  layoutUndo = null;
-  village.rebuild(item.id);
-  view.lookAt(item.x,item.z + 1.9,true);
-  chooseDistrict(item.sector);
-  void save();
+async function undoLastMove() {
+  if (!design || !layoutUndo || placementPending) return;
+  const previous=layoutUndo;
+  const moved=await layoutChange(()=>{
+    const legal=editBuildingPose(state,previous);
+    const item=state.buildings.find(p=>p.id===previous.id);
+    if(!legal||!item)return null;
+    Object.assign(item,{x:legal.x,z:legal.z,angle:legal.angle,sector:legal.sector,reserve:legal.reserve});
+    return item;
+  },'The move could not be undone.');
+  if(!moved){notice('That spot is no longer clear. Move the building in Design mode.');return;}
+  layoutUndo=null;
+  village.rebuild(moved.id);
+  view.lookAt(moved.x,moved.z + 1.9,true);
+  chooseDistrict(moved.sector);
 }
 
 function setDialog(html, embedded = false) {
@@ -611,7 +810,7 @@ function bindGoldTabs() {
   }
 }
 function openGoldStore(tab='landmarks') {
-  if (draft) return;
+  if (draft||placementPending) return;
   if(tab==='avatar'){openAvatarStore();return;}
   const owned = new Set(state.buildings.map(pose=>pose.kind));
   const pending = new Set(state.unplacedLandmarks);
@@ -619,7 +818,7 @@ function openGoldStore(tab='landmarks') {
     <button class="store-card" type="button" data-store-item="${kind}">
       <img src="${storePictures[kind]}" alt="" width="384" height="288" loading="lazy">
       <strong>${buildings[kind].name}</strong>
-      <small>${owned.has(kind) ? 'Placed' : pending.has(kind) ? 'Ready to place' : `${count(price)} Gold`}</small>
+      <small>${owned.has(kind) ? 'Placed' : pending.has(kind) ? 'In storage' : `${count(price)} Gold`}</small>
       <span class="store-card-effect">${effect}</span>
     </button>`;
   setDialog(`
@@ -769,11 +968,10 @@ function openStoreDetail(kind, catalogScroll = 0) {
   const item = goldStore[kind], name = buildings[kind].name;
   const placed = state.buildings.find(pose=>pose.kind === kind);
   const purchased = state.unplacedLandmarks.includes(kind);
-  const hasRoom = !placed && storeBuildSites(state,kind).length > 0;
+  const hasRoom = !placed && storeBuildSites(state,kind,{limit:1}).length > 0;
   const reason = placed ? `Placed in ${buildAreas[placed.sector].name}.`
-    : !state.ownedPlots.length ? 'Buy an extra plot of land to unlock this building.'
-    : !hasRoom ? 'Make room on an extra plot you own.'
-    : purchased ? 'Ready to place on an extra plot.'
+    : !hasRoom ? 'Make room in a district or on land you own.'
+    : purchased ? 'In Building Storage. Place it in a district or on land you own.'
     : state.gold < item.price ? `You have ${count(state.gold)} Gold.` : '';
   setDialog(`
     <button class="text-btn store-back" id="store-back" type="button">Back to store</button>
@@ -784,8 +982,7 @@ function openStoreDetail(kind, catalogScroll = 0) {
     ${placed ? '' : `
       <button class="primary-btn" id="store-action" type="button"${hasRoom && (purchased || state.gold >= item.price) ? '' : ' disabled'}>
         ${symbol(purchased ? 'design' : 'coin')} ${purchased ? 'Place building' : `Buy · ${count(item.price)} Gold`}
-      </button>
-      ${!state.ownedPlots.length ? '<button class="text-btn store-land-link" id="store-land" type="button">View land plots</button>' : ''}`}`);
+      </button>`}`);
   bind('store-back',() => {
     openGoldStore();
     dialog.querySelector(`[data-store-item="${kind}"]`)?.focus({preventScroll:true});
@@ -793,11 +990,6 @@ function openStoreDetail(kind, catalogScroll = 0) {
   });
   el('store-back').focus();
   el('store-action')?.addEventListener('click',() => { void startStoreOrder(kind,purchased,catalogScroll); });
-  el('store-land')?.addEventListener('click',() => {
-    openDistricts();
-    el('land-plot-directory').scrollIntoView({block:'nearest'});
-    el('land-plot-directory').querySelector('button').focus();
-  });
 }
 
 async function startStoreOrder(kind,purchased,catalogScroll) {
@@ -806,7 +998,7 @@ async function startStoreOrder(kind,purchased,catalogScroll) {
   try {
     const owned = purchased || await storage.transact(village.snapshot,() => buyStoreItem(state,kind));
     if (el('store-action') !== action || !dialog.open) return;
-    const site = owned && storeBuildSites(state,kind)[0];
+    const site = owned && storeBuildSites(state,kind,{limit:1})[0];
     if (site) {
       dialog.close();
       setDesign(true);
@@ -820,7 +1012,7 @@ async function startStoreOrder(kind,purchased,catalogScroll) {
 }
 
 function openDistricts() {
-  if (draft) return;
+  if (draft||placementPending) return;
   const plots = Object.entries(landPlots).filter(([id])=>state.ownedPlots.includes(id) || canReachPlot(state,id));
   setDialog(`
     <h2 id="dialog-title">Alderbrook districts</h2>
@@ -1385,7 +1577,7 @@ async function start() {
         if(placementPending)return;
         if(draft && view.touchesPreview(x,y))return;
         const hit=view.buildingAt(x,y);
-        if(hit && !draftFromStore){
+        if(hit && !draftFromStore && !draftFromStorage){
           if(state.jobs.some(job=>job.pose.id===hit.id)){
             notice('This building is still being worked on.');return;
           }
@@ -1408,7 +1600,7 @@ async function start() {
         return;
       }
       const point = view.groundPoint(x,y);
-      const district = sectorAt(point.x,point.z);
+      const district = sectorAt(point.x,point.z) ?? openReserveLots(state.reserveTiers).find(({bounds:[l,r,t,b]})=>point.x>=l&&point.x<=r&&point.z>=t&&point.z<=b)?.sector;
       if (!district) {
         if (design) {
           const plot = state.ownedPlots.find(id=> {
@@ -1515,6 +1707,7 @@ async function start() {
     if(!el('owlcrest-fact').hidden){closeSkyNote(true);return;}
     if(visits?.visiting){visits.stop();return;}
     if (draft) cancelDraft();
+    else if (design && storageOpen){storageOpen=false;drawLayout();el('open-building-storage')?.focus();}
     else if (design) setDesign(false);
     else if (citizen) clearCitizen();
     else {view.cancelEventCamera();clearDistrict();}

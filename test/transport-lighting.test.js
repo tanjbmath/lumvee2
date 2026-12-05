@@ -59,9 +59,8 @@ test('residential lantern is a one-time affordable surprise, with safe movable p
     const rolls = [.999,0,0];
     return () => rolls.shift();
   };
-  finish(state,lesson(state,'residential','cottage'));
+  assert.equal(finish(state,lesson(state,'residential','first-new-home')).kind,'cottageBlue');
   assert.equal(lesson(state,'residential','recruit').type,'recruitment');
-  finish(state,lesson(state,'residential','blue',constructionDraw()));
   const well=finish(state,lesson(state,'residential','well',constructionDraw()));
   assert.equal(well.kind,'well');
   const lamp=lesson(state,'residential','lamp');

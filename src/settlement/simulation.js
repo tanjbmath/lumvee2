@@ -1,3 +1,4 @@
+import { districtReserves, reserveBounds, reserveTierAt } from './district-reserves.js';
 import {advanceHighland,highlandStage,restoreHighlandWorks,ridgeApron,ridgeOperational,ridgeTerraced,stonewatch} from './highlands.js';
 import { spaceLandmarks, spaceLandmarkKinds, spaceLandmarkChance } from './space-landmarks.js';
 import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, goldStore, healthClinic, isPlotShelter,
@@ -38,10 +39,10 @@ const isLanguage = language => Object.hasOwn(languages, language);
 
 export function newSettlement() {
   return {
-    version: 7, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false, firstPlayGuide: 'worker', firstShipmentGuide: true,
+    version: 8, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false, firstPlayGuide: 'worker', firstShipmentGuide: true,
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
-    jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], trade: newTrade(),
+    jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], storedBuildings: [], reserveTiers: {}, trade: newTrade(),
     nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, highlandWorks:null, avatar:newAvatar(),
   };
 }
@@ -52,9 +53,17 @@ export function decodeSettlement(raw) {
   const version = state?.version;
   const owned = version >= 4 ? state.ownedPlots : [];
   const unplaced = version >= 6 ? state.unplacedLandmarks : [];
+  const stored = version >= 8 ? state.storedBuildings : [];
+  const reserveTiers = version >= 8 ? state.reserveTiers : {};
+  const allowedTiers = reserveTiers && typeof reserveTiers==='object' && !Array.isArray(reserveTiers)
+    && Object.entries(reserveTiers).every(([sector,tier])=>Object.hasOwn(districtReserves,sector)
+      && Number.isSafeInteger(tier) && tier >= 1 && tier <= districtReserves[sector].length);
   const validArea = item => {
+    if(item.reserve!=null && (!allowedTiers || !Number.isSafeInteger(item.reserve)
+      || item.reserve < 1 || item.reserve > (reserveTiers[item.sector] ?? 0)
+      || reserveTierAt(item.sector,item.x,item.z)!==item.reserve))return false;
     const landmark = goldStore[item.kind];
-    if (landmark) return item.id === storeId(item.kind) && (owned.includes(item.sector) || (landmark.legacySector && item.sector === landmark.legacySector));
+    if (landmark) return item.id === storeId(item.kind) && (Object.hasOwn(sectors,item.sector) || owned.includes(item.sector) || (landmark.legacySector && item.sector === landmark.legacySector));
     if (Object.hasOwn(spaceLandmarks,item.kind))return item.sector===spaceLandmarks[item.kind].sector && item.era===spaceEra;
     const discovery=modernDiscoveries[item.kind];
     if (discovery && Object.hasOwn(modernDiscoveries,item.kind))return item.sector===discovery.sector && item.era===modernEra;
@@ -72,11 +81,11 @@ export function decodeSettlement(raw) {
     && [item.x, item.z, item.angle].every(Number.isFinite)
     && Number.isSafeInteger(item.level) && item.level > 0;
   const requiredStarters = version === 1 ? startingBuildings : version === 2 ? previousStarters : allStarters;
-  if (![1,2,3,4,5,6,7].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
+  if (![1,2,3,4,5,6,7,8].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
     || !Array.isArray(owned) || new Set(owned).size !== owned.length || !owned.every(id=>Object.hasOwn(landPlots,id))
     || !Array.isArray(unplaced) || new Set(unplaced).size !== unplaced.length
     || !unplaced.every(kind=>typeof kind === 'string' && Object.hasOwn(goldStore,kind))
-    || (unplaced.length > 0 && !owned.length)
+    || !allowedTiers || !Array.isArray(stored)
     || (version >= 5 && !validTrade(state.trade))
     || !isLanguage(state.language) || !Number.isSafeInteger(state.nextId) || state.nextId < 1
     || typeof state.hasSeenGuide !== 'boolean' || !requiredStarters.every(({ sector }) => {
@@ -84,12 +93,15 @@ export function decodeSettlement(raw) {
       return d && [d.resource, d.activity, d.energizedAt].every(nonnegative) && Number.isSafeInteger(d.level) && d.level >= 1;
     })
     || !Array.isArray(state.buildings) || !state.buildings.every(validPose)
+    || !stored.every(pose=>validPose(pose)&&Object.hasOwn(sectors,pose.sector)
+      && !Object.hasOwn(goldStore,pose.kind) && !allStarters.some(start=>start.id===pose.id)
+      && !['pasture','smithYard','joinery','storyPavilion'].includes(pose.kind))
     || state.buildings.some(item=>unplaced.includes(item.kind))
     || !requiredStarters.every(start => state.buildings.some(building => building.id === start.id && building.kind === start.kind && building.sector === start.sector))
-    || new Set(state.buildings.map(building => building.id)).size !== state.buildings.length
-    || state.buildings.filter(pose=>pose.kind==='lanternPost').length>1
+    || new Set([...state.buildings,...stored].map(building => building.id)).size !== state.buildings.length + stored.length
+    || [...state.buildings,...stored].filter(pose=>pose.kind==='lanternPost').length>1
     || state.buildings.filter(pose=>pose.kind==='smithYard').length>1
-    || [...Object.keys(modernDiscoveries),...spaceLandmarkKinds].some(kind=>state.buildings.filter(p=>p.kind===kind).length>1)
+    || [...Object.keys(modernDiscoveries),...spaceLandmarkKinds].some(kind=>[...state.buildings,...stored].filter(p=>p.kind===kind).length>1)
     || (version >= 7 && !validRecruits(state,state.recruits))
     || !validFarmExtras(state)
     || !Array.isArray(state.jobs) || !state.jobs.every(job => {
@@ -99,8 +111,8 @@ export function decodeSettlement(raw) {
         || (job.supplied !== undefined && typeof job.supplied !== 'boolean')) return false;
       const target = state.buildings.find(building => building.id === job.pose.id);
       if((Object.hasOwn(modernDiscoveries,job.pose.kind) || Object.hasOwn(spaceLandmarks,job.pose.kind))
-        && (job.upgrade || state.buildings.some(p=>p.kind===job.pose.kind)))return false;
-      return job.upgrade ? target?.kind === job.pose.kind && target.sector === job.pose.sector : !target;
+        && (job.upgrade || [...state.buildings,...stored].some(p=>p.kind===job.pose.kind)))return false;
+      return job.upgrade ? target?.kind === job.pose.kind && target.sector === job.pose.sector && target.reserve === job.pose.reserve : !target && !stored.some(p=>p.id===job.pose.id);
     })
     || new Set(state.jobs.map(job=>job.id)).size !== state.jobs.length
     || new Set(state.jobs.map(job=>job.pose.sector)).size !== state.jobs.length
@@ -121,10 +133,12 @@ export function decodeSettlement(raw) {
   }
   state.ownedPlots = owned;
   state.unplacedLandmarks = unplaced;
+  state.storedBuildings = stored;
+  state.reserveTiers = reserveTiers;
   state.trade = version >= 5 ? state.trade : newTrade();
   state.trade.staffed ??= true;
   state.recruits = version >= 7 ? state.recruits : {};
-  state.version = 7;
+  state.version = 8;
   state.crops ??= {};
   state.cropField ??= null;
   state.cow ??= null;
@@ -296,26 +310,59 @@ export function startPlotBuilding(state,id) {
   return job;
 }
 
+const reserveTier = (state,sector) => state.reserveTiers?.[sector] ?? 0;
+const ownsKind = (state,sector,kind) => [...occupied(state),...(state.storedBuildings??[])]
+  .some(pose=>pose.sector===sector && pose.kind===kind);
+const reservePose=(item,tier)=>({...item,reserve:tier});
+const districtPose=(pose,sector,x,z,angle)=>{
+  const {reserve:_,...original}=pose;
+  const tier=reserveTierAt(sector,x,z);
+  return {...original,sector,x,z,angle,...(tier?{reserve:tier}:{})};
+};
+
+function districtSite(state,item,preferred,placements,turns,spacing,range) {
+  const open=reserveTier(state,item.sector);
+  const areas=districtReserves[item.sector]??[];
+  const first=range==='next'?open+1:0;
+  const last=range==='next'?Math.min(first,areas.length):open;
+  for(let tier=first;tier<=last;tier++){
+    const target=tier ? reservePose(item,tier) : item;
+    const candidates=tier?[areas[tier-1].site]:preferred;
+    for(const angle of turns){
+      const pose=findPlacement(target,candidates,placements,state.ownedPlots,angle,spacing,state.reserveTiers);
+      if(pose)return pose;
+    }
+  }
+  return null;
+}
+
 function developmentOptions(state, sector) {
   const builds = occupied(state);
   const { plots, extraPlots, developments, mature } = sectors[sector];
   const catalog = forestProgress(state).stageIndex >= townshipMilestone ? [...developments,mature] : developments;
-  const commissioned = kind => builds.some(item => item.id.startsWith('building-') && item.kind === kind && item.sector === sector);
+  const taken = new Set([...builds,...(state.storedBuildings??[])].filter(item=>item.sector===sector).map(item=>item.kind));
   const id = `building-${state.nextId}`;
-  const placement = (kind,preferred) => findPlacement({id,kind,sector},preferred,builds,state.ownedPlots);
-
-  return catalog.filter(kind=>!commissioned(kind))
-    .map(kind=>placement(kind,kind === mature ? [...extraPlots,...plots] : [...plots,...extraPlots])).filter(Boolean);
+  const picks = catalog.filter(kind=>!taken.has(kind));
+  const placement=(kind,range) => {
+    const item={id,kind,sector};
+    const preferred=kind===mature?[...extraPlots,...plots]:[...plots,...extraPlots];
+    const choose=spacing=>districtSite(state,item,preferred,builds,[0,Math.PI/2],spacing,range);
+    return choose(1.6) ?? (kind===mature || range==='next' ? choose(.64) : null);
+  };
+  const open=picks.map(kind=>placement(kind,'open')).filter(Boolean);
+  if(open.length)return open;
+  const tight=picks.map(kind=>districtSite(state,{id,kind,sector},[...plots,...extraPlots],builds,[0,Math.PI/2,Math.PI,-Math.PI/2],.64,'open')).filter(Boolean);
+  return tight.length ? tight : picks.map(kind=>placement(kind,'next')).filter(Boolean);
 }
 
-function findPlacement(item,preferred,placements,ownedPlots,angle=0,spacing=1.6) {
+function findPlacement(item,preferred,placements,ownedPlots,angle=0,spacing=1.6,reserveTiers) {
   const pose = (x,z) => ({...item,x,z,angle,level:1});
-  const fits = (x,z) => !placementProblem(pose(x,z),placements,ownedPlots);
+  const fits = (x,z) => !placementProblem(pose(x,z),placements,ownedPlots,reserveTiers);
   for (const [x,z] of preferred) {
     if (fits(x,z)) return pose(x,z);
   }
   const area = buildAreas[item.sector];
-  const [left,right,top,bottom] = item.sector===stonewatch&&placements.some(p=>p.kind===ridgeApron.kind)?[-19.25,-7.7,-41.3,-31.7]:area.buildBounds ?? area.bounds;
+  const [left,right,top,bottom] = reserveBounds(item) ?? (item.sector===stonewatch&&placements.some(p=>p.kind===ridgeApron.kind)?[-19.25,-7.7,-41.3,-31.7]:area.buildBounds ?? area.bounds);
   for (let z = bottom - 2; z > top + 1; z -= spacing) {
     for (let x = left + 2; x < right - 1; x += spacing) {
       if (fits(x,z)) return pose(x,z);
@@ -324,24 +371,79 @@ function findPlacement(item,preferred,placements,ownedPlots,angle=0,spacing=1.6)
   return null;
 }
 
-export function storeBuildSites(state,kind) {
+// A Gold landmark has no home district: only the chosen site's ownership
+// and geometry restrict where it may go. Permanent/store IDs never change.
+function goldArea(state,position) {
+  const { sector,x,z } = position;
+  let { reserve } = position;
+  if (!Object.hasOwn(sectors,sector)) {
+    if (!Object.hasOwn(landPlots,sector) || !state.ownedPlots.includes(sector) || reserve != null) return null;
+    return { sector };
+  }
+  const reserves = districtReserves[sector] ?? [];
+  // A move with point coordinates but no attached reserve still resolves
+  // to the right area. An explicit reserve must match its own footprint.
+  if (reserve == null && Number.isFinite(x) && Number.isFinite(z)) {
+    const index = reserves.findIndex(({ bounds:[l,r,t,b] })=>x>=l && x<=r && z>=t && z<=b);
+    if (index >= 0) reserve = index + 1;
+  }
+  if (reserve == null) return { sector };
+  if (!Number.isInteger(reserve) || reserve < 1 || !reserves[reserve-1] || reserve > (state.reserveTiers?.[sector] ?? 0)) return null;
+  return { sector,reserve };
+}
+
+export function goldPosition(state,kind,position,{moving=false}={}) {
+  if (!position || !Object.hasOwn(goldStore,kind)) return null;
+  const area = goldArea(state,position);
+  if (!area) return null;
+  const id = storeId(kind), placed = state.buildings.find(p=>p.id===id && p.kind===kind);
+  if (Boolean(placed) !== moving) return null;
+  const { x,z,angle } = position;
+  const pose = { id,kind,...area,x,z,angle,level:placed?.level ?? 1 };
+  if (placed?.finish != null) pose.finish=placed.finish;
+  const placements=occupied(state);
+  if (placements.some(item=>item.id===id && item!==placed) || placementProblem(pose,placements,state.ownedPlots,state.reserveTiers)) return null;
+  return pose;
+}
+
+export function storeBuildSites(state,kind,{limit=Infinity}={}) {
   if (!Object.hasOwn(goldStore,kind)) return [];
   const id = storeId(kind);
   const placed = state.buildings.find(pose=>pose.id === id);
   const placements = occupied(state);
-  return state.ownedPlots.map(sector => {
-    if (placed?.sector === sector) return { ...placed };
-    const plot = [landPlots[sector].badge];
-    return findPlacement({id,kind,sector},plot,placements,state.ownedPlots)
-      ?? findPlacement({id,kind,sector},plot,placements,state.ownedPlots,Math.PI / 2);
-  }).filter(Boolean);
+  const result = [];
+  function add(area,preferred) {
+    if (result.length >= limit) return;
+    if (placed?.sector===area.sector && placed.reserve===area.reserve) {
+      result.push({...placed});
+      return;
+    }
+    const target = {id,kind,...area};
+    const pose = findPlacement(target,preferred,placements,state.ownedPlots,0,1.6,state.reserveTiers)
+      ?? findPlacement(target,preferred,placements,state.ownedPlots,Math.PI/2,1.6,state.reserveTiers);
+    if (pose) result.push(pose);
+  }
+  // Keep every existing custom-plot choice at the front of the list; allow
+  // players with no purchased land to build in the town itself.
+  for (const sector of state.ownedPlots) add({sector},[landPlots[sector].badge]);
+  for (const [sector,spec] of Object.entries(sectors)) {
+    add({sector},[...spec.plots,...spec.extraPlots,spec.badge]);
+    for (let reserve=1;reserve<=(state.reserveTiers?.[sector]??0);reserve++) {
+      const lot=districtReserves[sector]?.[reserve-1];
+      if (!lot) break;
+      const [l,r,t,b]=lot.bounds;
+      add({sector,reserve},[[(l+r)/2,(t+b)/2]]);
+    }
+    if (result.length >= limit) break;
+  }
+  return result;
 }
 
 export function buyStoreItem(state,kind) {
   if (!Object.hasOwn(goldStore,kind)) return false;
   const { price } = goldStore[kind];
   if (state.gold < price || state.unplacedLandmarks.includes(kind)
-    || state.buildings.some(pose=>pose.id === storeId(kind)) || !storeBuildSites(state,kind).length) return false;
+    || state.buildings.some(pose=>pose.id === storeId(kind)) || !storeBuildSites(state,kind,{limit:1}).length) return false;
   state.gold -= price;
   state.unplacedLandmarks.push(kind);
   return true;
@@ -349,13 +451,109 @@ export function buyStoreItem(state,kind) {
 
 export function placeStoreItem(state,kind,position) {
   const index = state.unplacedLandmarks.indexOf(kind);
-  if (!position || index < 0 || !Object.hasOwn(goldStore,kind) || !state.ownedPlots.includes(position.sector)) return null;
-  const { sector,x,z,angle } = position;
-  const pose = { id:storeId(kind),kind,sector,x,z,angle,level:1 };
-  const placements = occupied(state);
-  if (placements.some(item=>item.id === pose.id) || placementProblem(pose,placements,state.ownedPlots)) return null;
+  if (index < 0) return null;
+  const pose = goldPosition(state,kind,position);
+  if (!pose) return null;
   state.unplacedLandmarks.splice(index,1);
   state.buildings.push(pose);
+  return pose;
+}
+
+// Keep infrastructure that existing citizen and production routes require.
+export function storageBlockReason(state,id) {
+  const pose=state.buildings.find(p=>p.id===id);
+  if(!pose)return 'That building is no longer here.';
+  if(state.jobs.some(job=>job.pose.id===id))return 'Wait for the builders to finish first.';
+  if(Object.hasOwn(goldStore,pose.kind))return '';
+  if(!Object.hasOwn(sectors,pose.sector) || allStarters.some(p=>p.id===id)
+    || ['joinery','smithYard','pasture','storyPavilion'].includes(pose.kind)
+    || state.cropField===id || Object.values(state.recruits??{}).includes(id)
+    || (pose.kind==='granary' && state.discoveries.includes(fishingReward)))
+    return 'This building is needed for the town to keep working.';
+  return '';
+}
+
+export function storeBuilding(state,id) {
+  if(storageBlockReason(state,id))return null;
+  const i=state.buildings.findIndex(p=>p.id===id);
+  const [pose]=state.buildings.splice(i,1);
+  if(Object.hasOwn(goldStore,pose.kind))state.unplacedLandmarks.push(pose.kind);
+  else (state.storedBuildings??=[]).push(pose);
+  return pose;
+}
+
+const storedPose=(state,id)=>(state.storedBuildings??[]).find(p=>p.id===id);
+const stashedLandmark=(state,id)=>state.unplacedLandmarks.find(kind=>storeId(kind)===id);
+const restoreChecks=new WeakMap();
+function restoreOptions(state,id){
+  const signature=JSON.stringify([id,buildAreas[storedPose(state,id)?.sector]?.buildBounds,state.ownedPlots,state.reserveTiers,state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.sector,p.reserve]),
+    state.jobs.map(j=>[j.pose.id,j.pose.kind,j.pose.x,j.pose.z,j.pose.angle,j.pose.sector,j.pose.reserve])]);
+  const cached=restoreChecks.get(state);
+  if(cached?.signature===signature)return cached.sites;
+  const sites=storedBuildSites(state,id);
+  restoreChecks.set(state,{signature,sites});
+  return sites;
+}
+
+export function storedBuildSites(state,id) {
+  const landmark=stashedLandmark(state,id);
+  if(landmark)return storeBuildSites(state,landmark);
+  const record=storedPose(state,id);
+  if(!record)return [];
+  const {reserve:_,...item}=record;
+  const {plots,extraPlots}=sectors[item.sector], occupiedSites=occupied(state);
+  const candidates=[[item.x,item.z],...plots,...extraPlots], angles=[...new Set([item.angle,0,Math.PI/2,Math.PI,-Math.PI/2])];
+  const find=(tier)=>{
+    const lot=districtReserves[item.sector]?.[tier-1];
+    const draft=lot ? reservePose(item,tier) : item;
+    const preferred=lot?[[item.x,item.z],lot.site,...(lot.sites??[])]:candidates;
+    for(const spacing of [1.6,.64])for(const angle of angles){
+      const spot=findPlacement(draft,preferred,occupiedSites,state.ownedPlots,angle,spacing,state.reserveTiers);
+      if(spot)return {...spot,level:record.level};
+    }
+    return null;
+  };
+  const open=reserveTier(state,item.sector);
+  const sites=Array.from({length:open+1},(_,i)=>find(i)).filter(Boolean);
+  if(sites.length)return sites;
+  const next=(districtReserves[item.sector]?.length??0)>open && find(open+1);
+  return next?[next]:[];
+}
+
+export function validateStoredPlacement(state,id,position) {
+  if(!position)return null;
+  const landmark=stashedLandmark(state,id);
+  if(landmark)return goldPosition(state,landmark,position);
+  const record=storedPose(state,id);
+  if(!record || position.sector!==record.sector || state.buildings.some(p=>p.id===id))return null;
+  const {x,z,angle}=position;
+  const pose=districtPose(record,record.sector,x,z,angle);
+  const open=reserveTier(state,record.sector);
+  if(pose.reserve>open){
+    if(pose.reserve!==open+1 || !restoreOptions(state,id).some(site=>site.reserve===pose.reserve))return null;
+  }
+  if(placementProblem(pose,occupied(state),state.ownedPlots,state.reserveTiers))return null;
+  return pose;
+}
+
+export function restoreStoredBuilding(state,id,position) {
+  const pose=validateStoredPlacement(state,id,position);
+  if(!pose)return null;
+  const landmark=stashedLandmark(state,id);
+  if(landmark)return placeStoreItem(state,landmark,pose);
+  state.storedBuildings.splice(state.storedBuildings.findIndex(p=>p.id===id),1);
+  if(pose.reserve>reserveTier(state,pose.sector))(state.reserveTiers??={})[pose.sector]=pose.reserve;
+  state.buildings.push(pose);
+  return pose;
+}
+
+export function editBuildingPose(state,position) {
+  const original=state.buildings.find(p=>p.id===position?.id);
+  if(!original || state.jobs.some(job=>job.pose.id===original.id))return null;
+  if(Object.hasOwn(goldStore,original.kind))return goldPosition(state,original.kind,position,{moving:true});
+  if(position.sector!==original.sector || original.kind==='ridgeAnnex')return null;
+  const pose=districtPose(original,original.sector,position.x,position.z,position.angle);
+  if(pose.reserve>reserveTier(state,pose.sector) || placementProblem(pose,occupied(state),state.ownedPlots,state.reserveTiers))return null;
   return pose;
 }
 
@@ -400,8 +598,9 @@ export function settleLesson(state, request, result, random = Math.random) {
     const build={id:`building-${state.nextId}`,kind:discovery.kind,sector,era:modernEra};
     const {plots,extraPlots}=sectors[sector];
     const preferred=[...extraPlots,...plots],placements=occupied(state);
-    const spot=findPlacement(build,preferred,placements,state.ownedPlots)
-      ?? findPlacement(build,preferred,placements,state.ownedPlots,Math.PI/2);
+    const spot=districtSite(state,build,preferred,placements,[0,Math.PI/2],1.6,'open')
+      ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'open')
+      ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'next');
     // A crowded district retains its normal rewards. These projects are
     // optional, and no ordinary upgrade is consumed unless a plot fits.
     if(spot)return startLessonProject(state,request,spot,false,strength,cost,discount);
@@ -417,10 +616,9 @@ export function settleLesson(state, request, result, random = Math.random) {
     for(const candidate of [...rare].sort((a,b)=>b.tier-a.tier)){
       if(!candidate.guaranteed && roll>=spaceLandmarkChance(result,candidate.tier))continue;
       const draft={id:`building-${state.nextId}`,kind:candidate.kind,sector,era:spaceEra};
-      const spot=findPlacement(draft,preferred,placements,state.ownedPlots)
-        ?? findPlacement(draft,preferred,placements,state.ownedPlots,Math.PI/2)
-        ?? findPlacement(draft,[],placements,state.ownedPlots,0,.64)
-        ?? findPlacement(draft,[],placements,state.ownedPlots,Math.PI/2,.64);
+      const spot=districtSite(state,draft,preferred,placements,[0,Math.PI/2],1.6,'open')
+        ?? districtSite(state,draft,preferred,placements,[0,Math.PI/2],.64,'open')
+        ?? districtSite(state,draft,preferred,placements,[0,Math.PI/2],.64,'next');
       if(spot)return startLessonProject(state,request,spot,false,strength,cost,discount);
     }
   }
@@ -476,14 +674,14 @@ export function settleLesson(state, request, result, random = Math.random) {
   }
   if (sector==='residential' && state.recruits.residential && state.districts.residential.level>=4
     && state.buildings.some(pose=>pose.kind==='well' && pose.sector===sector)
-    && !occupied(state).some(pose=>pose.kind==='lanternPost')) {
+    && !ownsKind(state,sector,'lanternPost')) {
     const lamp=findPlacement({id:`building-${state.nextId}`,kind:'lanternPost',sector},
       sectors.residential.plots,occupied(state),state.ownedPlots);
     if(lamp && random()<recruitmentChance(result)) options.splice(0,options.length,lamp);
   }
   if (sector==='industry' && state.recruits.industry && state.districts.industry.level>=4
     && state.buildings.some(pose=>['forge','brassForge'].includes(pose.kind) && pose.sector===sector)
-    && !occupied(state).some(pose=>pose.kind==='smithYard')) {
+    && !ownsKind(state,sector,'smithYard')) {
     const yard=findPlacement({id:`building-${state.nextId}`,kind:'smithYard',sector},
       sectors.industry.plots,occupied(state),state.ownedPlots);
     if(yard && random()<recruitmentChance(result)) options.splice(0,options.length,yard);
@@ -574,6 +772,7 @@ function startLessonProject(state,{ id, sector, activity },pose,upgrade,strength
   state.gold -= Math.floor(cost.gold * discount);
   state.districts[sector].resource -= Math.floor(cost.resource * discount);
   state.lessons.push({ id, activity });
+  if(!upgrade && pose.reserve>reserveTier(state,sector))(state.reserveTiers??={})[sector]=pose.reserve;
   state.jobs.push(job);
   return job;
 }

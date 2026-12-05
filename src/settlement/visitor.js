@@ -2,6 +2,7 @@ import './style.css';
 import '../toy-ui.css';
 import {createCitizens} from './citizens.js';
 import {sectorAt,sectors} from './definitions.js';
+import {openReserveLots} from './district-reserves.js';
 import {createSettlementView} from './view.js';
 import {bindWorldInput} from './input.js';
 import {fillSymbols,symbol} from './icons.js';
@@ -13,6 +14,9 @@ fillSymbols();
 let state,village,view,input,selected=null,latest=null,layout='',running=false,last=0,loading=false,targets=new Map();
 const tags=new Map();
 let guestWalk=null,guestKey='',guestTime=0,guestTarget=0;
+function activeSector(x,z){
+  return sectorAt(x,z)??openReserveLots(state.reserveTiers).find(({bounds:[l,r,t,b]})=>x>=l&&x<=r&&z>=t&&z<=b)?.sector;
+}
 function clearCitizen(){selected=null;el('citizen-info').hidden=true;view?.stopFollowing();}
 function intent(type,payload){send('intent',{action:type,payload});}
 function choose(person){
@@ -21,7 +25,7 @@ function choose(person){
 }
 function labels(){
   if(selected){
-    const area=sectors[sectorAt(selected.x,selected.z)]??{name:'Alderbrook'};
+    const area=sectors[activeSector(selected.x,selected.z)]??{name:'Alderbrook'};
     const detail=selected.avatarKind ? {occupation:'Your visitor',district:area,activity:selected.moving?'Exploring Alderbrook':'Looking around'} : village.details(selected);
     el('citizen-name').textContent=selected.name;
     el('citizen-role').textContent=detail.occupation+' · '+detail.district.name;
@@ -83,7 +87,7 @@ async function open(frame){
     input=bindWorldInput(world,view,{markerLayer:markers,dragDraft:()=>false,placeDraft:()=>{},pan(dx,dy,single){if(selected&&!single)return;clearCitizen();view.pan(dx,dy);},tap(x,y,type){
       const person=view.citizenAt(x,y,type!=='mouse');
       if(person){choose(person);return;}
-      const point=view.groundPoint(x,y),sector=sectorAt(point.x,point.z);
+      const point=view.groundPoint(x,y),sector=activeSector(point.x,point.z);
       if(sector&&Object.hasOwn(sectors,sector))intent('wake-sector',{sector});
     }});
     el('zoom-in').onclick=()=>view.zoom(.81);

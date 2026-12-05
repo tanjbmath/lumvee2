@@ -182,7 +182,7 @@ export const freightRail = {
   platform:{x:58,z:-9.13}, stock:{x:57.55,z:-8.5},
 };
 
-export const settlementBounds = { left: -63, right: 86, top: -47, bottom: 52 };
+export const settlementBounds = { left: -63, right: 86, top: -57.5, bottom: 55 };
 
 const sectorEntries = Object.entries(sectors);
 

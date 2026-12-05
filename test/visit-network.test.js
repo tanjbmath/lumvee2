@@ -28,10 +28,10 @@ function fakeNetwork(){
 }
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 test('private visit requires approval, permits one visitor and returns home on close',async()=>{
-  const Peer=fakeNetwork();let actions=[],frames=[],ended=[],appearances=[],arrivals=[],approvals=0,now=100;
+  const Peer=fakeNetwork();let actions=[],frames=[],ended=[],appearances=[],arrivals=[],approvals=0,now=100,advertised;
   const look={headwear:'moonpoint-hat',bottom:'river-trousers',handheld:'story-journal',outfit:"trail-blue",accessory:"envoy-satchel",emblem:"trail-star"};
   const env={loadPeer:async()=>Peer,now:()=>now,randomBytes:()=>new Uint8Array(10)};
-  const host=createVisitSession({scene:()=>({public:true}),intent:d=>actions.push(d),approval:()=>approvals++,visitorAvatar:(look,seed)=>{const arrival={cosmetics:look,seed,startedAt:100};appearances.push(arrival);return arrival;}},env);
+  const host=createVisitSession({scene:options=>{advertised=options;return {public:true};},intent:d=>actions.push(d),approval:()=>approvals++,visitorAvatar:(look,seed)=>{const arrival={cosmetics:look,seed,startedAt:100};appearances.push(arrival);return arrival;}},env);
   const guest=createVisitSession({avatar:()=>look,joined:a=>arrivals.push(a),frame:d=>frames.push(d),ended:(role,reason)=>ended.push([role,reason])},env);
   const extra=createVisitSession({},env);
   try{
@@ -43,6 +43,7 @@ test('private visit requires approval, permits one visitor and returns home on c
     assert.equal(frames.length,0);assert.equal(appearances.length,0);assert.equal(guest.intent('wake-sector',{sector:'industry'}),false);
     assert.equal(host.approve(true),true);await flush();
     assert.equal(guest.status().stage,'connected');assert.deepEqual(frames,[{public:true}]);
+    assert.deepEqual(advertised,{reserveLayout:true});
     assert.deepEqual(appearances,[{cosmetics:look,seed:0,startedAt:100}]);
     assert.deepEqual(arrivals,appearances);
     assert.equal(guest.intent('wake-sector',{sector:'industry'}),true);await flush();
@@ -57,6 +58,23 @@ test('private visit requires approval, permits one visitor and returns home on c
     await extra.join(code);await flush();
     assert.equal(host.approve(true),true);await flush();
     assert.equal(extra.status().stage,'connected');
-    assert.equal(appearances.length,1); // Legacy v1 hello has no cosmetics.
+    assert.equal(appearances.length,1); // Visiting without cosmetics is still supported.
   }finally{guest.stop();extra.stop();host.stop();}
+});
+
+test('the host uses a compatible render frame for old visitor hellos',async()=>{
+  const Peer=fakeNetwork(),env={loadPeer:async()=>Peer,randomBytes:()=>new Uint8Array(10)};
+  const host=createVisitSession({scene:options=>options},env);
+  let legacy;
+  try{
+    await host.host();await flush();
+    legacy=new Peer();await flush();
+    const conn=legacy.connect(peerId(host.status().code),{label:visitLabel}),received=[];
+    conn.on('open',()=>conn.send(pack('hello')));
+    conn.on('data',data=>received.push(unpack(data)));
+    await flush();
+    assert.equal(host.status().stage,'approval');
+    assert.equal(host.approve(true),true);await flush();
+    assert.deepEqual(received.find(p=>p.type==='scene').scene,{reserveLayout:false});
+  }finally{legacy?.destroy();host.stop();}
 });
