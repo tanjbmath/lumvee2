@@ -1,3 +1,4 @@
+import {clearTownTreesAt,restoreTownTrees} from './town-trees.js';
 import { districtReserves, reserveBounds, reserveTierAt } from './district-reserves.js';
 import {advanceHighland,highlandStage,restoreHighlandWorks,ridgeApron,ridgeOperational,ridgeTerraced,stonewatch} from './highlands.js';
 import { spaceLandmarks, spaceLandmarkKinds, spaceLandmarkChance } from './space-landmarks.js';
@@ -43,6 +44,7 @@ export function newSettlement() {
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], storedBuildings: [], reserveTiers: {}, trade: newTrade(),
+    townTrees: [], nextTreeAt: 66,
     nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, highlandWorks:null, avatar:newAvatar(),
   };
 }
@@ -139,6 +141,8 @@ export function decodeSettlement(raw) {
   state.trade.staffed ??= true;
   state.recruits = version >= 7 ? state.recruits : {};
   state.version = 8;
+  state.townTrees=restoreTownTrees(state.townTrees,state);
+  if(!Number.isFinite(state.nextTreeAt)||state.nextTreeAt<0||state.nextTreeAt>state.time+220)state.nextTreeAt=state.time+35;
   state.crops ??= {};
   state.cropField ??= null;
   state.cow ??= null;
@@ -306,6 +310,7 @@ export function startPlotBuilding(state,id) {
   if (!pose) return null;
   const job = { id:`project-${state.nextId++}`,pose,upgrade:false,elapsed:0,duration:tuning.plotBuildSeconds };
   state.gold -= price;
+  clearTownTreesAt(state,job.pose);
   state.jobs.push(job);
   return job;
 }
@@ -455,6 +460,7 @@ export function placeStoreItem(state,kind,position) {
   const pose = goldPosition(state,kind,position);
   if (!pose) return null;
   state.unplacedLandmarks.splice(index,1);
+  clearTownTreesAt(state,pose);
   state.buildings.push(pose);
   return pose;
 }
@@ -543,6 +549,7 @@ export function restoreStoredBuilding(state,id,position) {
   if(landmark)return placeStoreItem(state,landmark,pose);
   state.storedBuildings.splice(state.storedBuildings.findIndex(p=>p.id===id),1);
   if(pose.reserve>reserveTier(state,pose.sector))(state.reserveTiers??={})[pose.sector]=pose.reserve;
+  clearTownTreesAt(state,pose);
   state.buildings.push(pose);
   return pose;
 }
@@ -773,6 +780,7 @@ function startLessonProject(state,{ id, sector, activity },pose,upgrade,strength
   state.districts[sector].resource -= Math.floor(cost.resource * discount);
   state.lessons.push({ id, activity });
   if(!upgrade && pose.reserve>reserveTier(state,sector))(state.reserveTiers??={})[sector]=pose.reserve;
+  clearTownTreesAt(state,job.pose);
   state.jobs.push(job);
   return job;
 }

@@ -63,6 +63,7 @@ export function publicScene(state,village,running,{reserveLayout=true}={}){
     trade:{stock:[...state.trade.stock],staffed:state.trade.staffed,horseUnlocked:state.trade.horseUnlocked,
       cart:state.trade.cart?pick(state.trade.cart,['phase','elapsed','capacity','order','cargo','horse','rail']):null},
     highlandWorks:state.highlandWorks,
+    ...(state.townTrees?.length?{townTrees:state.townTrees.map(t=>pick(t,['x','z','at','shape']))}:{}),
     crops:state.crops,cropField:state.cropField,cow:state.cow?pick(state.cow,cowKeys):null,felledAt:state.felledAt,
     citizens:village.people.map(p=>{
       const record=Object.fromEntries(personKeys.map(k=>[k,p[k]??null]));
@@ -71,6 +72,8 @@ export function publicScene(state,village,running,{reserveLayout=true}={}){
         record.phase=p.moving?'travel':'idle';
         record.placeId=null;
       }
+      const planting={treeCarry:'travel',treeDig:'till',treeSet:'plant',treeWater:'water'};
+      if(planting[p.phase]){record.phase=planting[p.phase];record.placeId=null;}
       return record;
     }),
   });
@@ -107,7 +110,7 @@ export function decodeScene(raw){
       gold:0,buildings:raw.buildings.map(p=>pick(p,poseKeys)),jobs:raw.jobs.map(j=>({...pick(j,['id','elapsed','duration','upgrade','supplied']),pose:pick(j.pose,poseKeys)})),
       discoveries:raw.discoveries,recruits:raw.recruits,ownedPlots:raw.ownedPlots,reserveTiers,
       trade:raw.trade,crops:raw.crops,cropField:raw.cropField,cow:raw.cow,felledAt:raw.felledAt,
-      highlandWorks:raw.highlandWorks,
+      highlandWorks:raw.highlandWorks,townTrees:raw.townTrees,
       citizens:raw.citizens.map(p=>pick(p,personKeys)),
     };
     return {state:decodeSettlement(JSON.stringify(data)),running:raw.running,guest:readArrival(raw.guest,raw.time)};

@@ -1,3 +1,5 @@
+import {landscapeDecor} from './landscape.js';
+import {findTownTreeSite,finishTownTreePlanting,maxTownTrees,plantingPhases} from './town-trees.js';
 import {plotWalkName,plotWalkStations} from './plot-walk.js';
 import { constructionMaterial, constructionReleaseTime, releaseConstructionMaterial } from './construction-material.js';
 import { buildings, buildAreas, distance, freightRail, healthClinic, isPlotShelter, orchardTrees, tuning, workSites as sites } from './definitions.js';
@@ -53,6 +55,8 @@ export const animations = {
 const care = tuning.healthcare;
 const patientPhases = new Set(['careSit','careStand','careTravel','careRest','careRise']);
 const strollPhases = new Set(['strollStart','strollLane','strollLook']);
+let plantingScenery;
+const treeScenery=()=>plantingScenery??=landscapeDecor().filter(p=>['treeLarge','treeSmall','pine','mountain','rockTall','fence'].includes(p.name));
 const strollTurns = {moss:1,juniper:2,ash:3};
 const illnessEligible = new Set(['idle','travel','work','door','rest','social',...strollPhases]);
 const phases = new Set(['idle', 'travel', 'work', 'pick', 'carry', 'drop', 'door', 'enter', 'inside', 'exit',
@@ -74,6 +78,8 @@ const outwardTasks = {
   story: 'Walking to the pavilion', joiner: 'Heading to the workbench',
 };
 const actions = {
+  treeCarry:'Carrying a sapling', treeDig:'Digging a planting hole',
+  treeSet:'Planting a tree', treeWater:'Watering the new tree',
   fishTravel:'Walking to the river', fishCast:'Casting the fishing line', fishWait:'Watching the float',
   fishReel:'Reeling in a fish', fishPack:'Packing the catch', fishCarry:'Carrying fish to the granary', fishDrop:'Delivering the catch',
   saw:'Sawing timber into planks', sawPick:'Collecting the cut timber',
@@ -189,7 +195,8 @@ export function createCitizens(state, random = Math.random) {
 
   function snapshot() {
     state.citizens = people.map(({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles, farmTurns }) =>
-      ({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles, farmTurns }));
+      (plantingPhases.includes(phase) ? {id,x,z,facing,phase:'idle',elapsed:0,duration:1,round,wellUntil} :
+      { id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles, farmTurns }));
   }
   function face(person, target) {
     person.facing = Math.atan2(target.x - person.x, target.z - person.z);
@@ -285,6 +292,7 @@ export function createCitizens(state, random = Math.random) {
   function stepPatient(person, dt, restSeconds) {
     person.moving = false;
     person.elapsed += dt;
+    if(plantingPhases.includes(person.phase)){plantingStep(person,dt);return;}
     const ready = person.elapsed >= person.duration;
     switch (person.phase) {
       case 'careSit':
@@ -367,6 +375,32 @@ export function createCitizens(state, random = Math.random) {
     return false;
   }
 
+  function beginPlanting(person){
+    if(person.id!=='fern'||state.time<(state.nextTreeAt??66) || (state.townTrees?.length??0)>=maxTownTrees)return false;
+    const site=findTownTreeSite(state,nav,{x:person.x,z:person.z},treeScenery(),random);
+    state.nextTreeAt=state.time+(site?76+random()*34:22);
+    if(!site)return false;
+    person.treeSite=site;
+    phase(person,'treeCarry',78);
+    person.path=site.route;
+    return true;
+  }
+  function plantingStep(person,dt){
+    const site=person.treeSite;
+    if(!site){finish(person);return;}
+    if(person.phase==='treeCarry'){
+      if(move(person,site.stand,dt)){face(person,site.point);phase(person,'treeDig',2.7);}
+      else if(person.elapsed>=person.duration){person.treeSite=null;finish(person);}
+    }else if(person.phase==='treeDig'&&person.elapsed>=person.duration)phase(person,'treeSet',1.65);
+    else if(person.phase==='treeSet'&&person.elapsed>=person.duration){
+      const tree=finishTownTreePlanting(state,site,nav,treeScenery());
+      if(tree)phase(person,'treeWater',1.8);
+      else {person.treeSite=null;finish(person);}
+    }else if(person.phase==='treeWater'&&person.elapsed>=person.duration){
+      person.treeSite=null;finish(person);
+    }
+  }
+
   function stepPerson(person, dt) {
     const t = table(person), { role } = person;
     const project = role === 'builder' ? activeProject(person) : null;
@@ -378,6 +412,7 @@ export function createCitizens(state, random = Math.random) {
       : [];
     person.moving = false;
     person.elapsed += dt;
+    if(plantingPhases.includes(person.phase)){plantingStep(person,dt);return;}
     const ready = person.elapsed >= person.duration;
     const site = role === 'farm' ? t.fieldEdge : work ? woodSpot(role) : null;
     const namedPlace = byId(person.placeId);
@@ -421,6 +456,8 @@ export function createCitizens(state, random = Math.random) {
           break;
         } else if (dueForRest(person) || isBuilder) {
           phase(person, 'rest');
+        } else if(beginPlanting(person)){
+          break;
         } else if (person.id==='recruit-agriculture' && fishPlan && person.farmTurns===1) {
           person.farmTurns=0;
           person.placeId=fishPlan.granaryId;
@@ -922,6 +959,9 @@ export function createCitizens(state, random = Math.random) {
     welcomeRecruits();
     for (const person of people) {
       person.path = null;
+      if(plantingPhases.includes(person.phase)&&(person.phase!=='treeWater'||!state.townTrees?.some(t=>t.x===person.treeSite?.point.x&&t.z===person.treeSite?.point.z))){
+        person.treeSite=null;finish(person);
+      }
       if(person.placeId && !byId(person.placeId)){
         // Storage empties a site before Play resumes. Resume the citizen at
         // nearby walkable ground, without finishing the interrupted activity.
@@ -997,7 +1037,7 @@ export function createCitizens(state, random = Math.random) {
     const millWorker = role==='joiner' && isIndustrialOrLater(workplace(person)?.era);
     const feedLog = millWorker && (mode==='travel' || mode==='millFeed' && time<millTimes.feed*.52);
     const carry = Boolean(modernCargo) || serviceCrate || feedLog || (mode==='millPick'&&time>millTimes.pick*.62) || fishingWithCargo(mode,time) || (mode==='sawPick'&&time>.62) || mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
-      || mode === 'leaveField' || (mode === 'drop' && time < constructionReleaseTime)
+      || mode === 'treeCarry' || mode === 'leaveField' || (mode === 'drop' && time < constructionReleaseTime)
       || (['pick','harvest'].includes(mode) && time > 0.62);
     const project = role==='builder' && carry ? state.jobs.find(job=>job.id===person.projectId) : null;
     const payload = { chop: 'wood', joiner: 'wood', mine: 'flint', farm: 'sack', builder: project ? constructionMaterial(project).asset : 'crate', trade: 'crate' }[role];
@@ -1022,6 +1062,10 @@ export function createCitizens(state, random = Math.random) {
       motion=service.motion;
       tool=service.tool==='crate' ? (serviceCrate?'crate':null) : service.tool;
     }
+    if(mode==='treeCarry'){motion=person.moving?'walk':'idle';tool='sapling';}
+    if(mode==='treeDig'){motion='till';tool='shovel';}
+    if(mode==='treeSet'){motion='plant';tool='sapling';}
+    if(mode==='treeWater'){motion='water';tool='bucket';}
     if (mode === 'grow') motion = 'talk';
     if (['pick','plant','harvest','drop','sitDown','lieDown'].includes(mode)) motion = mode;
     if (mode === 'exportDrop') motion = 'drop';
