@@ -136,7 +136,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   const water = addLandscape(scene);
   const roads=installEraRoads(scene);
   const decor = landscapeDecor();
-  const doorstepLanes=installLocalLaneVisual(scene,decor,elevation);
+  const doorstepLanes=installLocalLaneVisual(scene,decor,elevation,roads);
 
   const names = new Set([
     ...Object.entries(buildings).filter(([kind,{model}])=>!storeLandmark(kind)?.lazy && !['lanternPost','anvil'].includes(model))

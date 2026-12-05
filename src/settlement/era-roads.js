@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { medievalEra, industrialEra, modernEra, spaceEra } from './building-eras.js';
 import { fixedBranchIndices, roadPaths } from './layout.js';
 import { plotRoads } from './plot-roads.js';
-import { branchRoadPaths, elevation } from './landscape.js';
+import { branchRoadPaths, dirtRoadColor, elevation, fixedBranchColor } from './landscape.js';
 
 const stages = [null, medievalEra, industrialEra, modernEra, spaceEra];
 const rank = era => Math.max(0, stages.indexOf(era));
@@ -101,7 +101,7 @@ const colors = Object.fromEntries(Object.entries({
 }).map(([id,hex])=>[id,color(hex)]));
 
 function createDressing(id,{finished,delivered},links,plot) {
-  const vertices=[], tints=[], quads=[];
+  const vertices=[], tints=[], quads=[], coats=[];
   function stamp({curve,length,from:start,to:end}, d0,d1,l0,l1,tint,lift=0) {
     if(d1-d0<.02)return;
     const base=vertices.length/3;
@@ -116,16 +116,22 @@ function createDressing(id,{finished,delivered},links,plot) {
     const from=start*length, to=end*length;
     quads.push({base,along:THREE.MathUtils.clamp((d1-from)/(to-from),0,1)});
   }
-  function strip(road,a,b,l0,l1,tint,step=.6,lift=0,alternate=tint) {
+  function strip(road,a,b,l0,l1,tint,step=.6,lift=0,alternate=tint, groundCoat=false) {
     let i=0;
-    for(let d=a;d<b;d+=step,i++) stamp(road,d,Math.min(d+step,b),l0,l1,i%5===2?alternate:tint,lift);
+    for(let d=a;d<b;d+=step,i++) {
+      const end=Math.min(d+step,b), shade=i%5===2?alternate:tint;
+      const base=vertices.length;
+      stamp(road,d,end,l0,l1,shade,lift);
+      if(groundCoat&&vertices.length>base)coats.push({base,color:groundCoat===true?shade:groundCoat,
+        lift:.112+finished*.012+lift, paved:finished>0});
+    }
   }
 
   if(plot){
     const {length,half}=plot;
     const surface=[colors.prepEdge,colors.stone,colors.gravel,colors.road,colors.space][finished];
     const shade=[colors.prep,colors.stoneLight,colors.gravelLight,colors.roadLight,colors.spaceLight][finished];
-    strip(plot,0,length,-half,half,surface,.47,-.027,shade);
+    strip(plot,0,length,-half,half,surface,.47,-.027,shade,true);
     for(const side of [-1,1]) {
       const edge=side*half;
       strip(plot,0,length,edge-.046,edge+.046,
@@ -144,7 +150,7 @@ function createDressing(id,{finished,delivered},links,plot) {
       const junctionLength=farm?4.4:freight?5.8:6.2;
       const c=id==='agriculture'&&!branch?b-junctionLength*.5:(a+b)*.5;
       const x=Math.max(a,c-junctionLength/2),y=Math.min(b,c+junctionLength/2);
-      strip(road,x,y,-w*.82,w*.82,colors.mortar);
+      strip(road,x,y,-w*.82,w*.82,colors.mortar,.6,0,colors.mortar,colors.stone);
       for(let d=x;d<y;d+=.42) {
         const shift=(Math.round(d/.42)%2)*.06;
         for(let side=-1;side<=1;side++) {
@@ -155,7 +161,7 @@ function createDressing(id,{finished,delivered},links,plot) {
       }
     } else if(finished===2) {
       const inner=farm?w*.68:w*.9;
-      strip(road,a,b,-inner,inner,colors.gravel,.57,0,colors.gravelLight);
+      strip(road,a,b,-inner,inner,colors.gravel,.57,0,colors.gravelLight,true);
       for(const side of [-1,1]) for(let d=a;d<b;d+=.55) {
         const innerEdge=side*(inner-.02), outerEdge=side*(inner+.08);
         stamp(road,d,Math.min(b,d+.5),Math.min(innerEdge,outerEdge),Math.max(innerEdge,outerEdge),
@@ -168,7 +174,7 @@ function createDressing(id,{finished,delivered},links,plot) {
       const future=finished===4;
       const inner=farm?w*.68:w*.87;
       strip(road,a,b,-inner,inner,farm?(future?colors.spacePark:colors.park):(future?colors.space:colors.road),.55,0,
-        farm?(future?colors.spaceParkLight:colors.parkLight):(future?colors.spaceLight:colors.roadLight));
+        farm?(future?colors.spaceParkLight:colors.parkLight):(future?colors.spaceLight:colors.roadLight),true);
       for(const side of [-1,1]) {
         const innerEdge=side*(inner-.025),outerEdge=side*(inner+(farm?.07:.13));
         strip(road,a,b,Math.min(innerEdge,outerEdge),Math.max(innerEdge,outerEdge),
@@ -185,10 +191,10 @@ function createDressing(id,{finished,delivered},links,plot) {
         const farmGate=id==='agriculture';
         const crossing=farmGate?b-.67:id==='commerce'?b-2.6:a+.62;
         if(farmGate) {
-          strip(road,b-2.8,b,-w*.86,w*.86,future?colors.spaceGate:colors.farmGate,.38,.011,future?colors.spaceGateLight:colors.farmGateLight);
+          strip(road,b-2.8,b,-w*.86,w*.86,future?colors.spaceGate:colors.farmGate,.38,.011,future?colors.spaceGateLight:colors.farmGateLight,true);
         }
         if(id==='commerce') {
-          strip(road,b-3.5,b,-w*.84,w*.84,future?colors.spaceApron:colors.freightApron,.38,.01);
+          strip(road,b-3.5,b,-w*.84,w*.84,future?colors.spaceApron:colors.freightApron,.38,.01,future?colors.spaceApron:colors.freightApron,true);
           for(const side of [-1,1]) for(let k=0;k<4;k++) {
             const edge=side*.71;
             stamp(road,b-4+k*.61,b-3.74+k*.61,edge-.1,edge+.1,colors.ochre,.024);
@@ -207,7 +213,7 @@ function createDressing(id,{finished,delivered},links,plot) {
     const a=road.from*road.length,b=road.to*road.length, farm=road.type==='farm';
     const inner=farm?.69:.855;
     strip(road,a,b,-inner,inner,farm?(future?colors.spacePark:colors.park):(future?colors.space:colors.road),.67,.008,
-      farm?(future?colors.spaceParkLight:colors.parkLight):(future?colors.spaceLight:colors.roadLight));
+      farm?(future?colors.spaceParkLight:colors.parkLight):(future?colors.spaceLight:colors.roadLight),true);
     for(const side of [-1,1]){
       const from=side*(inner-.03),to=side*(inner+(farm?.06:.13));
       strip(road,a,b,Math.min(from,to),Math.max(from,to),farm?(future?colors.spaceParkEdge:colors.edging):(future?colors.spaceEdge:colors.curb),.72,.023);
@@ -232,6 +238,7 @@ function createDressing(id,{finished,delivered},links,plot) {
   quads.sort((a,b)=>a.along-b.along);
   geom.setIndex(quads.flatMap(({base})=>[base,base+2,base+1,base+1,base+2,base+3]));
   geom.userData.segments=quads.map(quad=>quad.along);
+  geom.userData.coats=coats;
   geom.computeVertexNormals();
   return geom;
 }
@@ -263,13 +270,33 @@ const revealCount=(geometry,progress)=>{
   return low*6;
 };
 
+const bareRoads={
+  main:{color:color(dirtRoadColor),lift:.085,paved:false},
+  branch:{color:color(fixedBranchColor),lift:.085,paved:false},
+};
+
+// A junction inherits the coat that is actually laid at its tie-in, not
+// the district label. Omit paint and curb quads from this lookup.
+const coatSides=[[0,3],[3,9],[9,6],[6,0]];
+function containsCoat(points,base,x,z,padding){
+  let positive=false,negative=false;
+  for(const [a,b] of coatSides){
+    const dx=points[base+b]-points[base+a],dz=points[base+b+2]-points[base+a+2];
+    const side=dx*(z-points[base+a+2])-dz*(x-points[base+a]);
+    const inset=padding*Math.hypot(dx,dz);
+    positive||=side>inset;negative||=side<-inset;
+    if(positive&&negative)return false;
+  }
+  return true;
+}
+
 export function installEraRoads(scene) {
   const group=new THREE.Group();
   group.name='Era road surfaces';
   scene.add(group);
   const material=new THREE.MeshStandardMaterial({roughness:.97,vertexColors:true});
   const meshes=new Map(), signatures=new Map(), changes=new Map();
-  let initialized=false;
+  let initialized=false, revision=0;
   function dispose(mesh){
     if(!mesh)return;
     group.remove(mesh);mesh.geometry.dispose();
@@ -290,6 +317,21 @@ export function installEraRoads(scene) {
     }else dispose(old);
   }
   return {
+    get revision(){return revision;},
+    surfaceAt({x,z,baseRoad}){
+      let exact=null,near=null;
+      for(const {geometry} of meshes.values()){
+        const points=geometry.attributes.position.array;
+        for(const coat of geometry.userData.coats){
+          if(exact&&coat.lift<exact.lift)continue;
+          const {base}=coat;
+          if(Math.abs(x-points[base])>3||Math.abs(z-points[base+2])>3)continue;
+          if(containsCoat(points,base,x,z,.001))exact=coat;
+          else if((!near||coat.lift>=near.lift)&&containsCoat(points,base,x,z,.12))near=coat;
+        }
+      }
+      return exact??near??bareRoads[baseRoad==='branch'?'branch':'main'];
+    },
     sync(state,animate=false) {
       let changed=false;
       const all=roadStages(state);
@@ -333,6 +375,7 @@ export function installEraRoads(scene) {
         put(id,0,0,null,null,null);signatures.delete(id);changed=true;
       }
       initialized=true;
+      if(changed)revision++;
       return changed;
     },
     step(dt,reduceMotion=false){

@@ -84,6 +84,8 @@ function groundMesh() {
   return ground;
 }
 
+export const dirtRoadColor = '#bd9863', fixedBranchColor = '#b3a064';
+
 function pathMesh(points, width, color) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
   const vertices = [], indices = [];
@@ -177,8 +179,8 @@ export { branchRoadPaths } from './layout.js';
 
 export function addLandscape(scene) {
   scene.add(groundMesh());
-  for (const path of roadPaths) scene.add(pathMesh(path, 1.23, '#bd9863'));
-  for (const index of fixedBranchIndices) scene.add(pathMesh(branchRoadPaths[index], 0.63, '#b3a064'));
+  for (const path of roadPaths) scene.add(pathMesh(path, 1.23, dirtRoadColor));
+  for (const index of fixedBranchIndices) scene.add(pathMesh(branchRoadPaths[index], 0.63, fixedBranchColor));
   const water = addRiver(scene);
   addSea(scene,water);
 

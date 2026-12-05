@@ -21,7 +21,7 @@ const blockers=new Set(['pine','treeLarge','treeSmall','mountain','rockTall','ro
 const physical=state=>[...state.buildings,...state.jobs.filter(job=>!job.upgrade).map(job=>job.pose)];
 const sceneryRadius=({name,size})=>name.startsWith('tree')||name==='pine'?size*.12+.13:name==='fence'?size*.33:size*.31;
 
-function sample(path,gap=2.6){
+function sample(path,gap=2.6,baseRoad){
   const seeds=[];
   let along=0,next=0;
   for(let i=1;i<path.length;i++){
@@ -29,11 +29,11 @@ function sample(path,gap=2.6){
     if(length<.001)continue;
     while(next<along+length){
       const f=(next-along)/length;
-      seeds.push({x:x+(u-x)*f,z:z+(v-z)*f});next+=gap;
+      seeds.push({x:x+(u-x)*f,z:z+(v-z)*f,baseRoad});next+=gap;
     }
     along+=length;
   }
-  const [x,z]=path.at(-1);seeds.push({x,z});
+  const [x,z]=path.at(-1);seeds.push({x,z,baseRoad});
   return seeds;
 }
 function push(heap,item){
@@ -149,13 +149,17 @@ function zoneRouter(id,nav,roads,scenery,blocks,activePlotLanes){
     const route=[door];
     for(let i=best;i>=0;i=back[i]){
       if(distance(points[i],route.at(-1))>.055)route.push(points[i]);
-      if(back[i]===-1&&distance(root.get(i),route.at(-1))>.055)route.push(root.get(i));
+      if(back[i]===-1){
+        const anchor=root.get(i);
+        if(distance(anchor,route.at(-1))>.055)route.push(anchor);
+        else route[route.length-1]=anchor;
+      }
     }
     return route.reverse();
   };
 }
 
-const baseRoots=fixedRoads.flatMap(path=>sample(path));
+const baseRoots=fixedRoads.flatMap((path,i)=>sample(path,2.6,i<roadPaths.length?'main':'branch'));
 function destinations(pose){
   return pose.kind==='field'||pose.kind==='secondField'
     ?fieldSpots(pose).map(spot=>spot.edge)
@@ -168,15 +172,15 @@ function destinations(pose){
 export function localLaneNetwork(state,scenery=[],cache=new Map()){
   const plots=plotRoads(state.ownedPlots),blocks=physical(state),nav=makeNavigation(blocks,state.ownedPlots,half+.04);
   const activePlotLanes=new Set(plots.map(([id])=>id));
-  const plotRoots=plots.flatMap(([, , , path])=>sample(path,1.75));
+  const plotRoots=plots.flatMap(([, , , path])=>sample(path,1.75,'plot'));
   const zones={}, routes={};
   for(const [id,spec] of Object.entries(buildAreas)){
     const poses=state.buildings.filter(p=>p.sector===id&&!excluded.has(p.kind));
     if(!poses.length)continue;
     const ownsPlot=Object.hasOwn(landPlots,id);
     if(ownsPlot&&!state.ownedPlots.includes(id))continue;
-      const roots=ownsPlot
-      ?plots.filter(([,areas])=>areas.includes(id)).flatMap(([, , ,path])=>sample(path,1.53))
+    const roots=ownsPlot
+      ?plots.filter(([,areas])=>areas.includes(id)).flatMap(([, , ,path])=>sample(path,1.53,'plot'))
       :[...baseRoots,...plotRoots];
     if(!roots.length)continue;
     const blockers=blocks.filter(p=>within(p,spec.bounds,searchMargin+7));
@@ -194,7 +198,7 @@ export function localLaneNetwork(state,scenery=[],cache=new Map()){
       for(let i=1;i<points.length;i++){
         const a=points[i-1],b=points[i],k=roadKey(id,a,b);
         length+=distance(a,b);
-        if(!edges.has(k))edges.set(k,{a,b,along:length,users:[]});
+        if(!edges.has(k))edges.set(k,{a,b,origin:points[0],along:length,users:[]});
         edges.get(k).users.push(pose.id);
       }
     }
