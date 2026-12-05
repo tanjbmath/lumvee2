@@ -1,5 +1,5 @@
 import {buildAreas,landPlots,sectors,settlementBounds,freightRail,riverAt,riverHalfWidth,distance} from './definitions.js';
-import {entrance,fieldSpots,footprint,makeNavigation,roadPaths,branchRoadPaths,fixedBranchIndices} from './layout.js';
+import {entrance,fieldSpots,footprint,makeNavigation,roadDistance,roadPaths,branchRoadPaths,fixedBranchIndices} from './layout.js';
 import {plotRoads,plotRoadScenery} from './plot-roads.js';
 
 const step=.7, half=.37, searchMargin=4, outerMargin=.36;
@@ -193,6 +193,48 @@ function shareApproach(direct,approaches,safe){
   return best?.points??direct;
 }
 
+// Facing dead ends can also form a through-lane, even when each one keeps
+// its own useful approach. Limit the span, and never pave through a site or
+// insert a short link across an arterial road.
+function connectEnds(id,paths,edges,safe,bounds){
+  const ends=Object.entries(paths).map(([user,points])=>{
+    const last=points.at(-1),lengths=runLengths(points),length=lengths.at(-1);
+    const approach=points[lengths.findLastIndex(n=>length-n>=.8)]??points[0];
+    return {user,root:points[0],last,approach,length};
+  });
+  const candidates=[];
+  function faces(end,target,gap){
+    const dx=end.last.x-end.approach.x,dz=end.last.z-end.approach.z;
+    return (dx*(target.x-end.last.x)+dz*(target.z-end.last.z))>=-.36*gap*Math.hypot(dx,dz);
+  }
+  for(let i=0;i<ends.length;i++)for(let j=i+1;j<ends.length;j++){
+    const a=ends[i],b=ends[j],gap=distance(a.last,b.last);
+    if(gap<.7||gap>7||a.length<1.5||b.length<1.5||distance(a.root,b.root)<.06)continue;
+    if(!faces(a,b.last,gap)||!faces(b,a.last,gap))continue;
+    candidates.push({a,b,gap});
+  }
+  candidates.sort((a,b)=>a.gap-b.gap);
+  const used=new Set(),parents=new Map();
+  function root(key){
+    while(parents.has(key))key=parents.get(key);
+    return key;
+  }
+  for(const {a,b,gap} of candidates){
+    const ar=root(pointKey(a.root)),br=root(pointKey(b.root));
+    if(ar===br||used.has(a.user)||used.has(b.user))continue;
+    const segments=Math.ceil(gap/.65);
+    const points=Array.from({length:segments+1},(_,i)=>lerp(a.last,b.last,i/segments));
+    if(points.some(p=>!within(p,bounds,.85)||roadDistance(p.x,p.z)<1.32)
+        ||!safe(a.last,b.last))continue;
+    parents.set(br,ar);used.add(a.user);used.add(b.user);
+    for(let i=1;i<points.length;i++){
+      const from=points[i-1],to=points[i],key=roadKey(id,from,to);
+      if(!edges.has(key))edges.set(key,{a:from,b:to,origin:i<=segments/2?a.root:b.root,
+        along:a.length+gap*i/segments,users:[a.user,b.user],connector:true});
+    }
+  }
+}
+
 const baseRoots=fixedRoads.flatMap((path,i)=>sample(path,2.6,i<roadPaths.length?'main':'branch'));
 function destinations(pose){
   return pose.kind==='field'||pose.kind==='secondField'
@@ -239,6 +281,7 @@ export function localLaneNetwork(state,scenery=[],cache=new Map()){
         edges.get(k).users.push(pose.id);
       }
     }
+    connectEnds(id,localRoutes,edges,router.safe,spec.bounds);
     cache.set(id,{signature,zone:zones[id],routes:localRoutes});
   }
   return {zones,routes};
