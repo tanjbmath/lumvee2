@@ -58,6 +58,7 @@ function legalTreePoint(state,point,nav,areas,poses,paidPieces,scenery){
     || paidPieces.some(([a,b])=>distanceToReserveSegment(x,z,a,b)<1.47)
     || branchPieces.some(([a,b])=>distanceToReserveSegment(x,z,a,b)<1.35))return false;
   if(!nav.clear(point)||(state.townTrees??[]).some(tree=>close(tree,point,3.7))
+    ||[...(state.garden?.placed??[]),...(state.garden?.beds??[])].some(p=>p.x!==null&&close(p,point,1.3))
     ||scenery.some(item=>close(item,point,Math.max(1.2,item.size*.28))))return false;
   return poses.every(pose=>{
     if(pointUnderBuilding(pose,point,.68))return false;

@@ -1,3 +1,6 @@
+import {flowerDay,flowerRipe,flowerAreas,flowerSpot,findFlowerSpot,findFernBed,flowersUnlocked,fernbankSpace,
+  flowers,seedOptions,buyFlowerSeed,openGarden,sowFlower,pluckFlower,placeFlower,storeFlower,maintainGarden,duplicateFlowerGold} from './flowers.js';
+import './flowers-ui.css';
 import {landmarkPlanPose} from './chapter-rewards.js';
 import {clearTownTreesAt} from './town-trees.js';
 import {highlandStage,stonewatch,terraceLevel} from './highlands.js';
@@ -75,6 +78,7 @@ const storageDomains={
   industry:'Industry', residential:'Housing', agriculture:'Farming', entertainment:'Recreation',
   education:'Education', commerce:'Commerce', environment:'Environment', healthcare:'Healthcare',
 };
+let flowerShelf='Flowers';
 let leavingForFamily = false, allowUnsyncedExit = false, avatarPurchasePending=false;
 
 fillSymbols();
@@ -428,25 +432,29 @@ function drawBuildingStorage() {
   const priorTabs=buildingStoragePanel.querySelector('.storage-tabs')?.scrollLeft??0;
   const priorItems=buildingStoragePanel.querySelector('.storage-items')?.scrollLeft??0;
   const items=storedCards();
-  const groups=[['all','All',''],['landmarks','Landmarks','Gold Store'],
+  const plantsOpen=flowersUnlocked(state);
+  const groups=[['all','All',''],...(plantsOpen?[['plants','Plants','Fernbank']]:[]),['landmarks','Landmarks','Gold Store'],
     ...Object.entries(sectors).map(([id,spec])=>[id,spec.name,storageDomains[id]])];
-  const cards=items.filter(p=>storageTab==='all'||storageTab===(Object.hasOwn(goldStore,p.kind)?'landmarks':p.sector));
+  const plants=Object.entries(state.garden?.stored??{}).filter(([,n])=>n>0).map(([kind,qty])=>({kind,qty,plant:true}));
+  const cards=storageTab==='plants'?plants
+    :items.filter(p=>storageTab==='all'||storageTab===(Object.hasOwn(goldStore,p.kind)?'landmarks':p.sector));
   const tabButton=([id,name,domain])=>`<button type="button" data-storage-tab="${id}" class="storage-tab" aria-pressed="${id===storageTab}">${name}${domain?`<small>${domain}</small>`:''}</button>`;
   const art=p=>storePictures[p.kind]
     ? `<img src="${storePictures[p.kind]}" alt="" loading="lazy" width="55" height="57">`
     : `<span class="storage-art" aria-hidden="true">${symbol(sectors[p.sector]?.icon??'storage')}</span>`;
   const plans=items.filter(p=>p.blueprint).length;
-  const entry=(p,i)=>`<button type="button" class="storage-item" data-storage-entry="${i}" aria-label="${p.blueprint?'Build':'Place'} ${buildingName(p)}">
+  const entry=(p,i)=>p.plant?`<button type="button" class="storage-item" data-storage-entry="${i}" aria-label="Place ${flowers[p.kind].name}, ${p.qty} stored">
+    <span class="storage-art" aria-hidden="true">${symbol('leaf')}</span><span><strong>${flowers[p.kind].name}</strong><small>${flowers[p.kind].tier} · ×${p.qty}</small></span></button>`:`<button type="button" class="storage-item" data-storage-entry="${i}" aria-label="${p.blueprint?'Build':'Place'} ${buildingName(p)}">
     ${art(p)}<span><strong>${buildingName(p)}</strong><small>${p.blueprint?'Blueprint · '+sectors[p.sector].name:(sectors[p.sector]?.name??'Gold Store')+' · Level '+p.level}</small></span>
   </button>`;
   buildingStoragePanel.innerHTML=`
-    <header><div class="storage-heading">${symbol('storage')}<div><h2 id="building-storage-title">Building Storage</h2><span>${items.length-plans} stored${plans?' · '+plans+' '+(plans===1?'plan':'plans'):''}</span></div></div>
+    <header><div class="storage-heading">${symbol('storage')}<div><h2 id="building-storage-title">Building Storage</h2><span>${storageTab==='plants'?`${plants.reduce((n,p)=>n+p.qty,0)} flowers stored`:`${items.length-plans} stored`}${plans&&storageTab!=='plants'?' · '+plans+' '+(plans===1?'plan':'plans'):''}</span></div></div>
       <div class="storage-controls">${storageUndo?`<button type="button" class="text-btn" id="restore-last-storage">${symbol('undo')} Undo</button>`:''}
       <button type="button" class="panel-dismiss" id="close-building-storage" aria-label="Close Building Storage" title="Close storage">${symbol('close')}</button></div></header>
     <div class="storage-tabs" role="group" aria-label="Storage categories">${groups.map(tabButton).join('')}</div>
     ${cards.length?`<div class="storage-items" role="group" aria-label="Stored buildings">${cards.map(entry).join('')}</div>`
-      :'<p class="storage-note">No buildings in this category.</p>'}
-    <p class="storage-note">${plans?'Blueprints are already earned. Choose a clear spot to build one when you’re ready.':'Stored buildings keep their level. Pick one to place it back.'}</p>`;
+      :`<p class="storage-note">${storageTab==='plants'?'No flowers in storage yet.':'No buildings in this category.'}</p>`}
+    <p class="storage-note">${storageTab==='plants'?'Select a flower to place it on clear land you own.':plans?'Blueprints are already earned. Choose a clear spot to build one when you’re ready.':'Stored buildings keep their level. Pick one to place it back.'}</p>`;
   const tabs=buildingStoragePanel.querySelector('.storage-tabs');
   tabs.scrollLeft=priorTabs;
   const active=tabs.querySelector('[aria-pressed="true"]');
@@ -463,7 +471,8 @@ function drawBuildingStorage() {
   };
   buildingStoragePanel.querySelectorAll('[data-storage-entry]').forEach(button=>{
     const record=cards[Number(button.dataset.storageEntry)];
-    button.onclick=()=>startStoragePlacement(record);
+    button.onclick=()=>record.plant?startFlowerDraft(record.kind):startStoragePlacement(record);
+    if(record.plant)return;
     const placeholder=button.querySelector('.storage-art');
     if(placeholder)void import('./storage-portraits.js').then(({storagePortrait})=>storagePortrait(record)).then(src=>{
       if(!src||!placeholder.isConnected)return;
@@ -488,11 +497,12 @@ function drawLayout() {
   drawBuildingStorage();
   if(!design)return;
   if(draft){
-    const regular=state.buildings.find(p=>p.id===draft.id);
+    const regular=draft.flowerKind?(draft.id&&state.garden?.placed.find(p=>p.id===draft.id)):state.buildings.find(p=>p.id===draft.id);
     const canStash=regular&&!draftFromStore&&!draftFromStorage;
-    const blocked=canStash?storageBlockReason(state,draft.id):'';
+    const blocked=canStash&&!draft.flowerKind?storageBlockReason(state,draft.id):'';
+    const selectedName=draft.flowerKind?flowers[draft.flowerKind].name:regular&&buildingName(regular);
     const idx=draftSites.findIndex(p=>p.sector===draft.sector&&p.reserve===draft.reserve);
-    const restoring=draftFromStore||draftFromStorage;
+    const restoring=draftFromStore||draftFromStorage||(draft.flowerKind&&!draft.id);
     editControls.innerHTML=`
       ${draftSites.length>1 ? `<div class="store-plot-choice"><label for="store-placement-plot">Place in</label>
         <select id="store-placement-plot">
@@ -501,11 +511,11 @@ function drawLayout() {
       <div class="layout-adjust">
         <label class="rotation-control"><span aria-hidden="true">${symbol('rotate')}</span><input id="rotation" type="range" aria-label="Rotate building" title="Rotate building" min="-180" max="180" step="1" value="${Math.round(draft.angle*180/Math.PI)}"></label>
         <button id="cancel-placement" class="text-btn" type="button" title="${restoring?'Cancel placement':'Cancel move'}" aria-label="${restoring?'Cancel placement':'Cancel move'}">${symbol('close')}</button>
-        <button id="confirm-placement" class="primary-btn" type="button" title="${restoring?'Place building':'Confirm move'}" aria-label="${restoring?'Place building':'Confirm move'}">${symbol('check')}</button>
+        <button id="confirm-placement" class="primary-btn" type="button" title="${restoring?(draft.flowerKind?'Place flower':'Place building'):'Confirm move'}" aria-label="${restoring?(draft.flowerKind?'Place flower':'Place building'):'Confirm move'}">${symbol('check')}</button>
       </div>
       <p id="placement-hint" class="placement-hint" role="status"></p>
-      ${canStash?`<div class="store-selected"><strong>${buildingName(regular)}</strong>
-       ${blocked?`<span class="store-block">${blocked}</span>`:`<button id="store-selected-building" class="text-btn" type="button" aria-label="Store ${buildingName(regular)}">${symbol('storage')} Store</button>`}</div>`:''}`;
+      ${canStash?`<div class="store-selected"><strong>${selectedName}</strong>
+       ${blocked?`<span class="store-block">${blocked}</span>`:`<button id="store-selected-building" class="text-btn" type="button" aria-label="Store ${selectedName}">${symbol('storage')} Store</button>`}</div>`:''}`;
     el('store-placement-plot')?.addEventListener('change',event=>setPlacementDraft(draftSites[Number(event.target.value)]));
     el('rotation').addEventListener('input',event=>adjustDraft({angle:Number(event.target.value)*Math.PI/180}));
     bind('cancel-placement',()=>cancelDraft());
@@ -516,7 +526,7 @@ function drawLayout() {
     return;
   }
   editControls.replaceChildren();
-  content.innerHTML=`<p class="placement-hint">Tap a building to edit it.</p>
+  content.innerHTML=`<p class="placement-hint">${flowersUnlocked(state)?'Tap a building or flower to edit it.':'Tap a building to edit it.'}</p>
     <button type="button" id="open-building-storage" class="text-btn storage-open">${symbol('storage')} Storage (${storedCards().length})</button>`;
   bind('open-building-storage',()=>{
     storageOpen=true;drawLayout();
@@ -549,7 +559,7 @@ function drawLayout() {
 
 function positionEditControls(){
   if(!draft||editControls.hidden||!view)return;
-  const anchor=view.previewAnchor(draft);
+  const anchor=draft.flowerKind?view.project(draft.x,draft.z,.52):view.previewAnchor(draft);
   if(!anchor)return;
   const bounds=root.getBoundingClientRect();
   const header=root.querySelector('.topbar').getBoundingClientRect();
@@ -566,6 +576,7 @@ function buildableRects() {
   const allOpen=openReserveLots(state.reserveTiers);
   const openFor=sector=>districtReserves[sector]?.slice(0,state.reserveTiers?.[sector]??0).map(r=>r.bounds)??[];
   if(!design)return [];
+  if(draft?.flowerKind)return flowerAreas(state);
   if(!draft)return selected&&buildAreas[selected]
     && (!Object.hasOwn(landPlots,selected)||state.ownedPlots.includes(selected))
     ? [buildAreas[selected].buildBounds??buildAreas[selected].bounds,...openFor(selected)].filter(Boolean):[];
@@ -603,6 +614,16 @@ function startPlacement(pose, fromStore = false, focus = true) {
   setPlacementDraft(fromStore?choice:pose,focus);
 }
 
+function startFlowerDraft(kind,item=null){
+  if(!design||placementPending||!Object.hasOwn(flowers,kind))return;
+  const focus=selected&&buildAreas[selected]?.badge;
+  const pos=item??findFlowerSpot(state,focus?{x:focus[0],z:focus[1]}:{x:42.5,z:14});
+  if(!pos){notice('Find a clear spot on land you own. Your flower is safe in Storage.');return;}
+  draftFromStore=false;draftFromStorage=null;draftSites=[];
+  draft={...pos,id:item?.id,angle:item?.angle??0,flowerKind:kind};
+  view.lookAt(draft.x,draft.z+.60,8);
+  drawLayout();
+}
 function startStoragePlacement(item) {
   if(!item||placementPending||!design)return;
   const candidates=storedBuildSites(state,item.id);
@@ -637,6 +658,14 @@ function legalDraft(pose) {
 function adjustDraft(changes = {}) {
   if (!draft || placementPending) return;
   Object.assign(draft,changes);
+  if(draft.flowerKind){
+    const legal=flowerSpot(state,draft);
+    draftIssue=legal?'':'Choose clear land you own, away from roads and doors.';
+    const hint=el('placement-hint');hint.textContent=draftIssue;hint.hidden=!draftIssue;
+    el('confirm-placement').disabled=Boolean(draftIssue);
+    view.setBuildableAreas?.(buildableRects());view.flowerPreview(draft,Boolean(legal));
+    positionEditControls();return;
+  }
   if(Object.hasOwn(goldStore,draft.kind) && changes.x!==undefined && changes.z!==undefined){
     const inArea=([l,r,t,b])=>draft.x>=l&&draft.x<=r&&draft.z>=t&&draft.z<=b;
     const district=Object.keys(sectors).find(id=>inArea(sectors[id].bounds));
@@ -675,6 +704,7 @@ function cancelDraft(redraw = true) {
   el('districts').disabled = false;
   if (!view) return;
   view.setPreview(null);
+  view.flowerPreview(null);
   view.setBuildableAreas?.(buildableRects());
   if (redraw){
     drawLayout();
@@ -703,6 +733,10 @@ async function layoutChange(change, errorMessage) {
 async function stashSelectedBuilding() {
   if(!design||!draft||draftFromStorage||draftFromStore||placementPending)return;
   const id=draft.id;
+  if(draft.flowerKind){
+    const ok=await layoutChange(()=>storeFlower(state,id),'Could not store the flower.');
+    if(ok){storageOpen=true;storageTab='plants';cancelDraft();}return;
+  }
   const stored=await layoutChange(()=>storeBuilding(state,id),'The building couldn’t be stored. Try again.');
   if(!stored){const why=storageBlockReason(state,id);if(why)notice(why);return;}
   storageUndo={...stored};
@@ -734,6 +768,11 @@ function commitPlacement() {
 
 async function finishPlacement() {
   const pending=draft;
+  if(pending.flowerKind){
+    const result=await layoutChange(()=>placeFlower(state,pending.flowerKind,pending,pending.id),'Could not save the flower placement.');
+    if(result){cancelDraft();updateStats();}else if(draft===pending)adjustDraft();
+    return;
+  }
   const storedId=draftFromStorage;
   const blueprint=storedId&&state.landmarkBlueprints?.some(plan=>plan.id===storedId);
   const fromStore=draftFromStore;
@@ -810,6 +849,7 @@ function goldTabs(tab) {
   return `<nav class="gold-tabs" aria-label="Gold Store sections">
     <button type="button" data-gold-tab="landmarks" aria-pressed="${tab==='landmarks'}">${symbol('home')} Landmarks</button>
     <button type="button" data-gold-tab="avatar" aria-pressed="${tab==='avatar'}">${symbol('family')} My citizen</button>
+    ${flowersUnlocked(state)?`<button type="button" data-gold-tab="seeds" aria-pressed="${tab==='seeds'}">${symbol('leaf')} Seeds</button>`:''}
   </nav>`;
 }
 function bindGoldTabs() {
@@ -825,6 +865,7 @@ function bindGoldTabs() {
 function openGoldStore(tab='landmarks') {
   if (draft||placementPending) return;
   if(tab==='avatar'){openAvatarStore();return;}
+  if(tab==='seeds'){openSeedShelf();return;}
   const owned = new Set(state.buildings.map(pose=>pose.kind));
   const pending = new Set(state.unplacedLandmarks);
   const card=([kind,{price,effect}])=>`
@@ -859,6 +900,67 @@ function openGoldStore(tab='landmarks') {
   for (const button of dialog.querySelectorAll('[data-store-item]')) {
     button.addEventListener('click',() => openStoreDetail(button.dataset.storeItem,dialog.scrollTop));
   }
+}
+
+const flowerRemaining=ms=>ms<=0?'Ready to pluck':ms>3600000?`${Math.ceil(ms/3600000)} h left`:`${Math.max(1,Math.ceil(ms/60000))} min left`;
+function openSeedShelf(){
+  if(!flowersUnlocked(state))return;
+  const g=state.garden,free=g?.gift??true;
+  const seeds=g?.seeds??{sunbell:1},beds=g?.beds??[];
+  const groups=['Flowers','Chinese Zodiac','Western Zodiac'];
+  const options=Object.values(seedOptions).filter(p=>p.collection===flowerShelf);
+  const ready=Date.now(), isSpace=fernbankSpace(state);
+  const seedCard=p=>{
+    const n=seeds[p.id]??0, zodiac=Object.hasOwn(flowers,p.id)&&flowers[p.id].zodiac;
+    const gifted=zodiac&&free, price=gifted?'Free first Zodiac seed':`${count(p.price)} Gold`;
+    return `<article class="flower-seed"><h3>${p.label}</h3><small>${n} owned · ${price}</small>
+    ${zodiac?`<small>5% ${p.label} bloom · otherwise ${p.family}</small>`:''}
+    <button class="primary-btn" type="button" data-sow-seed="${p.id}" ${n&&beds.length<3?'':'disabled'}>Plant with Fern</button>
+    <button class="text-btn" type="button" data-buy-seed="${p.id}" ${gifted||state.gold>=p.price?'':'disabled'}>${gifted?'Claim seed':'Buy seed'}</button></article>`;
+  };
+  setDialog(`
+    <h2 id="dialog-title">Gold Store</h2>${goldTabs('seeds')}
+    <div class="store-balance">${symbol('coin')} ${count(state.gold)} Gold</div>
+    <h3>Fernbank’s Pollinator Walk</h3>
+    <p>Fern plants and waters each seed. Then it grows for 24 hours, even while you’re away. Pluck when ready to store the bloom and get another seed.</p>
+    ${beds.length?`<ul class="flower-beds">${beds.map(b=>{
+      const ripe=flowerRipe(b,ready),status=ripe?`${flowers[b.bloom].name} is ready`:b.x===null?'Waiting for an open bed':b.plantedAt===null?'Waiting for Fern':flowerRemaining(b.plantedAt+flowerDay-ready);
+      return `<li><span>${seedOptions[b.seed].label} · ${status}</span>
+        ${ripe?`<button class="primary-btn" type="button" data-pluck-flower="${b.id}">Pluck</button>`:
+        b.x!==null?`<button class="text-btn" type="button" data-find-bed="${b.id}">Watch Fern</button>`:''}</li>`;}).join('')}</ul>`:''}
+    <p class="store-perk-note">Keep one of each Zodiac bloom. Plucking another sells it for ${duplicateFlowerGold} Gold. Other flowers stack in Building Storage.</p>
+    ${isSpace?`<details><summary>Space field notes · ${g?.observed.length??0} bloom types visited</summary>
+      ${g?.observed.length?`<ul class="flower-notes">${g.observed.map(id=>`<li>Pollinator seen at ${flowers[id].name}</li>`).join('')}</ul>`:
+        '<p>Place a flower and give the observation station time to spot its visitors.</p>'}</details>`:''}
+    <div class="flower-groups" role="group" aria-label="Seed varieties">${groups.map((group,i)=>`<button type="button" class="text-btn" data-seed-group="${i}" aria-pressed="${group===flowerShelf}">${group}</button>`).join('')}</div>
+    <div class="flower-seed-list">${options.map(seedCard).join('')}</div>`);
+  bindGoldTabs();
+  for(const b of dialog.querySelectorAll('[data-seed-group]'))b.onclick=()=>{if(placementPending)return;flowerShelf=groups[Number(b.dataset.seedGroup)];openSeedShelf();};
+  for(const b of dialog.querySelectorAll('[data-buy-seed]'))b.onclick=async()=>{
+    if(placementPending)return;
+    const result=await layoutChange(()=>buyFlowerSeed(state,b.dataset.buySeed),'Could not save the seed purchase.');
+    if(result&&b.isConnected){openSeedShelf();updateStats();}
+  };
+  for(const b of dialog.querySelectorAll('[data-find-bed]'))b.onclick=()=>{
+    const bed=state.garden?.beds.find(p=>p.id===b.dataset.findBed);if(!bed||bed.x===null)return;
+    dialog.close();clearCitizen(false);view.lookAt(bed.x,bed.z+.25,8);
+  };
+  for(const b of dialog.querySelectorAll('[data-sow-seed]'))b.onclick=async()=>{
+    if(placementPending||design){notice('Resume Play before planting.');return;}
+    const point=findFernBed(state,p=>village.canReachFernBed(p));
+    if(!point){notice('Fern needs a little clear space near the nursery. Your seed is safe.');return;}
+    const result=await layoutChange(()=>sowFlower(state,b.dataset.sowSeed,point),'Could not save the planting.');
+    if(result){dialog.close();clearCitizen(false);view.lookAt(result.x,result.z,8);notice('Seed set aside for Fern. She’ll plant it when free.');}
+  };
+  for(const b of dialog.querySelectorAll('[data-pluck-flower]'))b.onclick=()=>void collectFlower(b.dataset.pluckFlower,true);
+}
+async function collectFlower(id,redraw=false){
+  if(design||placementPending)return;
+  const result=await layoutChange(()=>pluckFlower(state,id),'Could not save the flower.');
+  if(!result){notice('This bloom cannot be plucked yet, or plant storage is full.');return;}
+  notice(result.gold?`Duplicate ${flowers[result.kind].name} sold for ${result.gold} Gold.`:`${flowers[result.kind].name} is in Building Storage → Plants.`);
+  if(redraw&&dialog.open)openSeedShelf();
+  view.invalidate();updateStats();
 }
 
 function openAvatarStore() {
@@ -1127,9 +1229,11 @@ function openAdvisor() {
   const chapter=rowanChapterLine(state,selected,advisorPrevious.language);
   const tip=chapter || (path&&rowanPathLine(path,advisorPrevious.language));
   const pathMarkup=tip ? `<p lang="${advisorPrevious.language}" id="rowan-era-hint">${tip}</p>` : '';
-  setDialog(`<h2 id="dialog-title">Rowan</h2><p lang="${advisorPrevious.language}">${advisorPrevious.message}</p>${pathMarkup}${topic === 'welcome'
+  const gardenLink=flowersUnlocked(state)?'<button id="rowan-flowers" type="button" class="text-btn">Fernbank’s Pollinator Walk</button>':'';
+  setDialog(`<h2 id="dialog-title">Rowan</h2><p lang="${advisorPrevious.language}">${advisorPrevious.message}</p>${pathMarkup}${gardenLink}${topic === 'welcome'
     ? '<button id="rowan-action" class="primary-btn" type="button">Village guide</button>'
     : `<button id="rowan-action" class="primary-btn" type="button">Visit ${sectors[topic].name}</button>`}`);
+  el('rowan-flowers')?.addEventListener('click',openSeedShelf);
   bind('rowan-action',() => {
     if (topic === 'welcome') { openGuide(); return; }
     dialog.close();
@@ -1550,6 +1654,11 @@ function viewLabels() {
   });
 }
 
+function nearFlowerScreen(p,x,y,radius){
+  const rect=world.getBoundingClientRect();
+  const point=view.project(p.x,p.z,.58);
+  return point.visible&&Math.hypot(x-rect.left-point.x,y-rect.top-point.y)<radius;
+}
 function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
   if (!draft) return;
   const point = view.groundPoint(x,y);
@@ -1577,7 +1686,7 @@ async function start() {
   const input = bindWorldInput(world,view,{
     markerLayer,
     dragDraft(x,y,type) {
-      if (!draft || placementPending || !view.touchesPreview(x,y)) return false;
+      if (!draft || placementPending || !(draft.flowerKind?nearFlowerScreen(draft,x,y,28):view.touchesPreview(x,y))) return false;
       const point = view.groundPoint(x,y);
       dragOffset = { x: draft.x - point.x, z: draft.z - point.z };
       return true;
@@ -1592,7 +1701,10 @@ async function start() {
     tap(x,y,type) {
       if(design){
         if(placementPending)return;
+        if(draft?.flowerKind){if(!nearFlowerScreen(draft,x,y,16))moveDraftTo(x,y);return;}
         if(draft && view.touchesPreview(x,y))return;
+        const flower=!draft&&state.garden?.placed.find(p=>nearFlowerScreen(p,x,y,type==='mouse'?13:18));
+        if(flower){startFlowerDraft(flower.kind,flower);return;}
         const hit=view.buildingAt(x,y);
         if(hit && !draftFromStore && !draftFromStorage){
           if(state.jobs.some(job=>job.pose.id===hit.id)){
@@ -1604,6 +1716,8 @@ async function start() {
         }
         if(draft)return moveDraftTo(x,y);
       }
+      const bed=!design&&state.garden?.beds.find(p=>p.x!==null&&nearFlowerScreen(p,x,y,type==='mouse'?13:18));
+      if(bed){openSeedShelf();return;}
       const person = !design && view.citizenAt(x,y,type !== 'mouse');
       if (person) {
         if(person.avatarKind==='santa'){void claimSanta();return;}
@@ -1730,7 +1844,7 @@ async function start() {
     else {view.cancelEventCamera();clearDistrict();}
   });
 
-  let previous = performance.now(), latestStats = 0, lastSave = state.time;
+  let previous = performance.now(), latestStats = 0, lastSave = state.time, lastGarden=state.time-2;
   function frame(now) {
     const dt = Math.min(.24,Math.max(0,(now - previous) / 1000));
     previous = now;
@@ -1738,7 +1852,16 @@ async function start() {
       const moving = !design && !dialog.open && !leavingForFamily && !visits?.visiting;
       if (moving) {
         const beforeTask = citizen?.phase;
+        const plantingBefore=state.garden?.beds.filter(p=>p.plantedAt!==null).length??0;
         village.step(dt);
+        if((state.garden?.beds.filter(p=>p.plantedAt!==null).length??0)>plantingBefore){
+          notice('Fern watered a new bed. It will bloom in 24 hours.');
+          void save();
+        }
+        if(state.garden&&state.time-lastGarden>1.35){
+          lastGarden=state.time;
+          if(maintainGarden(state)){view.invalidate();void save();}
+        }
         if (firstPlayStage(state) === 'worker' && !root.classList.contains('hud-hidden')
           && watchTask(citizen,beforeTask,dt) && coachPoint(citizen)) {
           state.firstPlayGuide = 'quiz';
