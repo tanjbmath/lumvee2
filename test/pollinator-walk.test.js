@@ -104,3 +104,20 @@ test('ordinary blooms stack; relocation and town construction never change the b
  assert.equal(town.garden.stored.sunbell,2);assert.equal(town.garden.placed.length,0);
  const restored=decodeSettlement(JSON.stringify(town));assert.equal(restored.garden.stored.sunbell,2);
 });
+test('Plant sends an idle Fern to the reserved patch without interrupting an existing task',()=>{
+ const town=snapshot('modern'),people=createCitizens(town,()=>.6);
+ const fern=people.people.find(p=>p.id==='fern');
+ openGarden(town);
+ const site=findFernBed(town,p=>people.canReachFernBed(p));assert.ok(site);
+ const bed=sowFlower(town,site,()=>.2);assert.ok(bed);
+ fern.phase='travel';
+ assert.equal(people.offerFlowerWork(),false);
+ assert.equal(fern.phase,'travel');
+ fern.phase='idle';
+ assert.equal(people.offerFlowerWork(),true);
+ assert.equal(fern.phase,'treeCarry');
+ assert.equal(fern.treeSite.flower,bed.id);
+ assert.deepEqual(fern.treeSite.point,{x:bed.x,z:bed.z});
+ assert.equal(people.offerFlowerWork(),false);
+ assert.equal(bed.plantedAt,null);
+});

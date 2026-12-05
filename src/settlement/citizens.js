@@ -1226,5 +1226,9 @@ export function createCitizens(state, random = Math.random) {
       return nav.clear(stand)&&nav.route(nav.project(fern),stand);
     }));
   };
-  return { people, step, snapshot, rebuild, visual, details, canReachFernBed, followPoint, wakeDistrict, tapCitizen, millFrontOpen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
+  const offerFlowerWork=()=>{
+    const fern=people.find(p=>p.id==='fern');
+    return Boolean(fern?.phase==='idle'&&beginFlowerWork(fern));
+  };
+  return { people, step, snapshot, rebuild, visual, details, canReachFernBed, offerFlowerWork, followPoint, wakeDistrict, tapCitizen, millFrontOpen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
 }

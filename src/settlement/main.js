@@ -180,6 +180,53 @@ const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
 const sectorButtons = Object.fromEntries(areaMarkers.map(({id,button}) => [id,button]));
 
 const citizenTags = [];
+const fernPlantingLeaf=document.createElement('span');
+fernPlantingLeaf.className='fern-planting-leaf';
+fernPlantingLeaf.id='fern-planting-leaf';
+fernPlantingLeaf.setAttribute('role','img');
+fernPlantingLeaf.setAttribute('aria-label','Fern is planting a flower');
+fernPlantingLeaf.innerHTML=symbol('leaf');
+fernPlantingLeaf.hidden=true;
+el('activity-effects').append(fernPlantingLeaf);
+let fernFocus=null, fernFollowing=false;
+
+function stopFernFocus(){
+  fernFocus=null;
+  if(fernFollowing){view?.stopFollowing(false);fernFollowing=false;}
+}
+function watchFernBed(bed){
+  clearCitizen(false);
+  view.cancelEventCamera(false);
+  view.lookAt(bed.x,bed.z+.25,8);
+  if(bed.plantedAt===null){
+    fernFocus={id:bed.id,until:state.time+65};
+    // An idle worker can start at once; existing tasks, travel and care are not interrupted.
+    village.offerFlowerWork();
+    updateFernFocus();
+  }
+}
+function updateFernFocus(){
+  if(!fernFocus)return;
+  const bed=state.garden?.beds.find(p=>p.id===fernFocus.id);
+  if(!bed||bed.plantedAt!==null||state.time>fernFocus.until||design||dialog.open||visits?.visiting){
+    stopFernFocus();return;
+  }
+  const fern=village.people.find(p=>p.id==='fern');
+  if(fern?.treeSite?.flower===bed.id&&!fernFollowing){
+    view.followCitizen(fern);
+    fernFollowing=true;
+  }
+}
+function positionFernLeaf(){
+  const fern=village.people.find(p=>p.id==='fern');
+  const bed=fern?.treeSite?.flower&&state.garden?.beds.find(p=>p.id===fern.treeSite.flower);
+  const allowed=bed&&bed.plantedAt===null&&!design&&!dialog.open&&!visits?.visiting
+    && !root.classList.contains('hud-hidden')&&!village.visual(fern).hidden;
+  const p=allowed?view.project(fern.x,fern.z,1.95):null;
+  fernPlantingLeaf.hidden=!p?.visible;
+  if(p?.visible)fernPlantingLeaf.style.transform=`translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0)`;
+}
+
 function citizenTag(index) {
   if (citizenTags[index]) return citizenTags[index];
   const tag = document.createElement('span');
@@ -257,6 +304,7 @@ function clearDistrict() {
 }
 
 function clearCitizen(restore = true) {
+  stopFernFocus();
   if (!citizen) return;
   watchTask(null);
   citizen = null;
@@ -265,6 +313,7 @@ function clearCitizen(restore = true) {
 }
 
 function chooseCitizen(person) {
+  stopFernFocus();
   if (selected) clearDistrict();
   citizen = person;
   sawTap = true;
@@ -930,14 +979,14 @@ function openSeedShelf(){
   });
   for(const b of dialog.querySelectorAll('[data-find-bed]'))b.onclick=()=>{
     const bed=state.garden?.beds.find(p=>p.id===b.dataset.findBed);if(!bed||bed.x===null)return;
-    dialog.close();clearCitizen(false);view.lookAt(bed.x,bed.z+.25,8);
+    dialog.close();watchFernBed(bed);
   };
   bind('plant-mystery-seed',async()=>{
     if(placementPending||design)return;
     const point=findFernBed(state,p=>village.canReachFernBed(p));
     if(!point){notice('Fern needs a clear spot near the nursery. Your seed is safe.');return;}
     const result=await layoutChange(()=>sowFlower(state,point),'Could not save the planting.');
-    if(result){dialog.close();clearCitizen(false);view.lookAt(result.x,result.z,8);notice('Seed set aside for Fern.');}
+    if(result){dialog.close();watchFernBed(result);if(!fernFollowing)notice('Seed set aside for Fern.');}
   });
   for(const b of dialog.querySelectorAll('[data-pluck-flower]'))b.onclick=()=>void collectFlower(b.dataset.pluckFlower,true);
 }
@@ -1603,6 +1652,7 @@ function viewLabels() {
   positionSantaGift();
   positionDuckling();
   positionTownMoments();
+  positionFernLeaf();
   positionEditControls();
   let hint;
   if (!coach.hidden && !design && !dialog.open) {
@@ -1675,6 +1725,7 @@ async function start() {
   let dragOffset;
   const input = bindWorldInput(world,view,{
     markerLayer,
+    manualCamera:stopFernFocus,
     dragDraft(x,y,type) {
       if (!draft || placementPending || !(draft.flowerKind?nearFlowerScreen(draft,x,y,28):view.touchesPreview(x,y))) return false;
       const point = view.groundPoint(x,y);
@@ -1770,14 +1821,15 @@ async function start() {
     view.lookAt(incident.site.x,incident.site.z,true);
   });
   bind('close-dialog',() => dialog.close());
-  bind('zoom-in',() => view.zoom(.81));
-  bind('zoom-out',() => view.zoom(1.24));
+  bind('zoom-in',() => {stopFernFocus();view.zoom(.81);});
+  bind('zoom-out',() => {stopFernFocus();view.zoom(1.24);});
   bind('close-citizen',() => clearCitizen());
   bind('center-camera',() => {
     clearCitizen(false);
     view.resetCamera();
   });
   bind('hide-hud',() => {
+    stopFernFocus();
     root.classList.add('hud-hidden');
     el('show-hud').hidden = false;
     el('show-hud').focus();
@@ -1830,6 +1882,7 @@ async function start() {
     if (draft) cancelDraft();
     else if (design && storageOpen){storageOpen=false;drawLayout();el('open-building-storage')?.focus();}
     else if (design) setDesign(false);
+    else if(fernFocus)stopFernFocus();
     else if (citizen) clearCitizen();
     else {view.cancelEventCamera();clearDistrict();}
   });
@@ -1909,6 +1962,7 @@ async function start() {
       }
       if(!visits?.visiting){
         input.flush();
+        updateFernFocus();
         view.render(moving ? dt : 0,input.active());
         viewLabels();
       }
