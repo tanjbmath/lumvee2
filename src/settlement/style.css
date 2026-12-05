@@ -305,6 +305,8 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .guide-steps { display: grid; gap: 10px; margin: 17px 0 }
 .guide-steps > div { display: flex; align-items: flex-start; gap: 9px; font-size: .88rem; color: #ece2c6 }
 .guide-steps svg { width: 19px; height: 19px; color: #ebca81 }
+.guide-music { display: inline-flex; align-items: center; gap: 8px; min-height: 44px }
+.guide-music svg { width: 19px; height: 19px }
 .guide-footer { border-top: 1px solid var(--trim); margin-top: 14px; padding-top: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px }
 .guide-footer label { font-size: .86rem }
 .guide-footer select { display: block; padding: 5px 9px; border: 1px solid #b2c88369; border-radius: 7px; background: #293f2f; color: var(--ink); margin-top: 4px }
