@@ -1813,7 +1813,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       const { motion, tool, hidden, carry } = village.visual(person);
       actor.group.visible = false;
       if (hidden) {
-        if (person.phase === 'standby') continue;
+        if (person.phase === 'standby'||person.phase==='homeRest') continue;
         indoors.set(person.placeId, (indoors.get(person.placeId) ?? 0) + 1);
         continue;
       }
@@ -1822,8 +1822,8 @@ export async function createSettlementView(container, state, village, {showPlaye
       if (Math.abs(projection.x) > 1.24 || Math.abs(projection.y) > 1.25) continue;
       actor.group.visible = true;
       dressMedieval(actor,medievalDistricts);
-      const entering = ['enter','returnInside'].includes(person.phase);
-      const exiting = ['exit','dispatch'].includes(person.phase);
+      const entering = ['enter','returnInside','homeEnter'].includes(person.phase);
+      const exiting = ['exit','dispatch','homeExit','homeLeaveWork'].includes(person.phase);
       const stepHeight = (entering || exiting) ? clamp(entering ? person.elapsed : 1.4 - person.elapsed,0,1.15) * .30 : 0;
       actor.group.position.set(person.x,floor + stepHeight,person.z);
       actor.group.rotation.y += Math.atan2(Math.sin(person.facing - actor.group.rotation.y), Math.cos(person.facing - actor.group.rotation.y)) * (dt ? Math.min(1, dt * 16) : 0);

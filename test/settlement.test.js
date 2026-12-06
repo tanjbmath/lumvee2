@@ -42,7 +42,7 @@ test('districts produce together, sleep, and recover without cancelling stress',
   const phases = tick(state,village,105);
   assert.ok(state.gold > 34);
   assert.equal(state.districts.industry.activity,0);
-  assert.ok(phases.moss.has('sleep'));
+  assert.ok(phases.moss.has('homeRest'));
   const before = state.stress;
   assert.equal(energize(state,'industry'),true);
   assert.equal(energize(state,'industry'),false);
@@ -98,7 +98,7 @@ test('citizens work, transport and enter buildings, and alternate projects get t
     ['moss',['work','pick','carry','drop','inside','exit']],
     ['fenn',['work','pick','exportCarry','exportDrop']],
     ['poppy',['farmApproach','till','plant','water','grow','harvest','leaveField','exportCarry','exportDrop']],
-    ['briar',['door','enter','inside','exit']],
+    ['briar',['door','enter','inside','homeRest','homeExit']],
     ['pip',['social','rest']],
     ['birch',['dispatch','carry','build','returnInside','standby']],
     ['plum',['dispatch','carry','build','returnInside','standby']],
