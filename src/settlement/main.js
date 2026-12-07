@@ -1308,12 +1308,14 @@ function openLesson(sector, firstPlay = false) {
   if (!canUpgrade(state,sector) || design) return;
   const name = sectors[sector].name;
   setDialog(`<h2 id="dialog-title">A challenge for ${name}</h2>
-    <p>Pick a subject. MiniSTEP will choose the questions. Choose your language and difficulty in the activity when offered.</p>
+    <p>Pick a subject. MiniSTEP will choose the questions. Choose your language and difficulty when offered.</p>
     <div class="lesson-options">
       <button id="words-lesson" type="button" class="primary-btn">${symbol('guide')} Word games</button>
+      <button id="pictures-lesson" type="button" class="primary-btn">${symbol('leaf')} Picture Pal</button>
       <button id="arithmetic-lesson" type="button" class="primary-btn">${symbol('plus')} Arithmetic</button>
     </div>`);
   bind('words-lesson',() => showLesson(sector,'words',firstPlay));
+  bind('pictures-lesson',() => showLesson(sector,'pictures',firstPlay));
   bind('arithmetic-lesson',() => showLesson(sector,'arithmetic',firstPlay));
 }
 

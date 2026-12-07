@@ -2,9 +2,10 @@ import { guildActivities, quizUrl, readMiniStepMessage } from '../game/ministep.
 
 const categories = {
   words: ['word-match', 'word-detective', 'sentence-builder'],
+  pictures: ['picture-pal'],
   arithmetic: ['arithmetic-practice'],
 };
-const ranks = { easy: 'easy', standard: 'easy', '1': 'easy', medium: 'medium', hard: 'hard', '2': 'hard' };
+const ranks = { easy: 'easy', standard: 'easy', 'year-one': 'easy', '1': 'easy', medium: 'medium', hard: 'hard', '2': 'hard' };
 
 export function chooseLesson(category, history, random = Math.random) {
   const eligible = categories[category];
