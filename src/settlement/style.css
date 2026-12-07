@@ -278,7 +278,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 #game-dialog .quiz-frame-wrap { display: grid; gap: 6px }
 #game-dialog iframe { display: block; background: #f4eedb; width: 100%; height: min(72dvh,720px); border-radius: 12px; border: 1px solid #d9bf8272; }
 #game-dialog.quiz-frame h2 { font-size: 1.32rem; margin: 5px 39px 2px 0 }
-#game-dialog .quiz-status { color: #d8dbb5; font-size: .82rem; margin: 3px 0 5px }
+#game-dialog .quiz-status { color: #d8dbb5; font-size: .82rem; margin: 3px 50px 5px 0 }
 .store-balance { display: flex; align-items: center; gap: 6px; color: var(--gold); font-weight: 800; margin: 0 0 12px }
 .store-balance svg { width: 17px; height: 17px }
 .store-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px }
@@ -301,7 +301,13 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 @media (max-width: 430px) {
   .store-list { grid-template-columns: repeat(2,minmax(0,1fr)) }
 }
-.lesson-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 15px }
+.lesson-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 15px }
+.lesson-options button { min-height: 48px; padding-inline: 8px; }
+@media (max-width: 430px) {
+  .lesson-options { grid-template-columns: 1fr; }
+  #game-dialog.quiz-frame { width: calc(100% - 10px); padding: 7px; }
+  #game-dialog.quiz-frame iframe { height: 79dvh; }
+}
 .guide-steps { display: grid; gap: 10px; margin: 17px 0 }
 .guide-steps > div { display: flex; align-items: flex-start; gap: 9px; font-size: .88rem; color: #ece2c6 }
 .guide-steps svg { width: 19px; height: 19px; color: #ebca81 }
