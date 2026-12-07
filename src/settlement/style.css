@@ -278,7 +278,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 #game-dialog .quiz-frame-wrap { display: grid; gap: 6px }
 #game-dialog iframe { display: block; background: #f4eedb; width: 100%; height: min(72dvh,720px); border-radius: 12px; border: 1px solid #d9bf8272; }
 #game-dialog.quiz-frame h2 { font-size: 1.32rem; margin: 5px 39px 2px 0 }
-#game-dialog .quiz-status { color: #d8dbb5; font-size: .82rem; margin: 3px 0 5px }
+#game-dialog .quiz-status { color: #d8dbb5; font-size: .82rem; margin: 3px 50px 5px 0 }
 .store-balance { display: flex; align-items: center; gap: 6px; color: var(--gold); font-weight: 800; margin: 0 0 12px }
 .store-balance svg { width: 17px; height: 17px }
 .store-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px }
