@@ -96,7 +96,7 @@
           <button id="first-play-action" type="button"><span data-symbol="spark"></span><span id="first-play-label"></span></button>
           <button id="first-play-dismiss" type="button" data-symbol="close" aria-label="Skip first-play hints" title="Skip hints"></button>
         </div>
-        <div id="save-label" class="save-label" title="Saved on this device"><span data-symbol="check"></span><span>Local save</span></div>
+        <div id="save-label" class="save-label" role="status" aria-live="polite" aria-atomic="true" data-state="local" title="Saved on this device"><span data-symbol="check"></span><span>Local saved</span></div>
       </div>
 
       <aside id="visit-approval" class="visit-approval hud" role="status" hidden><span>A friend wants to visit.</span><button id="visit-accept" class="primary-btn" aria-label="Accept visitor" data-symbol="check"></button><button id="visit-decline" class="text-btn" aria-label="Decline visitor" data-symbol="close"></button></aside>
