@@ -89,7 +89,6 @@ const storageDomains={
 let leavingForFamily = false, allowUnsyncedExit = false, avatarPurchasePending=false;
 
 fillSymbols();
-let cloudProfileName = '';
 let lastCloudSavedAt = null;
 function renderSaveStatus(status, savedAt = lastCloudSavedAt) {
   const label = el('save-label');
@@ -113,9 +112,8 @@ function showSaveIssue(message, statusText) {
   el('save-label').title = message;
   notice(message,8500);
 }
-function showCloudSave(name) {
-  cloudProfileName = name;
-  renderSaveStatus(!navigator.onLine ? 'offline' : lastCloudSavedAt ? 'saved' : 'pending',lastCloudSavedAt);
+function showCloudSave(name,hasCloudSave) {
+  renderSaveStatus(!navigator.onLine ? 'offline' : hasCloudSave ? 'saved' : 'pending',lastCloudSavedAt);
 }
 
 async function loadStorage() {
@@ -134,7 +132,7 @@ async function loadStorage() {
     if (savedAt) lastCloudSavedAt = savedAt;
     renderSaveStatus(status,savedAt ?? lastCloudSavedAt);
   });
-  showCloudSave(cloud.name);
+  showCloudSave(cloud.name,villageSource.encoded !== null);
   el('family-link').title = `Family lodge · ${cloud.name}`;
   observeParent(user => {
     if (user?.uid !== villageSource.uid) location.replace('./family.html');
