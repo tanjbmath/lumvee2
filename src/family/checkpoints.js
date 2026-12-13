@@ -2,11 +2,11 @@ import { decodeSettlement } from '../settlement/simulation.js';
 
 const checkpointInterval = 60_000;
 
-export function profileStorage(source,onIssue,onSaved) {
+export function profileStorage(source,onIssue,onStatus) {
   const key = `lumvee-epochs:pending:${source.uid}:${source.id}`;
   let { encoded,revision } = source;
   let desired = encoded;
-  let attempt = null, timer = null, inFlight = null, stale = false, reportedIssue = false;
+  let attempt = null, timer = null, inFlight = null, stale = false, reportedIssue = false, savedAt = source.savedAt ?? null;
 
   try {
     const pending = JSON.parse(sessionStorage.getItem(key));
@@ -41,22 +41,26 @@ export function profileStorage(source,onIssue,onSaved) {
     if (inFlight) return inFlight;
     if (stale) return Promise.resolve(false);
     if (desired === encoded) return Promise.resolve(true);
+    onStatus?.('saving',savedAt);
     attempt ??= { token:crypto.randomUUID(), encoded:desired };
     remember();
     inFlight = source.commit(revision,attempt.token,attempt.encoded).then(next => {
       if (next === null) {
         stale = true;
+        onStatus?.('conflict',savedAt);
         onIssue('A newer save exists for this child. Return to Family lodge and reopen the profile.');
         return false;
       }
-      revision = next;
+      revision = next.revision;
+      savedAt = next.savedAt;
       encoded = attempt.encoded;
       attempt = null;
       remember();
-      if (reportedIssue) onSaved();
+      onStatus?.('saved',savedAt);
       reportedIssue = false;
       return true;
     }).catch(() => {
+      onStatus?.(navigator.onLine ? 'offline' : 'offline',savedAt);
       if (!reportedIssue) onIssue('Couldn’t reach this child’s cloud save. Keep this tab open to retry.');
       reportedIssue = true;
       return false;
@@ -72,10 +76,11 @@ export function profileStorage(source,onIssue,onSaved) {
     const result = change?.();
     desired = JSON.stringify(state);
     remember();
+    if (desired !== encoded) onStatus?.(navigator.onLine ? 'pending' : 'offline',savedAt);
     schedule();
     return Promise.resolve(result);
   }
 
   schedule();
-  return { state,transact,flush,name:source.name };
+  return { state,transact,flush,name:source.name,savedAt:()=>savedAt };
 }
