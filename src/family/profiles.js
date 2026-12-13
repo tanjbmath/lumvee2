@@ -69,16 +69,18 @@ export async function openVillage(slot,id) {
   return {
     uid, id, name:profile.name,
     encoded:saved?.encoded ?? null,
+    savedAt:saved?.savedAt ?? null,
     revision:saved?.revision ?? 0,
     token:saved?.token ?? null,
     commit(baseRevision,token,encoded) {
       return runTransaction(database,async transaction => {
         const latest = (await transaction.get(ref)).data();
-        if (latest?.id === id && latest.token === token) return latest.revision;
+        if (latest?.id === id && latest.token === token) return { revision:latest.revision,savedAt:latest.savedAt ?? null };
         if ((latest && latest.id !== id) || (latest?.revision ?? 0) !== baseRevision) return null;
         const revision = baseRevision + 1;
-        transaction.set(ref,{ id,revision,token,encoded });
-        return revision;
+        const savedAt = Date.now();
+        transaction.set(ref,{ id,revision,token,encoded,savedAt });
+        return { revision,savedAt };
       });
     },
   };
