@@ -37,8 +37,9 @@ service cloud.firestore {
       return slotId(before, slot) == slotId(after, slot) || !existsAfter(villagePath(uid, slot));
     }
     function validVillage(data) {
-      return data.keys().hasOnly(['id', 'revision', 'token', 'encoded'])
+      return data.keys().hasOnly(['id', 'revision', 'token', 'encoded', 'savedAt'])
         && data.keys().hasAll(['id', 'revision', 'token', 'encoded'])
+        && (!('savedAt' in data) || (data.savedAt is int && data.savedAt > 0))
         && validUuid(data.id) && validUuid(data.token)
         && data.revision is int && data.revision >= 1 && data.revision <= 1000000000
         && data.encoded is string && data.encoded.size() > 2 && data.encoded.size() <= 250000;
