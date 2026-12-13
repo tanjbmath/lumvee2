@@ -90,13 +90,27 @@ let leavingForFamily = false, allowUnsyncedExit = false, avatarPurchasePending=f
 
 fillSymbols();
 let lastCloudSavedAt = null;
+let currentSaveStatus = 'local';
+function relativeSaveTime(timestamp) {
+  const elapsed = Math.max(0,Date.now() - Number(timestamp));
+  if (!Number.isFinite(elapsed)) return 'time unavailable';
+  if (elapsed < 60_000) return 'just now';
+  const minutes = Math.floor(elapsed / 60_000);
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? 'min' : 'mins'} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+}
 function renderSaveStatus(status, savedAt = lastCloudSavedAt) {
+  currentSaveStatus = status;
   const label = el('save-label');
   const icon = status === 'saved' || status === 'local' ? 'check'
-    : status === 'saving' || status === 'pending' ? 'spark' : 'close';
+    : status === 'saving' ? 'spark' : status === 'pending' ? 'check' : 'close';
+  const lastSaved = savedAt ? `Last saved ${relativeSaveTime(savedAt)}` : 'Not saved yet';
   const copy = {
-    local: 'Local saved', pending: 'Unsynced', saving: 'Saving…',
-    saved: savedAt ? `Saved ${new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'}).format(savedAt)}` : 'Cloud saved',
+    local: 'Local saved', pending: lastSaved, saving: 'Saving…',
+    saved: lastSaved,
     offline: 'Offline', conflict: 'Save conflict', issue: 'Save paused',
   };
   label.dataset.state = status;
@@ -105,8 +119,13 @@ function renderSaveStatus(status, savedAt = lastCloudSavedAt) {
   label.lastElementChild.textContent = copy[status] ?? 'Save status';
   label.title = status === 'local' ? 'Progress is saved on this device only'
     : savedAt ? `Last confirmed cloud save: ${new Date(savedAt).toLocaleString()}`
-    : status === 'saved' ? 'Cloud save confirmed' : 'Cloud save status';
+    : status === 'saved' || status === 'pending' ? 'No cloud save has been confirmed yet' : 'Cloud save status';
 }
+setInterval(() => {
+  if (currentSaveStatus === 'saved' || currentSaveStatus === 'pending') {
+    renderSaveStatus(currentSaveStatus,lastCloudSavedAt);
+  }
+},30_000);
 function showSaveIssue(message, statusText) {
   if (statusText === 'Temporary session') renderSaveStatus('issue');
   el('save-label').title = message;
