@@ -382,7 +382,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
   .wordmark { gap: 5px; padding: 7px 7px 8px 6px; }
   .wordmark h1 { font-size: 1.14rem; letter-spacing: 0 }
   .wordmark .epoch-mark { width: 29px; height: 31px; }
-  .save-label:not(.issue) span:last-child { display: none }
+  .save-label:not(.issue):not([data-state="saving"]):not([data-state="pending"]):not([data-state="offline"]):not([data-state="conflict"]) span:last-child { display: none }
   .village-time-copy > span { white-space: nowrap }
 }
 @media (max-width: 380px) {
@@ -392,7 +392,7 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
   .wordmark .epoch-mark { display: none }
   .wordmark h1 { font-size: 1.15rem }
   .treasury { min-width: 39px }
-  .save-label:not(.issue) span:last-child { display: none }
+  .save-label:not(.issue):not([data-state="saving"]):not([data-state="pending"]):not([data-state="offline"]):not([data-state="conflict"]) span:last-child { display: none }
 }
 @media (prefers-reduced-motion: reduce) { .pin-flash { animation: none } }
 
