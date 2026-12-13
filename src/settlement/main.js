@@ -94,7 +94,7 @@ let lastCloudSavedAt = null;
 function renderSaveStatus(status, savedAt = lastCloudSavedAt) {
   const label = el('save-label');
   const icon = status === 'saved' || status === 'local' ? 'check'
-    : status === 'saving' || status === 'pending' ? 'refresh' : 'alert';
+    : status === 'saving' || status === 'pending' ? 'spark' : 'close';
   const copy = {
     local: 'Local saved', pending: 'Unsynced', saving: 'Saving…',
     saved: savedAt ? `Saved ${new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'}).format(savedAt)}` : 'Cloud saved',
@@ -109,13 +109,13 @@ function renderSaveStatus(status, savedAt = lastCloudSavedAt) {
     : status === 'saved' ? 'Cloud save confirmed' : 'Cloud save status';
 }
 function showSaveIssue(message, statusText) {
-  renderSaveStatus('issue');
+  if (statusText === 'Temporary session') renderSaveStatus('issue');
   el('save-label').title = message;
   notice(message,8500);
 }
 function showCloudSave(name) {
   cloudProfileName = name;
-  renderSaveStatus(navigator.onLine ? 'saved' : 'offline',lastCloudSavedAt);
+  renderSaveStatus(!navigator.onLine ? 'offline' : lastCloudSavedAt ? 'saved' : 'pending',lastCloudSavedAt);
 }
 
 async function loadStorage() {
