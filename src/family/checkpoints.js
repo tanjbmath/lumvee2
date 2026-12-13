@@ -40,7 +40,10 @@ export function profileStorage(source,onIssue,onStatus) {
     timer = null;
     if (inFlight) return inFlight;
     if (stale) return Promise.resolve(false);
-    if (desired === encoded) return Promise.resolve(true);
+    if (desired === encoded) {
+      onStatus?.(!navigator.onLine ? 'offline' : savedAt ? 'saved' : 'pending',savedAt);
+      return Promise.resolve(true);
+    }
     onStatus?.('saving',savedAt);
     attempt ??= { token:crypto.randomUUID(), encoded:desired };
     remember();
