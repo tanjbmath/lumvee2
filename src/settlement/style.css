@@ -159,7 +159,12 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 }
 .save-label { gap: 6px; background: #283c2cdb; padding: 6px 9px; }
 .save-label svg { width: 14px; height: 14px; color: #b3d18b }
-.save-label.issue { color: #ffdfa1; }
+.save-label.issue, .save-label[data-state="offline"], .save-label[data-state="conflict"] { color: #ffdfa1; }
+.save-label[data-state="saving"], .save-label[data-state="pending"] { color: #f4d99a; }
+.save-label[data-state="saved"], .save-label[data-state="local"] { color: #d6d5a8; }
+.save-label[data-state="saving"] svg, .save-label[data-state="pending"] svg { color: #f2ce78; }
+.save-label[data-state="offline"] svg, .save-label[data-state="conflict"] svg { color: #ffb28d; }
+.save-label[data-state="saved"] svg, .save-label[data-state="local"] svg { color: #b3d18b; }
 .reveal-hud { position: absolute; right: max(24px,env(safe-area-inset-right)); top: max(22px,env(safe-area-inset-top)) }
 .hud-hidden .hud, .hud-hidden .district-labels, .hud-hidden .activity-effects { visibility: hidden; pointer-events: none }
 .hud-hidden :is(.district-pin,.district-challenge,.district-storage-full,.first-play button) { pointer-events: none }
