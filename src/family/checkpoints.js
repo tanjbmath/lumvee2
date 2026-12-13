@@ -60,7 +60,7 @@ export function profileStorage(source,onIssue,onStatus) {
       reportedIssue = false;
       return true;
     }).catch(() => {
-      onStatus?.(navigator.onLine ? 'offline' : 'offline',savedAt);
+      onStatus?.('offline',savedAt);
       if (!reportedIssue) onIssue('Couldn’t reach this child’s cloud save. Keep this tab open to retry.');
       reportedIssue = true;
       return false;
