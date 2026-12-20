@@ -194,5 +194,5 @@
 }
 @media (max-height: 460px) and (orientation: landscape) {
   #settlement .camera-controls { grid-template-columns: repeat(2,44px); }
-  #settlement :is(.district-info,.citizen-info,.layout-panel) { max-height: calc(100dvh - 136px); overflow: auto; }
+  #settlement :is(.district-info,.citizen-info,.layout-panel) { max-height: max(100px, calc(min(100dvh, var(--visible-settlement-height, 100dvh)) - 136px)); overflow: auto; }
 }
