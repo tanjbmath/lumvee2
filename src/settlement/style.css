@@ -25,7 +25,11 @@ button { cursor: pointer; color: inherit; -webkit-tap-highlight-color: transpare
 button:disabled { cursor: default }
 button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, #settlement-world:focus-visible { outline: 3px solid #ffdf88; outline-offset: 3px }
 button svg, [data-symbol] svg { display: block; pointer-events: none }
-#settlement { width: 100%; height: 100dvh; overflow: hidden; position: relative; isolation: isolate; }
+#settlement {
+  width: 100%; height: 100vh; height: 100dvh;
+  height: min(100dvh, var(--visible-settlement-height, 100dvh));
+  overflow: hidden; position: relative; isolation: isolate;
+}
 #settlement-world, #settlement-world canvas, .edge-shade, .district-labels, .activity-effects { position: absolute; inset: 0; width: 100%; height: 100%; }
 #settlement-world { touch-action: none; cursor: grab }
 #settlement-world.dragging { cursor: grabbing }

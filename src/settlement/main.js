@@ -35,6 +35,7 @@ import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, n
   storageBlockReason, storeBuilding, storeBuildSites, storedBuildSites, upgradeCost, validateStoredPlacement } from './simulation.js';
 import { cartPosition, marketCapacity, marketOpen, collectionReady, railServiceOpen, requestCollection } from './trade.js';
 import { createSettlementView } from './view.js';
+import { bindVisibleSettlementHeight } from './visible-viewport.js';
 import { bindVisits } from './visit-ui.js';
 import { acceptSantaGift, activeSantaVisit } from './santa-visit.js';
 import { activeDucklingVisit, helpDuckling } from './duckling-visit.js';
@@ -60,6 +61,7 @@ const compactGold = new Intl.NumberFormat(undefined,{ notation:'compact',maximum
 const narrowHud = matchMedia('(max-width: 740px)');
 const world = el('settlement-world');
 const root = el('settlement');
+bindVisibleSettlementHeight(root);
 const storePictures = Object.fromEntries(Object.entries(import.meta.glob('../assets/settlement/store/*.webp',
   { eager:true, query:'?url', import:'default' })).map(([path,url])=>[path.split('/').at(-1).replace('.webp',''),url]));
 const dialog = el('game-dialog');
