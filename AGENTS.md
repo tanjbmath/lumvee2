@@ -1,5 +1,7 @@
 # Lumvee: Epochs — Development Rules
 
+**Mandatory first step:** Before planning or executing any task in this repo, read the shared handoff [tanjbmath/tanjb AGENTS.md](https://github.com/tanjbmath/tanjb/blob/main/AGENTS.md), then its mandatory links routing table and the matching links/*.md category file(s). Cite what applied in your plan/handoff.
+
 Repository: `tanjbmath/lumvee2`
 
 Lumvee: Epochs develops and publishes only the Alderbrook idle educational civilisation simulator. Forest Expedition is retired: do not link to it from player-facing screens, build its playable entry, or resume its development without explicit approval. Keep the former URL as a redirect to Alderbrook, preserve legacy browser saves in their separate namespace, and retain shared assets and MiniSTEP content. The Forest Epoch within Alderbrook remains active.
