@@ -8,7 +8,11 @@ test('Android installation opens the live game without browser controls',()=>{
   const manifest=JSON.parse(source('public/lumvee.webmanifest'));
   const uri=new URL('lumvee.webmanifest',origin);
   assert.equal(manifest.display,'standalone');
-  for(const entry of ['id','scope','start_url'])assert.equal(new URL(manifest[entry],uri).href,origin);
+  for(const entry of ['scope','start_url'])assert.equal(new URL(manifest[entry],uri).href,origin);
+  // Manifest identity is resolved against the start URL's origin, not its path.
+  const start=new URL(manifest.start_url,uri);
+  assert.equal(new URL(manifest.id,start.origin+'/').href,origin);
+  assert.notEqual(new URL(manifest.id,start.origin+'/').href,start.origin+'/');
   assert.ok(new URL('family.html',uri).href.startsWith(new URL(manifest.scope,uri).href));
   assert.deepEqual(manifest.icons.map(icon=>[icon.sizes,icon.purpose]),[['192x192','any'],['512x512','any'],['512x512','maskable']]);
   for(const icon of manifest.icons){
